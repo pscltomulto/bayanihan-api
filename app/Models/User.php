@@ -2,31 +2,205 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\Language;
+use App\Enums\Tier;
+use App\Enums\UserStatus;
 use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+/**
+ * An app user (poster and/or worker), authenticated by phone OTP + Sanctum token.
+ *
+ * @property int $id
+ * @property string $ulid
+ * @property string $phone
+ * @property Carbon|null $phone_verified_at
+ * @property string|null $display_name
+ * @property string|null $photo_path
+ * @property int|null $barangay_id
+ * @property string|null $bio
+ * @property Language $language
+ * @property Tier $tier
+ * @property string|null $legal_name
+ * @property Carbon|null $birth_date
+ * @property UserStatus $status
+ * @property string|null $suspended_reason
+ * @property Carbon|null $last_active_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
+ */
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, HasUlids, Notifiable, SoftDeletes;
+
+    protected $table = 'users';
+
+    protected $guarded = ['id', 'ulid'];
+
+    protected $hidden = ['phone', 'legal_name', 'birth_date'];
 
     /**
-     * Get the attributes that should be cast.
-     *
+     * The users table has no remember_token column; an empty name stops Laravel writing one.
+     */
+    protected $rememberTokenName = '';
+
+    /**
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['ulid'];
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'ulid';
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
+            'phone_verified_at' => 'datetime',
+            'language' => Language::class,
+            'tier' => Tier::class,
+            'birth_date' => 'date',
+            'status' => UserStatus::class,
+            'last_active_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Barangay, $this>
+     */
+    public function barangay(): BelongsTo
+    {
+        return $this->belongsTo(Barangay::class);
+    }
+
+    /**
+     * @return HasOne<Wallet, $this>
+     */
+    public function wallet(): HasOne
+    {
+        return $this->hasOne(Wallet::class);
+    }
+
+    /**
+     * @return HasOne<UserStats, $this>
+     */
+    public function stats(): HasOne
+    {
+        return $this->hasOne(UserStats::class);
+    }
+
+    /**
+     * @return BelongsToMany<Category, $this>
+     */
+    public function skills(): BelongsToMany
+    {
+        return $this->belongsToMany(Category::class, 'user_skills');
+    }
+
+    /**
+     * @return HasMany<UserCategoryStat, $this>
+     */
+    public function categoryStats(): HasMany
+    {
+        return $this->hasMany(UserCategoryStat::class);
+    }
+
+    /**
+     * @return HasMany<Device, $this>
+     */
+    public function devices(): HasMany
+    {
+        return $this->hasMany(Device::class);
+    }
+
+    /**
+     * @return HasMany<PayoutAccount, $this>
+     */
+    public function payoutAccounts(): HasMany
+    {
+        return $this->hasMany(PayoutAccount::class);
+    }
+
+    /**
+     * @return HasMany<Verification, $this>
+     */
+    public function verifications(): HasMany
+    {
+        return $this->hasMany(Verification::class);
+    }
+
+    /**
+     * @return HasMany<Task, $this>
+     */
+    public function postedTasks(): HasMany
+    {
+        return $this->hasMany(Task::class, 'poster_id');
+    }
+
+    /**
+     * @return HasMany<Task, $this>
+     */
+    public function workedTasks(): HasMany
+    {
+        return $this->hasMany(Task::class, 'worker_id');
+    }
+
+    /**
+     * @return HasMany<Application, $this>
+     */
+    public function applications(): HasMany
+    {
+        return $this->hasMany(Application::class, 'worker_id');
+    }
+
+    /**
+     * @return HasMany<CashIn, $this>
+     */
+    public function cashIns(): HasMany
+    {
+        return $this->hasMany(CashIn::class);
+    }
+
+    /**
+     * @return HasMany<CashOut, $this>
+     */
+    public function cashOuts(): HasMany
+    {
+        return $this->hasMany(CashOut::class);
+    }
+
+    /**
+     * @return HasMany<Rating, $this>
+     */
+    public function ratingsReceived(): HasMany
+    {
+        return $this->hasMany(Rating::class, 'to_user_id');
+    }
+
+    /**
+     * @return HasMany<Rating, $this>
+     */
+    public function ratingsGiven(): HasMany
+    {
+        return $this->hasMany(Rating::class, 'from_user_id');
     }
 }

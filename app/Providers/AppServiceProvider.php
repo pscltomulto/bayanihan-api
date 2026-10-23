@@ -2,6 +2,19 @@
 
 namespace App\Providers;
 
+use App\Models\AdminUser;
+use App\Models\Application;
+use App\Models\CashIn;
+use App\Models\CashOut;
+use App\Models\ChatMessage;
+use App\Models\Dispute;
+use App\Models\PayoutAccount;
+use App\Models\Rating;
+use App\Models\Report;
+use App\Models\Task;
+use App\Models\User;
+use App\Models\Verification;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
@@ -23,5 +36,22 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction() && config('app.debug')) {
             throw new RuntimeException('APP_DEBUG must be false in production.');
         }
+
+        // Short, stable type names in polymorphic columns (reports.reportable_type,
+        // admin_logs.subject_type, notifications, personal_access_tokens) instead of class names.
+        Relation::enforceMorphMap([
+            'user' => User::class,
+            'admin_user' => AdminUser::class,
+            'task' => Task::class,
+            'application' => Application::class,
+            'chat_message' => ChatMessage::class,
+            'rating' => Rating::class,
+            'dispute' => Dispute::class,
+            'report' => Report::class,
+            'verification' => Verification::class,
+            'payout_account' => PayoutAccount::class,
+            'cash_in' => CashIn::class,
+            'cash_out' => CashOut::class,
+        ]);
     }
 }
