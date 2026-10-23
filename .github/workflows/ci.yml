@@ -2,7 +2,15 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
@@ -60,7 +68,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - run: npm ci
@@ -74,3 +82,24 @@ jobs:
       - run: ./vendor/bin/pint --test
       - run: ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
       - run: php artisan test
+
+  production-boot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, redis, intl, gd, zip
+          coverage: none
+
+      - run: composer install --no-dev --no-interaction --prefer-dist --no-progress
+
+      - name: Boot without dev dependencies
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan config:cache
+          php artisan route:list

@@ -4,7 +4,7 @@ Task marketplace for Bongao, Tawi-Tawi: Laravel JSON API at `/api/v1` plus a Vue
 
 ## Local setup
 
-Requirements: PHP 8.3+, Composer, Node 20 + npm, MySQL 8, Redis.
+Requirements: PHP 8.3+, Composer, Node 22 + npm, MySQL 8, Redis.
 
 ```bash
 composer install
@@ -30,6 +30,8 @@ composer lint      # Pint (check only)
 composer analyse   # Larastan
 composer test      # Pest
 ```
+
+`.env.production.example` lists the production overrides (debug off, secure cookies, empty secrets to generate per environment).
 
 CI runs the same checks on every push and pull request.
 
