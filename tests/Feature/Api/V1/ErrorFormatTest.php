@@ -3,9 +3,13 @@
 use App\Exceptions\Domain\DomainException;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     Route::middleware('api')->prefix('api/v1/_test')->group(function () {
@@ -43,21 +47,21 @@ beforeEach(function () {
                 }
             };
         });
+        Route::get('deny-not-found', function () {
+            Gate::define('hidden', fn (?User $user) => Response::denyAsNotFound());
+            Gate::authorize('hidden');
+        });
+        Route::get('abort-500', fn () => abort(500, 'secret detail'));
+        Route::get('abort-502', fn () => abort(502, 'gateway secret'));
+        Route::get('abort-422', fn () => abort(422, 'custom'));
+        Route::get('abort-418', fn () => abort(418, 'teapot secret'));
+        Route::get('custom-validation', fn () => throw ValidationException::withMessages(['a' => 'bad'])->status(400));
+        Route::get('http-response', fn () => throw new HttpResponseException(response()->json(['custom' => true], 202)));
         Route::get('boom', function () {
             throw new RuntimeException('secret database password leaked');
         });
     });
 });
-
-function assertErrorShape($response, int $status, string $code): void
-{
-    $response->assertStatus($status);
-    $body = $response->json();
-    expect($body)->toHaveKeys(['message', 'code', 'errors'])
-        ->and($body['message'])->toBeString()
-        ->and($body['code'])->toBe($code)
-        ->and($body['code'])->toMatch('/^[A-Z][A-Z0-9_]*$/');
-}
 
 it('renders validation errors as 422 VALIDATION_FAILED with field messages', function () {
     $response = $this->postJson('/api/v1/_test/validation', []);
@@ -86,8 +90,76 @@ it('renders a ModelNotFoundException as 404 NOT_FOUND', function () {
     assertErrorShape($this->getJson('/api/v1/_test/model-not-found'), 404, 'NOT_FOUND');
 });
 
-it('renders an unknown api route as 404 NOT_FOUND', function () {
-    assertErrorShape($this->getJson('/api/v1/does-not-exist'), 404, 'NOT_FOUND');
+it('does not leak the model class or id on a ModelNotFoundException', function () {
+    $response = $this->getJson('/api/v1/_test/model-not-found');
+
+    $response->assertJsonPath('message', 'Resource not found.');
+    expect($response->getContent())->not->toContain('App\\\\Models')->not->toContain('No query results');
+});
+
+it('renders an unknown api route as 404 NOT_FOUND with a fixed message', function () {
+    $response = $this->getJson('/api/v1/does-not-exist');
+
+    assertErrorShape($response, 404, 'NOT_FOUND');
+    $response->assertJsonPath('message', 'Resource not found.');
+});
+
+it('renders denyAsNotFound as 404 NOT_FOUND', function () {
+    assertErrorShape($this->getJson('/api/v1/_test/deny-not-found'), 404, 'NOT_FOUND');
+});
+
+it('does not echo the framework message of a 403', function () {
+    $response = $this->getJson('/api/v1/_test/gate');
+
+    $response->assertJsonPath('message', 'This action is unauthorized.');
+});
+
+it('hides abort() messages on 5xx when debug is off, keeping the status', function () {
+    config(['app.debug' => false]);
+
+    $r500 = $this->getJson('/api/v1/_test/abort-500');
+    assertErrorShape($r500, 500, 'SERVER_ERROR');
+    $r500->assertJsonPath('message', 'Server error.');
+    expect($r500->getContent())->not->toContain('secret');
+
+    $r502 = $this->getJson('/api/v1/_test/abort-502');
+    assertErrorShape($r502, 502, 'SERVER_ERROR');
+    $r502->assertJsonPath('message', 'Server error.');
+    expect($r502->getContent())->not->toContain('secret');
+});
+
+it('maps abort(422) and unmapped 4xx codes', function () {
+    assertErrorShape($this->getJson('/api/v1/_test/abort-422'), 422, 'UNPROCESSABLE_ENTITY');
+
+    $teapot = $this->getJson('/api/v1/_test/abort-418');
+    assertErrorShape($teapot, 418, 'I_M_A_TEAPOT');
+    expect($teapot->getContent())->not->toContain('secret');
+});
+
+it('keeps a custom validation status', function () {
+    assertErrorShape($this->getJson('/api/v1/_test/custom-validation'), 400, 'VALIDATION_FAILED');
+});
+
+it('uses the error shape for the bare /api path', function () {
+    assertErrorShape($this->getJson('/api'), 404, 'NOT_FOUND');
+});
+
+it('does not report domain exceptions', function () {
+    Exceptions::fake();
+
+    $this->getJson('/api/v1/_test/domain-default')->assertStatus(409);
+
+    Exceptions::assertNotReported(DomainException::class);
+});
+
+it('passes an HttpResponseException through unchanged', function () {
+    $this->getJson('/api/v1/_test/http-response')
+        ->assertStatus(202)
+        ->assertExactJson(['custom' => true]);
+});
+
+it('keeps the Allow header on a 405', function () {
+    $this->postJson('/api/v1/health')->assertHeader('Allow');
 });
 
 it('renders a wrong HTTP method as 405 METHOD_NOT_ALLOWED', function () {

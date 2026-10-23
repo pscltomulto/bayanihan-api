@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -20,31 +21,19 @@ pest()->extend(TestCase::class)
 
 /*
 |--------------------------------------------------------------------------
-| Expectations
-|--------------------------------------------------------------------------
-|
-| When you're writing tests, you often need to check that values meet certain conditions. The
-| "expect()" function gives you access to a set of "expectations" methods that you can use
-| to assert different things. Of course, you may extend the Expectation API at any time.
-|
-*/
-
-expect()->extend('toBeOne', function () {
-    return $this->toBe(1);
-});
-
-/*
-|--------------------------------------------------------------------------
 | Functions
 |--------------------------------------------------------------------------
-|
-| While Pest is very powerful out-of-the-box, you may have some testing code specific to your
-| project that you don't want to repeat in every file. Here you can also expose helpers as
-| global functions to help you to reduce the number of lines of code in your test files.
-|
 */
 
-function something()
+/**
+ * Assert a response uses the API error envelope: {message, code, errors}.
+ */
+function assertErrorShape(TestResponse $response, int $status, string $code): void
 {
-    // ..
+    $response->assertStatus($status);
+    $body = $response->json();
+    expect($body)->toHaveKeys(['message', 'code', 'errors'])
+        ->and($body['message'])->toBeString()
+        ->and($body['code'])->toBe($code)
+        ->and($body['code'])->toMatch('/^[A-Z][A-Z0-9_]*$/');
 }

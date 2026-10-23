@@ -3,9 +3,7 @@
 namespace App\Exceptions;
 
 use App\Exceptions\Domain\DomainException;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -13,11 +11,43 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
+/**
+ * Renders every exception on /api as {message, code, errors}.
+ *
+ * Laravel converts ModelNotFoundException and AuthorizationException into
+ * HttpExceptions before render callbacks run, so they arrive here as such.
+ * Only DomainException and ValidationException messages are passed through;
+ * framework messages are never echoed to clients.
+ */
 class ApiExceptionRenderer
 {
+    private const CODES = [
+        400 => 'BAD_REQUEST',
+        401 => 'UNAUTHENTICATED',
+        403 => 'FORBIDDEN',
+        404 => 'NOT_FOUND',
+        405 => 'METHOD_NOT_ALLOWED',
+        409 => 'CONFLICT',
+        413 => 'PAYLOAD_TOO_LARGE',
+        415 => 'UNSUPPORTED_MEDIA_TYPE',
+        419 => 'PAGE_EXPIRED',
+        422 => 'UNPROCESSABLE_ENTITY',
+        423 => 'LOCKED',
+        429 => 'TOO_MANY_REQUESTS',
+        503 => 'SERVICE_UNAVAILABLE',
+    ];
+
+    private const MESSAGES = [
+        401 => 'Unauthenticated.',
+        403 => 'This action is unauthorized.',
+        404 => 'Resource not found.',
+        405 => 'Method not allowed.',
+        429 => 'Too many requests.',
+    ];
+
     public function __invoke(Throwable $e, Request $request): ?JsonResponse
     {
-        if (! $request->is('api/*')) {
+        if (! $request->is('api', 'api/*')) {
             return null;
         }
 
@@ -25,35 +55,23 @@ class ApiExceptionRenderer
         $errors = [];
 
         if ($e instanceof ValidationException) {
-            [$status, $code, $message, $errors] = [422, 'VALIDATION_FAILED', $e->getMessage(), $e->errors()];
+            [$status, $code, $message, $errors] = [$e->status, 'VALIDATION_FAILED', $e->getMessage(), $e->errors()];
         } elseif ($e instanceof AuthenticationException) {
             [$status, $code, $message] = [401, 'UNAUTHENTICATED', 'Unauthenticated.'];
-        } elseif ($e instanceof AuthorizationException) {
-            [$status, $code, $message] = [403, 'FORBIDDEN', $e->getMessage() ?: 'Forbidden.'];
-        } elseif ($e instanceof ModelNotFoundException) {
-            [$status, $code, $message] = [404, 'NOT_FOUND', 'Resource not found.'];
         } elseif ($e instanceof DomainException) {
             [$status, $code, $message] = [$e->status(), $e->errorCode(), $e->getMessage()];
-        } elseif ($e instanceof HttpExceptionInterface) {
-            $status = $e->getStatusCode();
-            $headers = $e->getHeaders();
-            $code = match ($status) {
-                400 => 'BAD_REQUEST',
-                401 => 'UNAUTHENTICATED',
-                403 => 'FORBIDDEN',
-                404 => 'NOT_FOUND',
-                405 => 'METHOD_NOT_ALLOWED',
-                409 => 'CONFLICT',
-                419 => 'PAGE_EXPIRED',
-                429 => 'TOO_MANY_REQUESTS',
-                503 => 'SERVICE_UNAVAILABLE',
-                default => $status >= 500 ? 'SERVER_ERROR' : 'HTTP_ERROR',
-            };
-            $message = $e->getMessage() !== '' ? $e->getMessage() : (Response::$statusTexts[$status] ?? 'Error');
         } else {
-            $status = 500;
-            $code = 'SERVER_ERROR';
-            $message = config('app.debug') ? ($e->getMessage() ?: 'Server error.') : 'Server error.';
+            $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500;
+            $headers = $e instanceof HttpExceptionInterface ? $e->getHeaders() : [];
+
+            if ($status >= 500) {
+                $code = self::CODES[$status] ?? 'SERVER_ERROR';
+                $message = config('app.debug') && $e->getMessage() !== '' ? $e->getMessage() : 'Server error.';
+            } else {
+                $text = Response::$statusTexts[$status] ?? null;
+                $code = self::CODES[$status] ?? ($text !== null ? trim((string) preg_replace('/[^A-Z0-9]+/', '_', strtoupper($text)), '_') : 'HTTP_ERROR');
+                $message = self::MESSAGES[$status] ?? $text ?? 'Error';
+            }
         }
 
         return new JsonResponse([
