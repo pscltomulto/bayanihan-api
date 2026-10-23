@@ -47,6 +47,16 @@ return [
             'report' => false,
         ],
 
+        // ID and selfie images: never public, no URL. Admins see them only through
+        // short-lived signed URLs (Phase 8). Local now, an S3 bucket later.
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'visibility' => 'private',
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

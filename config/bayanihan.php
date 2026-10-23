@@ -30,4 +30,31 @@ return [
         'password' => env('ADMIN_OWNER_PASSWORD'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | OTP sender
+    |--------------------------------------------------------------------------
+    |
+    | "log" writes codes to the application log (local only), "fake" keeps
+    | them in memory (tests). Both are refused in production, so a real SMS
+    | driver must be configured there before the app can send a code.
+    |
+    */
+
+    'otp' => [
+        'driver' => env('OTP_DRIVER', 'log'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | App token idle expiry
+    |--------------------------------------------------------------------------
+    |
+    | A Sanctum token stops working this many days after it was last used
+    | (or created, if never used). Each use rolls the window forward.
+    |
+    */
+
+    'token_idle_days' => 90,
+
 ];
