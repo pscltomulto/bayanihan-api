@@ -4,9 +4,13 @@ namespace App\Services;
 
 use App\Enums\LedgerBucket;
 use App\Enums\LedgerType;
+use App\Exceptions\Domain\CashOutFrozen;
 use App\Exceptions\Domain\IdempotencyConflict;
 use App\Exceptions\Domain\InsufficientPoints;
 use App\Exceptions\Domain\InvalidWalletOperation;
+use App\Models\AdminUser;
+use App\Models\CashIn;
+use App\Models\CashOut;
 use App\Models\Dispute;
 use App\Models\LedgerEntry;
 use App\Models\Task;
@@ -115,6 +119,83 @@ class WalletService
             [(int) $task->worker_id, LedgerType::TaskPayout, LedgerBucket::Available, $workerShare - $fee],
             [$platform, LedgerType::PlatformFee, LedgerBucket::Available, $fee],
             [$task->poster_id, LedgerType::Refund, LedgerBucket::Available, $task->points - $workerShare],
+        ]);
+    }
+
+    /**
+     * A paid cash-in, credited only after a verified provider webhook (boundary event).
+     */
+    public function creditCashIn(CashIn $cashIn, string $key): LedgerGroup
+    {
+        return $this->post($key, ['cash_in_id' => $cashIn->id], [
+            [$cashIn->user_id, LedgerType::CashIn, LedgerBucket::Available, $cashIn->points],
+        ]);
+    }
+
+    /**
+     * A cash-out request: the points (fee included) move from available into
+     * pending_cash_out. Refused when the wallet is cash-out frozen.
+     */
+    public function debitCashOut(CashOut $cashOut, string $key): LedgerGroup
+    {
+        $frozen = function (Collection $wallets) use ($cashOut): void {
+            if ($wallets[$cashOut->user_id]->cash_out_frozen) {
+                throw new CashOutFrozen;
+            }
+        };
+
+        return $this->post($key, ['cash_out_id' => $cashOut->id], [
+            [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::Available, -$cashOut->points],
+            [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::PendingCashOut, $cashOut->points],
+        ], $frozen);
+    }
+
+    /**
+     * The payout is confirmed: the net leaves the system (boundary event) and
+     * the fee goes to the platform.
+     */
+    public function completeCashOut(CashOut $cashOut, string $key): LedgerGroup
+    {
+        $platform = $this->platformUserId();
+
+        return $this->post($key, ['cash_out_id' => $cashOut->id], [
+            [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::PendingCashOut, -$cashOut->net_amount],
+            [$cashOut->user_id, LedgerType::CashOutFee, LedgerBucket::PendingCashOut, -$cashOut->fee],
+            [$platform, LedgerType::CashOutFee, LedgerBucket::Available, $cashOut->fee],
+        ]);
+    }
+
+    /**
+     * The payout failed: everything returns to available, even on a frozen wallet.
+     */
+    public function reverseCashOut(CashOut $cashOut, string $key): LedgerGroup
+    {
+        return $this->post($key, ['cash_out_id' => $cashOut->id], [
+            [$cashOut->user_id, LedgerType::CashOutReversal, LedgerBucket::PendingCashOut, -$cashOut->points],
+            [$cashOut->user_id, LedgerType::CashOutReversal, LedgerBucket::Available, $cashOut->points],
+        ]);
+    }
+
+    /**
+     * An admin correction: the user's available moves by $amount, against the
+     * platform's available. Admin logging and second-admin approval belong to
+     * AdminService (Phase 8), in the same outer transaction.
+     */
+    public function adjust(User $user, int $amount, AdminUser $admin, string $reason, string $key): LedgerGroup
+    {
+        if ($amount === 0) {
+            throw new InvalidWalletOperation('An adjustment must move at least one point.');
+        }
+
+        if (trim($reason) === '') {
+            throw new InvalidWalletOperation('An adjustment needs a reason.');
+        }
+
+        $platform = $this->platformUserId();
+
+        return $this->post($key, ['admin_user_id' => $admin->id, 'reason' => $reason], [
+            [$user->id, LedgerType::Adjustment, LedgerBucket::Available, $amount],
+            [$platform, LedgerType::Adjustment, LedgerBucket::Available, -$amount],
         ]);
     }
 
