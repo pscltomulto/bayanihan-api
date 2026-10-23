@@ -18,4 +18,14 @@ abstract class DomainException extends RuntimeException
     {
         return 409;
     }
+
+    /**
+     * Extra details rendered as the envelope's "errors" object ({} when empty).
+     *
+     * @return array<string, mixed>
+     */
+    public function errors(): array
+    {
+        return [];
+    }
 }

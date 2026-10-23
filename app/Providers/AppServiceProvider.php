@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\OtpSender;
 use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\Application;
@@ -28,6 +29,8 @@ use App\Models\TaskPhoto;
 use App\Models\User;
 use App\Models\Verification;
 use App\Models\Wallet;
+use App\Services\Otp\FakeOtpSender;
+use App\Services\Otp\LogOtpSender;
 use App\Services\WalletService;
 use App\Support\Settings;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 use MatanYadaev\EloquentSpatial\EloquentSpatial;
 use MatanYadaev\EloquentSpatial\Enums\Srid;
 use RuntimeException;
@@ -48,6 +52,24 @@ class AppServiceProvider extends ServiceProvider
     {
         // One instance per request or job, so the platform user id is looked up once.
         $this->app->scoped(WalletService::class);
+
+        // Checked when resolved, not at boot: the log and fake drivers must never
+        // run in production, where codes would end up in the logs (decision 0003).
+        $this->app->singleton(OtpSender::class, function (): OtpSender {
+            $driver = config('bayanihan.otp.driver');
+
+            $sender = match ($driver) {
+                'log' => new LogOtpSender,
+                'fake' => new FakeOtpSender,
+                default => throw new InvalidArgumentException('Unknown OTP driver ['.(is_string($driver) ? $driver : gettype($driver)).'].'),
+            };
+
+            if ($this->app->isProduction()) {
+                throw new RuntimeException("The [{$driver}] OTP driver is not allowed in production; configure an SMS driver.");
+            }
+
+            return $sender;
+        });
     }
 
     /**
