@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 1 Plan</title>
+<script type="application/json" data-lavish-revisions>
+[{ "id": "r1", "label": "Round 1", "timestamp": "2026-10-23T06:30:00Z", "summary": "Added user_stats table (proposal + question)" }]
+</script>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .chg { border-color: var(--warn); color: var(--warn); }
+  .q { border-left: 3px solid var(--warn); }
+  .warn { color: var(--warn); } .ok { color: var(--ok); }
+  ol li, ul li { margin-bottom: 5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 1: Schema, models, seeders</h1>
+  <p class="muted">Run <code>phase-1</code> · branch <code>team/phase-1</code> (from <code>team/phase-0</code>) · source of truth: <code>docs/database.md</code> exported 2026-10-23.</p>
+
+  <div class="card">
+    <strong>Done when:</strong> <code>php artisan migrate:fresh --seed</code> runs clean, and a test asserts that every table and key index exists.
+    <p class="muted" style="margin-bottom:0">Not in this phase: services, API endpoints, policies, admin screens. Phase 1 builds only the tables, the models that map to them, and the seed data.</p>
+  </div>
+
+  <h2>1. Decisions you already made</h2>
+  <div class="wrap"><table>
+    <tr><th>Topic</th><th>database.md says</th><th>We build</th></tr>
+    <tr><td>Sign-up before profile</td><td><code>users.barangay_id</code>, <code>display_name</code> NOT NULL</td><td><span class="badge chg">changed</span> both nullable; tier 1 requires them (Phase 3)</td></tr>
+    <tr><td>Fee rate</td><td><code>fees.rate = 0.05</code></td><td><span class="badge chg">changed</span> <code>fees.rate_percent = 5</code> → <code>max(intdiv(points * 5, 100), 10)</code></td></tr>
+    <tr><td>Launch city</td><td>Bongao, Tawi-Tawi</td><td><span class="badge chg">changed</span> Dumaguete City, Negros Oriental: 30 barangays, all active, <code>municipality = dumaguete</code></td></tr>
+  </table></div>
+  <p class="muted">I'll record these in <code>docs/decisions/0001-phase-1-schema.md</code>. Please also update the spec doc (database.md, spec.md) so the next export matches. I won't edit the exported files by hand.</p>
+
+  <h2>2. Migrations, in foreign-key order</h2>
+  <p class="muted">One migration per table. Every column, type, nullability, unique key, index and spatial index follows database.md exactly; differences are shown in orange. Collation is <code>utf8mb4_0900_ai_ci</code>, as the doc specifies (Phase 0 used unicode_ci; I'll switch it).</p>
+  <div class="wrap"><table>
+    <tr><th>#</th><th>Table</th><th>FKs</th><th>Keys / indexes</th><th>Notes</th></tr>
+    <tr><td>1</td><td>categories</td><td>—</td><td>UNIQUE key</td><td></td></tr>
+    <tr><td>2</td><td>barangays</td><td>—</td><td>UNIQUE (municipality, key); SPATIAL center</td><td>POINT SRID 4326 NOT NULL</td></tr>
+    <tr><td>3</td><td>users</td><td>barangay_id <span class="badge chg">nullable</span></td><td>UNIQUE ulid, phone; barangay_id; status</td><td>soft deletes; display_name <span class="badge chg">nullable</span></td></tr>
+    <tr data-lavish-revision="r1"><td>3b</td><td><strong>user_stats</strong> <span class="badge chg">new</span></td><td>user_id PK → users</td><td>(rating_avg, rating_count)</td><td>1:1 with users; see section 2b</td></tr>
+    <tr><td>4</td><td>admin_users</td><td>linked_user_id → users</td><td>UNIQUE email</td><td>2FA columns TEXT, encrypted cast</td></tr>
+    <tr><td>5</td><td>sessions, password_reset_tokens</td><td>—</td><td>Laravel defaults</td><td>database.md "Laravel system tables". Phase 0 dropped them along with the default users migration.</td></tr>
+    <tr><td>6</td><td>settings</td><td>updated_by → admin_users</td><td>PK key</td><td>JSON value</td></tr>
+    <tr><td>7</td><td>moderation_words</td><td>—</td><td>UNIQUE (word, language)</td><td></td></tr>
+    <tr><td>8</td><td>user_skills, user_category_stats</td><td>users, categories</td><td>composite PK</td><td></td></tr>
+    <tr><td>9</td><td>devices</td><td>users</td><td>UNIQUE fcm_token</td><td></td></tr>
+    <tr><td>10</td><td>otp_codes</td><td>—</td><td>phone</td><td>created_at only</td></tr>
+    <tr><td>11</td><td>payout_accounts</td><td>users</td><td>—</td><td>soft deletes</td></tr>
+    <tr><td>12</td><td>verifications</td><td>users, reviewed_by → admin_users</td><td>(status, created_at); user_id</td><td></td></tr>
+    <tr><td>13</td><td>wallets</td><td>user_id PK → users</td><td>—</td><td>INT UNSIGNED buckets, version</td></tr>
+    <tr><td>14</td><td>tasks</td><td>poster, worker, category, barangay</td><td>7 composite indexes + SPATIAL approx_location</td><td>soft deletes; ulid</td></tr>
+    <tr><td>15</td><td>task_locations</td><td>task_id PK → tasks</td><td>—</td><td>3 POINT columns</td></tr>
+    <tr><td>16</td><td>task_photos, task_released_workers</td><td>tasks, users</td><td>(task_id, kind, sort); composite PK</td><td></td></tr>
+    <tr><td>17</td><td>applications</td><td>tasks, users</td><td>UNIQUE (task_id, worker_id) + 4 indexes</td><td>ulid</td></tr>
+    <tr><td>18</td><td>application_photos, application_messages</td><td>applications, users</td><td>(application_id, created_at)</td><td></td></tr>
+    <tr><td>19</td><td>chat_messages, chat_reads</td><td>tasks, users</td><td>(task_id, id); composite PK</td><td></td></tr>
+    <tr><td>20</td><td>notifications</td><td>morph</td><td>Laravel default</td><td><code>make:notifications-table</code></td></tr>
+    <tr><td>21</td><td>cash_ins, cash_outs</td><td>users, payout_accounts</td><td>UNIQUE provider_ref; cash_outs (status, created_at), (user_id, created_at)</td><td>ulid</td></tr>
+    <tr><td>22</td><td>payment_webhooks</td><td>—</td><td>UNIQUE (provider, event_id)</td><td>JSON payload</td></tr>
+    <tr><td>23</td><td>ratings</td><td>tasks, users</td><td>UNIQUE (task_id, from_user_id); (to_user_id, visible, created_at)</td><td></td></tr>
+    <tr><td>24</td><td>disputes, dispute_evidence</td><td>tasks, users, admin_users</td><td>(status, decision_due_at); task_id</td><td>ulid</td></tr>
+    <tr><td>25</td><td>reports</td><td>users, admin_users; morph</td><td>(status, created_at); UNIQUE (reporter_id, reportable_type, reportable_id)</td><td></td></tr>
+    <tr><td>26</td><td>ledger_entries</td><td>wallets.user_id, tasks, cash_ins, cash_outs, disputes, admin_users</td><td>UNIQUE idempotency_key; group_ulid; (wallet_user_id, created_at); task_id</td><td>created_at only, insert-only</td></tr>
+    <tr><td>27</td><td>admin_logs</td><td>admin_users ×2</td><td>(subject_type, subject_id, created_at)</td><td>created_at only, insert-only</td></tr>
+  </table></div>
+  <p class="muted">That's 32 app tables plus Laravel's (personal_access_tokens, jobs, job_batches, failed_jobs, cache, cache_locks, sessions, password_reset_tokens). Foreign keys use <code>restrictOnDelete</code> everywhere. Nothing cascades into the ledger or logs, and users and tasks are only soft-deleted.</p>
+
+  <h2 data-lavish-revision="r1">2b. New table: <code>user_stats</code> <span class="badge chg">proposal</span></h2>
+  <div class="card" data-lavish-revision="r1">
+    <p style="margin-top:0">One row per user, created together with the user and the wallet. It holds the counters that change often, so updating a rating or a task count never locks the <code>users</code> row the profile API reads.</p>
+    <div class="wrap"><table>
+      <tr><th>Column</th><th>Type</th><th>Null</th><th>Notes</th></tr>
+      <tr><td><code>user_id</code></td><td>BIGINT UNSIGNED PK, FK → users</td><td></td><td></td></tr>
+      <tr><td><code>rating_avg</code></td><td>DECIMAL(2,1)</td><td></td><td>Default 0.0; visible ratings only <span class="badge">moved from users</span></td></tr>
+      <tr><td><code>rating_count</code></td><td>INT UNSIGNED</td><td></td><td><span class="badge">moved from users</span></td></tr>
+      <tr><td><code>rating_sum</code></td><td>INT UNSIGNED</td><td></td><td>So the average is recomputed exactly, with no float drift</td></tr>
+      <tr><td><code>tasks_done</code></td><td>INT UNSIGNED</td><td></td><td>Completed as worker <span class="badge">moved from users</span></td></tr>
+      <tr><td><code>tasks_posted</code></td><td>INT UNSIGNED</td><td></td><td>Completed as poster <span class="badge">moved from users</span></td></tr>
+      <tr><td><code>tasks_cancelled</code></td><td>INT UNSIGNED</td><td></td><td>Cancelled as poster after a worker was accepted</td></tr>
+      <tr><td><code>dropouts</code></td><td>INT UNSIGNED</td><td></td><td><span class="badge">moved from users</span></td></tr>
+      <tr><td><code>disputes_opened</code> / <code>disputes_lost</code></td><td>INT UNSIGNED</td><td></td><td>For fraud flags and admin review</td></tr>
+      <tr><td><code>reports_received</code></td><td>INT UNSIGNED</td><td></td><td>Reports against this user</td></tr>
+      <tr><td><code>last_completed_at</code></td><td>TIMESTAMP</td><td>Yes</td><td></td></tr>
+      <tr><td><code>updated_at</code></td><td>TIMESTAMP</td><td></td><td></td></tr>
+    </table></div>
+    <p class="muted" style="margin-bottom:0">Index: (<code>rating_avg</code>, <code>rating_count</code>) for the "4 stars and up" filter. Points earned stay in <code>wallets.lifetime_earned</code> and per-category counts stay in <code>user_category_stats</code>, so nothing is duplicated.</p>
+  </div>
+
+  <h2>3. Enums (<code>app/Enums</code>, VARCHAR-backed)</h2>
+  <div class="card" style="columns: 2 260px; column-gap: 24px;">
+    UserStatus · Tier (int 0/1/2) · Language (en, fil) · DevicePlatform · PayoutChannel · IdType · VerificationStatus · VerificationRejectReason · LedgerType · LedgerBucket · PaymentProvider · CashInStatus · CashOutStatus · ModerationLanguage (en, fil, tsg) · ModerationAction · TaskStatus · TaskCancelReason · LocationSource · ApplicationsClosedReason · CompletedBy · TaskModeration · TaskPhotoKind · ApplicationStatus · ChatMessageType · NotificationKind · RatedRole · DisputeReason · DisputeStatus · DisputeOutcome · ReportReason · ReportStatus · ReportAction · AdminRole · AdminAction
+  </div>
+  <p class="muted">Every value comes word-for-word from database.md, and each status/type column is cast to its enum on the model.</p>
+
+  <h2>4. Models</h2>
+  <ul>
+    <li>One model per table, with relations both ways, enum casts, spatial casts for POINT columns (<code>Point</code> from laravel-eloquent-spatial), <code>SoftDeletes</code> on User, Task and PayoutAccount.</li>
+    <li><code>HasUlids</code> on User, Task, Application, CashIn, CashOut and Dispute, with <code>uniqueIds() = ['ulid']</code> so <code>id</code> stays the primary key, and <code>getRouteKeyName() = 'ulid'</code>.</li>
+    <li><code>$hidden</code> — User: phone, legal_name, birth_date · AdminUser: password, remember_token, 2FA fields · OtpCode: code_hash · Verification: image paths · PayoutAccount: account_number · TaskLocation is never auto-loaded.</li>
+    <li><strong>Insert-only guard:</strong> <code>LedgerEntry</code> and <code>AdminLog</code> throw a <code>LogicException</code> on update and delete (model events). This runs on top of the MySQL grants in section 6.</li>
+    <li>No <code>$fillable</code> on Wallet or LedgerEntry (fully guarded). Only WalletService will write them (Phase 2).</li>
+  </ul>
+
+  <h2>5. Seeders</h2>
+  <div class="grid">
+    <div class="card"><h3>Categories (9)</h3>house_cleaning, laundry, gardening, car_wash, plumbing, repairs, errands_delivery, tutoring, others, with English and Filipino labels, icon names and sort order.</div>
+    <div class="card"><h3>Barangays — Dumaguete (30, all active)</h3>Bagacay, Bajumpandan, Balugo, Banilad, Bantayan, Batinguel, Bunao, Cadawinonan, Calindagan, Camanjac, Candau-ay, Cantil-e, Daro, Junob, Looc, Mangnao-Canal, Motong, Piapi, Poblacion 1–8, Pulantubig, Tabuctubig, Taclobo, Talay.
+      <p class="warn" style="margin-bottom:0">Centers are placeholders spread around the city centre (9.3068 N, 123.3054 E) and are marked TODO in the seeder data. Please check the names against the PSA list.</p></div>
+    <div class="card"><h3>Settings (5 keys)</h3><code>fees</code> (with <code>rate_percent: 5</code>), <code>limits</code>, <code>timers</code>, <code>location</code>, <code>app</code>. Values match database.md except the fee rate.</div>
+    <div class="card"><h3>Platform user + wallet</h3>A system user with the fixed phone <code>+630000000000</code>, display name "Bayanihan", status <code>closed</code> (so nobody can sign in as it), and a zero-balance wallet. Code finds it through <code>config('bayanihan.platform_user_phone')</code>.</div>
+    <div class="card"><h3>Owner admin</h3>Taken from <code>ADMIN_OWNER_NAME</code>, <code>ADMIN_OWNER_EMAIL</code> and <code>ADMIN_OWNER_PASSWORD</code>. Skipped with a warning if they aren't set. Re-running the seeder never duplicates it.</div>
+    <div class="card"><h3>Moderation words</h3>Left empty. You'll add the English, Filipino and Tausug lists in the admin console later, and the real lists shouldn't live in git.</div>
+  </div>
+  <p class="muted">Every seeder upserts, so <code>db:seed</code> can be re-run safely. Factories exist for every model and produce realistic fake Dumaguete data (no real people).</p>
+
+  <h2>6. DB-level protection (README section)</h2>
+<pre>-- migrations run as 'bayanihan_migrate' (DDL rights); the app runs as 'bayanihan_app'
+CREATE USER 'bayanihan_app'@'%' IDENTIFIED BY '…';
+-- per-table grants, generated from information_schema by database/grants.sql.php:
+GRANT SELECT, INSERT, UPDATE, DELETE ON bayanihan.tasks          TO 'bayanihan_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON bayanihan.wallets        TO 'bayanihan_app'@'%';
+-- … one line per table …
+GRANT SELECT, INSERT                 ON bayanihan.ledger_entries TO 'bayanihan_app'@'%';
+GRANT SELECT, INSERT                 ON bayanihan.admin_logs     TO 'bayanihan_app'@'%';</pre>
+  <p class="muted">Why per-table: MySQL can't take a table privilege back out of a database-wide <code>GRANT … ON bayanihan.*</code>, so the app user gets one grant per table. A small artisan command (<code>db:grants</code>) prints the script, which you re-run after each migration. The test runs it against a scratch database and proves that UPDATE and DELETE on <code>ledger_entries</code> are rejected.</p>
+
+  <h2>7. Tests (written first)</h2>
+  <ol>
+    <li><code>SchemaTest</code>: all 32 app tables plus the system tables exist; every column from database.md exists with the right nullability; every UNIQUE, composite and SPATIAL index exists (checked through <code>information_schema</code>); and every foreign key exists.</li>
+    <li><code>SeederTest</code>: <code>migrate:fresh --seed</code> runs clean and is idempotent (seeding twice gives the same counts). Expected: 9 categories, 30 active Dumaguete barangays, 5 settings keys with <code>rate_percent = 5</code>, one platform user with a wallet, and an owner admin only when the env vars are set.</li>
+    <li><code>ModelTest</code>: enum casts round-trip; Point casts round-trip with SRID 4326; ulid is generated on create while <code>id</code> stays the key; private fields are hidden in <code>toArray()</code>; and update/delete on LedgerEntry or AdminLog throws.</li>
+    <li data-lavish-revision="r1"><code>UserStatsTest</code>: creating a user through the factory, or seeding the platform user, also creates its <code>user_stats</code> row and its wallet.</li>
+    <li><code>FactoryTest</code>: every factory creates a valid row.</li>
+    <li><code>DbGrantsTest</code>: the README grant script blocks UPDATE and DELETE on ledger_entries and admin_logs. It runs only when the env var <code>DB_GRANTS_TEST=1</code> is set, because it needs root to create a user. CI sets it.</li>
+  </ol>
+
+  <h2>8. Build tasks (one commit each)</h2>
+  <ol>
+    <li>Collation config, the Dumaguete decision record, and doc wording (CLAUDE.md mentions of Bongao → Dumaguete).</li>
+    <li>Enums.</li>
+    <li>Migrations 1–13 (users, identity, reference, wallets).</li>
+    <li>Migrations 14–27 (tasks, applications, chat, money, trust, admin).</li>
+    <li>Models, with relations, casts, hidden fields and insert-only guards.</li>
+    <li>Factories.</li>
+    <li>Seeders.</li>
+    <li><code>db:grants</code> command, the README "Database grants" section, and the CI env for DbGrantsTest.</li>
+  </ol>
+
+  <h2>9. Questions for you</h2>
+  <div class="card q">
+    <ol>
+      <li><strong>Platform user:</strong> is a placeholder phone (<code>+630000000000</code>) with status <code>closed</code> OK? The alternative is a nullable phone, which would change database.md.</li>
+      <li><strong>Moderation words:</strong> leave them empty (recommended), or seed a few obvious English and Filipino starter words?</li>
+      <li data-lavish-revision="r1"><strong>user_stats:</strong> move the five counters off <code>users</code> into <code>user_stats</code> (recommended, so each counter lives in one place), or keep them on <code>users</code> and use <code>user_stats</code> only for the new counters? Add or remove columns as you like.</li>
+      <li><strong>Grants test in CI:</strong> OK to create a throwaway MySQL user in CI to prove the REVOKE works?</li>
+      <li><strong>Docs still say Filament:</strong> the exported spec.md (§5.10, §8) and database.md (Admin section) still say Filament. When you next edit the spec doc, change it to Vue + Inertia.</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Comment anywhere on the page and approve when it looks right.</p>
+  </div>
+</main>
+</body>
+</html>
