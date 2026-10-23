@@ -2,8 +2,10 @@
 
 use App\Exceptions\Domain\InsufficientPoints;
 use App\Exceptions\Domain\InvalidWalletOperation;
+use App\Models\AdminUser;
 use App\Models\LedgerEntry;
 use App\Models\User;
+use App\Services\WalletService;
 use Tests\Support\WalletFixtures as W;
 
 /*
@@ -114,3 +116,43 @@ it('throws InvalidWalletOperation and writes nothing for an empty reason', funct
     expect(fn () => W::service()->adjust($user, -10, W::admin(), $reason, 'adjust:1'))->toThrow(InvalidWalletOperation::class)
         ->and(W::state())->toBe($before);
 })->with(['empty' => '', 'blank' => '   ']);
+
+it('throws InvalidWalletOperation and writes nothing for an amount beyond the limit', function (int $amount) {
+    [$user] = adjustWorld();
+    $before = W::state();
+
+    expect(fn () => W::service()->adjust($user, $amount, W::admin(), 'Correction', 'adjust:big'))->toThrow(InvalidWalletOperation::class)
+        ->and(W::state())->toBe($before);
+})->with([WalletService::MAX_ADJUSTMENT + 1, -WalletService::MAX_ADJUSTMENT - 1, PHP_INT_MIN]);
+
+it('accepts an amount at the limit (and fails only on the balance)', function () {
+    [$user] = adjustWorld();
+
+    expect(fn () => W::service()->adjust($user, -WalletService::MAX_ADJUSTMENT, W::admin(), 'Correction', 'adjust:max'))->toThrow(InsufficientPoints::class);
+});
+
+it('throws InvalidWalletOperation for a reason over 255 characters', function () {
+    [$user] = adjustWorld();
+
+    expect(fn () => W::service()->adjust($user, -10, W::admin(), str_repeat('r', 256), 'adjust:1'))->toThrow(InvalidWalletOperation::class);
+    expect(W::service()->adjust($user, -10, W::admin(), str_repeat('r', 255), 'adjust:2')->replayed)->toBeFalse();
+});
+
+it('throws InvalidWalletOperation when the target is the platform user', function () {
+    adjustWorld();
+    $before = W::state();
+
+    expect(fn () => W::service()->adjust(W::platform(), -10, W::admin(), 'Correction', 'adjust:1'))->toThrow(InvalidWalletOperation::class)
+        ->and(W::state())->toBe($before);
+});
+
+it('throws InvalidWalletOperation when the admin does not exist', function () {
+    [$user] = adjustWorld();
+    $deleted = W::admin();
+    $deleted->forceFill(['id' => $deleted->id + 1000])->exists = true;
+    $before = W::state();
+
+    expect(fn () => W::service()->adjust($user, -10, AdminUser::factory()->make(), 'Correction', 'adjust:1'))->toThrow(InvalidWalletOperation::class)
+        ->and(fn () => W::service()->adjust($user, -10, $deleted, 'Correction', 'adjust:2'))->toThrow(InvalidWalletOperation::class)
+        ->and(W::state())->toBe($before);
+});

@@ -43,6 +43,8 @@ it('keeps the books balanced through 200 random wallet operations', function () 
     /** @var list<array{key: string, user: mixed, amount: int}> $adjustments */
     $adjustments = [];
     $outcomes = ['ok' => 0, 'replayed' => 0, 'domain' => 0];
+    /** @var array<string, true> $succeeded */
+    $succeeded = [];
 
     $chooseTask = function () use (&$tasks, $pick): ?Task {
         if ($tasks === []) {
@@ -72,11 +74,13 @@ it('keeps the books balanced through 200 random wallet operations', function () 
         $op = $pick($bag);
         $call = null;
         $after = null;
+        $sig = null;
 
         switch ($op) {
             case 'cash_in':
                 $cashIn = W::paidCashIn($pick($users), $pick([50, 100, 200, 500, 1000]));
-                $call = fn () => $s->creditCashIn($cashIn, "cashin:{$cashIn->id}");
+                $call = fn () => $s->creditCashIn($cashIn);
+                $sig = "cashin:{$cashIn->id}";
                 break;
 
             case 'lock':
@@ -85,18 +89,21 @@ it('keeps the books balanced through 200 random wallet operations', function () 
                 $worker = mt_rand(1, 10) === 1 ? null : $pick($others);
                 $task = W::task($poster, mt_rand(50, 800), $worker);
                 $tasks[] = $task;
-                $call = fn () => $s->lockForTask($task, "lock:task:{$task->id}");
+                $call = fn () => $s->lockForTask($task);
+                $sig = "lock:{$task->id}";
                 break;
 
             case 'release':
                 if ($task = $chooseTask()) {
-                    $call = fn () => $s->releaseToWorker($task, "release:task:{$task->id}");
+                    $call = fn () => $s->releaseToWorker($task);
+                    $sig = "release:{$task->id}";
                 }
                 break;
 
             case 'refund':
                 if ($task = $chooseTask()) {
-                    $call = fn () => $s->refundPoster($task, "refund:task:{$task->id}");
+                    $call = fn () => $s->refundPoster($task);
+                    $sig = "refund:{$task->id}";
                 }
                 break;
 
@@ -104,7 +111,8 @@ it('keeps the books balanced through 200 random wallet operations', function () 
                 if ($task = $chooseTask()) {
                     $dispute = W::dispute($task);
                     $share = mt_rand(-10, $task->points + 10);
-                    $call = fn () => $s->splitDispute($dispute, $share, "split:dispute:{$dispute->id}");
+                    $call = fn () => $s->splitDispute($dispute, $share);
+                    $sig = "split:{$dispute->id}:{$share}";
                 }
                 break;
 
@@ -112,7 +120,8 @@ it('keeps the books balanced through 200 random wallet operations', function () 
                 $owner = mt_rand(1, 20) === 1 ? $platform : $pick($users);
                 $cashOut = W::cashOut($owner, mt_rand(100, 600), W::fees()->cashOutFee());
                 $cashOuts[$cashOut->id] = ['model' => $cashOut, 'state' => 'refused'];
-                $call = fn () => $s->debitCashOut($cashOut, "cashout:{$cashOut->id}:request");
+                $call = fn () => $s->debitCashOut($cashOut);
+                $sig = "request:{$cashOut->id}";
                 $after = function () use (&$cashOuts, $cashOut) {
                     $cashOuts[$cashOut->id]['state'] = 'requested';
                 };
@@ -121,7 +130,8 @@ it('keeps the books balanced through 200 random wallet operations', function () 
             case 'cash_out_complete':
                 if ($entry = $chooseOpenCashOut()) {
                     $cashOut = $entry['model'];
-                    $call = fn () => $s->completeCashOut($cashOut, "cashout:{$cashOut->id}:paid");
+                    $call = fn () => $s->completeCashOut($cashOut);
+                    $sig = "complete:{$cashOut->id}";
                     $after = function () use (&$cashOuts, $cashOut) {
                         W::markCashOut($cashOut, CashOutStatus::Paid);
                         $cashOuts[$cashOut->id]['state'] = 'paid';
@@ -132,7 +142,8 @@ it('keeps the books balanced through 200 random wallet operations', function () 
             case 'cash_out_reverse':
                 if ($entry = $chooseOpenCashOut()) {
                     $cashOut = $entry['model'];
-                    $call = fn () => $s->reverseCashOut($cashOut, "cashout:{$cashOut->id}:reverse");
+                    $call = fn () => $s->reverseCashOut($cashOut);
+                    $sig = "reverse:{$cashOut->id}";
                     $after = function () use (&$cashOuts, $cashOut) {
                         W::markCashOut($cashOut, CashOutStatus::Reversed);
                         $cashOuts[$cashOut->id]['state'] = 'reversed';
@@ -146,6 +157,7 @@ it('keeps the books balanced through 200 random wallet operations', function () 
                 $reason = mt_rand(1, 10) === 1 ? '' : 'Property test correction';
                 $key = "adjust:{$i}";
                 $call = fn () => $s->adjust($user, $amount, $admin, $reason, $key);
+                $sig = $key;
                 $after = function () use (&$adjustments, $key, $user, $amount) {
                     $adjustments[] = ['key' => $key, 'user' => $user, 'amount' => $amount];
                 };
@@ -178,9 +190,11 @@ it('keeps the books balanced through 200 random wallet operations', function () 
                 $before = W::state();
                 $group = $call();
 
-                // Task ops reuse natural keys, so hitting an already-settled task is a replay.
+                // Keys are derived per record, so repeating an operation that already
+                // succeeded (e.g. releasing a released task) replays; nothing else may.
                 if ($group->replayed) {
-                    expect(W::state())->toBe($before, "op #{$i} ({$op}): a replay must not write");
+                    expect(isset($succeeded[$sig]))->toBeTrue("op #{$i} ({$op}): only a repeat of a succeeded operation may replay")
+                        ->and(W::state())->toBe($before, "op #{$i} ({$op}): a replay must not write");
                     $outcomes['replayed']++;
                     $call = null;
                 }
@@ -190,6 +204,7 @@ it('keeps the books balanced through 200 random wallet operations', function () 
             }
 
             if ($call !== null) {
+                $succeeded[$sig] = true;
                 $done[] = $call;
                 $outcomes['ok']++;
                 if ($after !== null) {

@@ -26,7 +26,7 @@ it('renders a thrown InsufficientPoints on the API as a 409 error envelope', fun
     $poster = W::user();
     $task = W::task($poster, 200);
 
-    Route::middleware('api')->post('api/v1/_test/wallet-lock', fn () => W::service()->lockForTask($task, 'lock:task:x'));
+    Route::middleware('api')->post('api/v1/_test/wallet-lock', fn () => W::service()->lockForTask($task));
 
     assertErrorShape($this->postJson('api/v1/_test/wallet-lock'), 409, 'INSUFFICIENT_POINTS');
 });

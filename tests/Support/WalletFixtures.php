@@ -93,7 +93,7 @@ final class WalletFixtures
     public static function fund(User $user, int $points): CashIn
     {
         $cashIn = self::paidCashIn($user, $points);
-        self::service()->creditCashIn($cashIn, "cashin:{$cashIn->id}");
+        self::service()->creditCashIn($cashIn);
 
         return $cashIn;
     }
@@ -121,7 +121,7 @@ final class WalletFixtures
         $poster = self::user();
         self::fund($poster, $points + $extraFunds);
         $task = self::task($poster, $points, $withWorker ? self::user() : null);
-        self::service()->lockForTask($task, "lock:task:{$task->id}");
+        self::service()->lockForTask($task);
 
         return $task->fresh();
     }

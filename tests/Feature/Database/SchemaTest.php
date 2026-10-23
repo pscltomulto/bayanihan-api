@@ -508,12 +508,24 @@ it('uses utf8mb4_0900_ai_ci as the collation of table :table', function (string 
     expect($collation)->toBe(SCHEMA_COLLATION);
 })->with('all tables');
 
+/**
+ * Text columns that deliberately use another collation (decision 0002 addendum).
+ */
+const COLUMN_COLLATIONS = ['ledger_entries.idempotency_key' => 'ascii_bin'];
+
 it('uses utf8mb4_0900_ai_ci for every text column of table :table', function (string $table) {
-    $collations = array_unique(array_filter(array_column(schemaColumns($table), 'collation')));
+    $columns = array_filter(schemaColumns($table), fn (array $column, string $name) => ! isset(COLUMN_COLLATIONS["{$table}.{$name}"]), ARRAY_FILTER_USE_BOTH);
+    $collations = array_unique(array_filter(array_column($columns, 'collation')));
 
     // Tables without text columns (e.g. wallets) have no column collation to check.
     expect(array_values(array_diff($collations, [SCHEMA_COLLATION])))->toBe([]);
 })->with('app tables');
+
+it('uses :dataset', function (string $column, string $collation) {
+    [$table, $name] = explode('.', $column);
+
+    expect(schemaColumns($table)[$name]['collation'])->toBe($collation);
+})->with(array_map(null, array_keys(COLUMN_COLLATIONS), COLUMN_COLLATIONS));
 
 // ---------------------------------------------------------------------------
 // Columns

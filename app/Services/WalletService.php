@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CashInStatus;
 use App\Enums\LedgerBucket;
 use App\Enums\LedgerType;
 use App\Exceptions\Domain\CashOutFrozen;
@@ -21,20 +22,31 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
- * The only code that writes wallets and ledger_entries (golden rules 1-5).
+ * The only code that writes wallets and ledger_entries (golden rules 1-5), and
+ * the money guard: one record's settlement can never consume another's escrow.
  *
- * Each public method only describes the legs of one money event; post() runs
- * it: one transaction, wallets locked in ascending user_id order, replay or
- * conflict check on the idempotency key, balance check, insert-only ledger
- * rows sharing one group_ulid, and one version bump per touched wallet.
+ * Each public method only describes one money event: it re-reads its record
+ * under lock and returns the legs. post() runs it: one transaction, the record
+ * row locked first and then the wallets in ascending user_id order, a replay or
+ * conflict check on the idempotency key, the escrow and balance checks,
+ * insert-only ledger rows sharing one group_ulid, and one version bump per
+ * touched wallet.
+ *
+ * Keys are derived here for every record operation (lock:task:{id},
+ * settle:task:{id}, cashin:{id}, cashout:{id}:request, settle:cashout:{id});
+ * only adjust() takes the caller's key.
  *
  * It never changes task, dispute or cash-out statuses and never checks tiers,
- * limits or permissions; the calling services do, in their own transaction.
+ * limits or permissions; the calling services do, in their own transaction
+ * (see docs/decisions/0002-phase-2-wallet.md for the nesting contract).
  *
  * @phpstan-type Leg array{0: int, 1: LedgerType, 2: LedgerBucket, 3: int}
  * @phpstan-type Links array{task_id?: int, cash_in_id?: int, cash_out_id?: int, dispute_id?: int, admin_user_id?: int, reason?: string}
+ * @phpstan-type Operation array{links: Links, legs: list<Leg>, check?: Closure(Collection<int, Wallet>): void}
+ * @phpstan-type Row array{wallet_user_id: int, type: string, bucket: string, amount: int, task_id: int|null, cash_in_id: int|null, cash_out_id: int|null, dispute_id: int|null, admin_user_id: int|null, reason: string|null}
  */
 class WalletService
 {
@@ -43,6 +55,13 @@ class WalletService
      */
     private const COMPARED = ['wallet_user_id', 'type', 'bucket', 'amount', 'task_id', 'cash_in_id', 'cash_out_id', 'dispute_id', 'admin_user_id', 'reason'];
 
+    /**
+     * Legs that split a worker's gross share between payout and fee. A replay
+     * compares only their total, so a retried split still replays after the
+     * fee setting changed (decision 0002, addendum).
+     */
+    private const GROSS_TYPES = ['task_payout', 'platform_fee'];
+
     private const LINKS = ['task_id' => null, 'cash_in_id' => null, 'cash_out_id' => null, 'dispute_id' => null, 'admin_user_id' => null, 'reason' => null];
 
     /**
@@ -50,48 +69,87 @@ class WalletService
      */
     private const MAX_KEY_LENGTH = 96;
 
+    /**
+     * Largest adjustment, either way, in points.
+     */
+    public const MAX_ADJUSTMENT = 1_000_000;
+
+    private ?int $platformUserId = null;
+
     public function __construct(private readonly FeeCalculator $fees) {}
 
     /**
      * Posting a task: the points move from the poster's available into locked.
      */
-    public function lockForTask(Task $task, string $key): LedgerGroup
+    public function lockForTask(Task $task): LedgerGroup
     {
-        return $this->post($key, ['task_id' => $task->id], [
-            [$task->poster_id, LedgerType::EscrowLock, LedgerBucket::Available, -$task->points],
-            [$task->poster_id, LedgerType::EscrowLock, LedgerBucket::Locked, $task->points],
-        ]);
+        $platform = $this->platformUserId();
+
+        return $this->post("lock:task:{$task->id}", function () use ($task, $platform): array {
+            $task = $this->lockTask($task->id, $platform);
+
+            return [
+                'links' => ['task_id' => $task->id],
+                'legs' => [
+                    [$task->poster_id, LedgerType::EscrowLock, LedgerBucket::Available, -$task->points],
+                    [$task->poster_id, LedgerType::EscrowLock, LedgerBucket::Locked, $task->points],
+                ],
+                'check' => function () use ($task): void {
+                    if ($this->lockedNet($task) !== 0) {
+                        throw new InvalidWalletOperation('The task already has escrow.');
+                    }
+                },
+            ];
+        });
     }
 
     /**
      * Confirm or auto-release: the escrow goes to the worker minus tasks.fee
      * (fixed when the task was posted), which goes to the platform.
      */
-    public function releaseToWorker(Task $task, string $key): LedgerGroup
+    public function releaseToWorker(Task $task): LedgerGroup
     {
-        if ($task->worker_id === null) {
-            throw new InvalidWalletOperation('The task has no worker to pay.');
-        }
-
         $platform = $this->platformUserId();
 
-        return $this->post($key, ['task_id' => $task->id], [
-            [$task->poster_id, LedgerType::EscrowRelease, LedgerBucket::Locked, -$task->points],
-            [$task->worker_id, LedgerType::TaskPayout, LedgerBucket::Available, $task->points - $task->fee],
-            [$platform, LedgerType::PlatformFee, LedgerBucket::Available, $task->fee],
-        ]);
+        return $this->post("settle:task:{$task->id}", function () use ($task, $platform): array {
+            $task = $this->lockTask($task->id, $platform);
+
+            if ($task->worker_id === null) {
+                throw new InvalidWalletOperation('The task has no worker to pay.');
+            }
+
+            return [
+                'links' => ['task_id' => $task->id],
+                'legs' => [
+                    [$task->poster_id, LedgerType::EscrowRelease, LedgerBucket::Locked, -$task->points],
+                    [$task->worker_id, LedgerType::TaskPayout, LedgerBucket::Available, $task->points - $task->fee],
+                    [$platform, LedgerType::PlatformFee, LedgerBucket::Available, $task->fee],
+                ],
+                'check' => fn () => $this->requireEscrow($task),
+            ];
+        });
     }
 
     /**
      * Cancel, expiry or a dispute ruled for the poster: the escrow returns to
      * the poster's available.
      */
-    public function refundPoster(Task $task, string $key): LedgerGroup
+    public function refundPoster(Task $task): LedgerGroup
     {
-        return $this->post($key, ['task_id' => $task->id], [
-            [$task->poster_id, LedgerType::Refund, LedgerBucket::Locked, -$task->points],
-            [$task->poster_id, LedgerType::Refund, LedgerBucket::Available, $task->points],
-        ]);
+        $platform = $this->platformUserId();
+
+        return $this->post("settle:task:{$task->id}", function () use ($task, $platform): array {
+            $task = $this->lockTask($task->id, $platform);
+
+            return [
+                'links' => ['task_id' => $task->id],
+                'legs' => [
+                    [$task->poster_id, LedgerType::Refund, LedgerBucket::Locked, -$task->points],
+                    [$task->poster_id, LedgerType::Refund, LedgerBucket::Available, $task->points],
+                ],
+                'check' => fn () => $this->requireEscrow($task),
+            ];
+        });
     }
 
     /**
@@ -99,120 +157,233 @@ class WalletService
      * the share), the platform the fee, and the poster the rest. Zero legs are
      * not written.
      */
-    public function splitDispute(Dispute $dispute, int $workerShare, string $key): LedgerGroup
+    public function splitDispute(Dispute $dispute, int $workerShare): LedgerGroup
     {
-        $task = $dispute->task()->withTrashed()->firstOrFail();
-
-        if ($workerShare < 0 || $workerShare > $task->points) {
-            throw new InvalidWalletOperation('The worker share must be between 0 and the task points.');
-        }
-
-        if ($workerShare > 0 && $task->worker_id === null) {
-            throw new InvalidWalletOperation('The task has no worker to pay.');
-        }
-
-        $fee = $this->fees->splitFee($workerShare);
         $platform = $this->platformUserId();
 
-        return $this->post($key, ['task_id' => $task->id, 'dispute_id' => $dispute->id], [
-            [$task->poster_id, LedgerType::EscrowRelease, LedgerBucket::Locked, -$task->points],
-            [(int) $task->worker_id, LedgerType::TaskPayout, LedgerBucket::Available, $workerShare - $fee],
-            [$platform, LedgerType::PlatformFee, LedgerBucket::Available, $fee],
-            [$task->poster_id, LedgerType::Refund, LedgerBucket::Available, $task->points - $workerShare],
-        ]);
+        return $this->post("settle:task:{$dispute->task_id}", function () use ($dispute, $workerShare, $platform): array {
+            $task = $this->lockTask($dispute->task_id, $platform);
+            $dispute = Dispute::query()->whereKey($dispute->id)->lockForUpdate()->firstOrFail();
+
+            if ($dispute->task_id !== $task->id) {
+                throw new InvalidWalletOperation('The dispute does not belong to the task.');
+            }
+
+            if ($workerShare < 0 || $workerShare > $task->points) {
+                throw new InvalidWalletOperation('The worker share must be between 0 and the task points.');
+            }
+
+            if ($workerShare > 0 && $task->worker_id === null) {
+                throw new InvalidWalletOperation('The task has no worker to pay.');
+            }
+
+            $fee = $this->fees->splitFee($workerShare);
+
+            return [
+                'links' => ['task_id' => $task->id, 'dispute_id' => $dispute->id],
+                'legs' => [
+                    [$task->poster_id, LedgerType::EscrowRelease, LedgerBucket::Locked, -$task->points],
+                    [(int) $task->worker_id, LedgerType::TaskPayout, LedgerBucket::Available, $workerShare - $fee],
+                    [$platform, LedgerType::PlatformFee, LedgerBucket::Available, $fee],
+                    [$task->poster_id, LedgerType::Refund, LedgerBucket::Available, $task->points - $workerShare],
+                ],
+                'check' => fn () => $this->requireEscrow($task),
+            ];
+        });
     }
 
     /**
      * A paid cash-in, credited only after a verified provider webhook (boundary event).
      */
-    public function creditCashIn(CashIn $cashIn, string $key): LedgerGroup
+    public function creditCashIn(CashIn $cashIn): LedgerGroup
     {
-        return $this->post($key, ['cash_in_id' => $cashIn->id], [
-            [$cashIn->user_id, LedgerType::CashIn, LedgerBucket::Available, $cashIn->points],
-        ]);
+        return $this->post("cashin:{$cashIn->id}", function () use ($cashIn): array {
+            $cashIn = CashIn::query()->whereKey($cashIn->id)->lockForUpdate()->firstOrFail();
+
+            if ($cashIn->status !== CashInStatus::Paid || $cashIn->points <= 0) {
+                throw new InvalidWalletOperation('Only a paid cash-in with points can be credited.');
+            }
+
+            return [
+                'links' => ['cash_in_id' => $cashIn->id],
+                'legs' => [[$cashIn->user_id, LedgerType::CashIn, LedgerBucket::Available, $cashIn->points]],
+            ];
+        });
     }
 
     /**
      * A cash-out request: the points (fee included) move from available into
      * pending_cash_out. Refused when the wallet is cash-out frozen.
      */
-    public function debitCashOut(CashOut $cashOut, string $key): LedgerGroup
+    public function debitCashOut(CashOut $cashOut): LedgerGroup
     {
-        $frozen = function (Collection $wallets) use ($cashOut): void {
-            if ($wallets[$cashOut->user_id]->cash_out_frozen) {
-                throw new CashOutFrozen;
-            }
-        };
+        return $this->post("cashout:{$cashOut->id}:request", function () use ($cashOut): array {
+            $cashOut = $this->lockCashOut($cashOut->id);
 
-        return $this->post($key, ['cash_out_id' => $cashOut->id], [
-            [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::Available, -$cashOut->points],
-            [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::PendingCashOut, $cashOut->points],
-        ], $frozen);
+            return [
+                'links' => ['cash_out_id' => $cashOut->id],
+                'legs' => [
+                    [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::Available, -$cashOut->points],
+                    [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::PendingCashOut, $cashOut->points],
+                ],
+                'check' => function (Collection $wallets) use ($cashOut): void {
+                    if ($wallets[$cashOut->user_id]->cash_out_frozen) {
+                        throw new CashOutFrozen;
+                    }
+
+                    if ($this->pendingNet($cashOut) !== 0) {
+                        throw new InvalidWalletOperation('The cash-out was already debited.');
+                    }
+                },
+            ];
+        });
     }
 
     /**
      * The payout is confirmed: the net leaves the system (boundary event) and
-     * the fee goes to the platform.
+     * the fee goes to the platform. Shares its key with reverseCashOut().
      */
-    public function completeCashOut(CashOut $cashOut, string $key): LedgerGroup
+    public function completeCashOut(CashOut $cashOut): LedgerGroup
     {
         $platform = $this->platformUserId();
 
-        return $this->post($key, ['cash_out_id' => $cashOut->id], [
-            [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::PendingCashOut, -$cashOut->net_amount],
-            [$cashOut->user_id, LedgerType::CashOutFee, LedgerBucket::PendingCashOut, -$cashOut->fee],
-            [$platform, LedgerType::CashOutFee, LedgerBucket::Available, $cashOut->fee],
-        ]);
+        return $this->post("settle:cashout:{$cashOut->id}", function () use ($cashOut, $platform): array {
+            $cashOut = $this->lockCashOut($cashOut->id);
+
+            return [
+                'links' => ['cash_out_id' => $cashOut->id],
+                'legs' => [
+                    [$cashOut->user_id, LedgerType::CashOut, LedgerBucket::PendingCashOut, -$cashOut->net_amount],
+                    [$cashOut->user_id, LedgerType::CashOutFee, LedgerBucket::PendingCashOut, -$cashOut->fee],
+                    [$platform, LedgerType::CashOutFee, LedgerBucket::Available, $cashOut->fee],
+                ],
+                'check' => fn () => $this->requirePending($cashOut),
+            ];
+        });
     }
 
     /**
      * The payout failed: everything returns to available, even on a frozen wallet.
      */
-    public function reverseCashOut(CashOut $cashOut, string $key): LedgerGroup
+    public function reverseCashOut(CashOut $cashOut): LedgerGroup
     {
-        return $this->post($key, ['cash_out_id' => $cashOut->id], [
-            [$cashOut->user_id, LedgerType::CashOutReversal, LedgerBucket::PendingCashOut, -$cashOut->points],
-            [$cashOut->user_id, LedgerType::CashOutReversal, LedgerBucket::Available, $cashOut->points],
-        ]);
+        return $this->post("settle:cashout:{$cashOut->id}", function () use ($cashOut): array {
+            $cashOut = $this->lockCashOut($cashOut->id);
+
+            return [
+                'links' => ['cash_out_id' => $cashOut->id],
+                'legs' => [
+                    [$cashOut->user_id, LedgerType::CashOutReversal, LedgerBucket::PendingCashOut, -$cashOut->points],
+                    [$cashOut->user_id, LedgerType::CashOutReversal, LedgerBucket::Available, $cashOut->points],
+                ],
+                'check' => fn () => $this->requirePending($cashOut),
+            ];
+        });
     }
 
     /**
      * An admin correction: the user's available moves by $amount, against the
-     * platform's available. Admin logging and second-admin approval belong to
-     * AdminService (Phase 8), in the same outer transaction.
+     * platform's available. The key comes from the admin request. Admin logging
+     * and second-admin approval belong to AdminService (Phase 8), in the same
+     * outer transaction.
      */
     public function adjust(User $user, int $amount, AdminUser $admin, string $reason, string $key): LedgerGroup
     {
-        if ($amount === 0) {
-            throw new InvalidWalletOperation('An adjustment must move at least one point.');
+        if ($amount === 0 || abs($amount) > self::MAX_ADJUSTMENT) {
+            throw new InvalidWalletOperation('An adjustment must be between 1 and '.self::MAX_ADJUSTMENT.' points either way.');
         }
 
-        if (trim($reason) === '') {
-            throw new InvalidWalletOperation('An adjustment needs a reason.');
+        if (trim($reason) === '' || mb_strlen($reason) > 255) {
+            throw new InvalidWalletOperation('An adjustment needs a reason of at most 255 characters.');
         }
 
         $platform = $this->platformUserId();
 
-        return $this->post($key, ['admin_user_id' => $admin->id, 'reason' => $reason], [
-            [$user->id, LedgerType::Adjustment, LedgerBucket::Available, $amount],
-            [$platform, LedgerType::Adjustment, LedgerBucket::Available, -$amount],
+        if ($user->id === $platform) {
+            throw new InvalidWalletOperation('The platform wallet cannot be the target of an adjustment.');
+        }
+
+        if (! $admin->exists || ! AdminUser::query()->whereKey($admin->getKey())->exists()) {
+            throw new InvalidWalletOperation('The adjusting admin does not exist.');
+        }
+
+        return $this->post($key, fn (): array => [
+            'links' => ['admin_user_id' => $admin->id, 'reason' => $reason],
+            'legs' => [
+                [$user->id, LedgerType::Adjustment, LedgerBucket::Available, $amount],
+                [$platform, LedgerType::Adjustment, LedgerBucket::Available, -$amount],
+            ],
         ]);
     }
 
     /**
-     * Run one money event described by its legs, in the order given.
+     * Run one money event.
      *
-     * @param  Links  $links  columns shared by every row of the group
-     * @param  list<Leg>  $legs  zero-amount legs are dropped
-     * @param  (Closure(Collection<int, Wallet>): void)|null  $guard  extra check on the locked wallets, after the replay check
+     * Inside one transaction: $prepare locks and re-reads its record (lock order:
+     * the record row first, then the wallets in ascending user_id), and returns
+     * the legs in order (zero legs dropped), the links shared by every row and an
+     * optional check that runs after the replay check.
+     *
+     * @param  Closure(): Operation  $prepare
      */
-    private function post(string $key, array $links, array $legs, ?Closure $guard = null): LedgerGroup
+    private function post(string $key, Closure $prepare): LedgerGroup
     {
-        if ($key === '' || strlen($key) > self::MAX_KEY_LENGTH) {
-            throw new InvalidWalletOperation('The idempotency key must be 1 to '.self::MAX_KEY_LENGTH.' characters.');
+        $key = $this->normalizeKey($key);
+        $rows = [];
+
+        try {
+            return DB::transaction(function () use ($key, $prepare, &$rows): LedgerGroup {
+                $operation = $prepare();
+                $rows = $this->rows($operation['links'], $operation['legs']);
+                $wallets = $this->lockWallets(array_column($rows, 'wallet_user_id'));
+
+                // After the locks: a concurrent call with this key has committed by now.
+                if ($existing = $this->existingGroup($key, $rows)) {
+                    return $existing;
+                }
+
+                try {
+                    if (isset($operation['check'])) {
+                        $operation['check']($wallets);
+                    }
+
+                    return $this->write($key, $rows, $wallets);
+                } catch (InsufficientPoints|CashOutFrozen|InvalidWalletOperation $e) {
+                    // Nothing is written yet. Inside an outer transaction the reads above can
+                    // miss a group committed meanwhile; a locking read sees it.
+                    return $this->existingGroup($key, $rows, lock: true) ?? throw $e;
+                }
+            }, 3);
+        } catch (UniqueConstraintViolationException $e) {
+            // Another transaction inserted this key first (e.g. when called inside an
+            // outer transaction whose snapshot predates it); a locking read sees it.
+            return ($rows === [] ? null : $this->existingGroup($key, $rows, lock: true)) ?? throw $e;
+        }
+    }
+
+    /**
+     * Lowercase the key and allow only [a-z0-9:_-], 1 to 96 characters.
+     */
+    private function normalizeKey(string $key): string
+    {
+        $key = strtolower($key);
+
+        if (strlen($key) > self::MAX_KEY_LENGTH || preg_match('/\A[a-z0-9:_-]+\z/', $key) !== 1) {
+            throw new InvalidWalletOperation('The idempotency key must be 1 to '.self::MAX_KEY_LENGTH.' characters of a-z, 0-9, colon, underscore or dash.');
         }
 
+        return $key;
+    }
+
+    /**
+     * @param  Links  $links
+     * @param  list<Leg>  $legs
+     * @return list<Row>
+     */
+    private function rows(array $links, array $legs): array
+    {
         $rows = [];
+
         foreach ($legs as [$userId, $type, $bucket, $amount]) {
             if ($amount !== 0) {
                 $rows[] = ['wallet_user_id' => $userId, 'type' => $type->value, 'bucket' => $bucket->value, 'amount' => $amount] + $links + self::LINKS;
@@ -223,31 +394,76 @@ class WalletService
             throw new InvalidWalletOperation('A wallet operation must move at least one point.');
         }
 
-        try {
-            return DB::transaction(function () use ($key, $rows, $guard): LedgerGroup {
-                $wallets = $this->lockWallets(array_column($rows, 'wallet_user_id'));
+        return $rows;
+    }
 
-                // After the locks: a concurrent call with this key has committed by now.
-                if ($existing = $this->existingGroup($key, $rows)) {
-                    return $existing;
-                }
+    /**
+     * Lock and re-read a task; its database values are the ones used.
+     */
+    private function lockTask(int $taskId, int $platform): Task
+    {
+        $task = Task::withTrashed()->whereKey($taskId)->lockForUpdate()->firstOrFail();
 
-                try {
-                    if ($guard !== null) {
-                        $guard($wallets);
-                    }
+        if ($task->points <= 0 || $task->fee < 0 || $task->fee > $task->points) {
+            throw new InvalidWalletOperation('The task points or fee are not valid.');
+        }
 
-                    return $this->write($key, $rows, $wallets);
-                } catch (InsufficientPoints|CashOutFrozen $e) {
-                    // Nothing is written yet. Inside an outer transaction the read above can
-                    // miss a group committed meanwhile; a locking read sees it.
-                    return $this->existingGroup($key, $rows, lock: true) ?? throw $e;
-                }
-            }, 3);
-        } catch (UniqueConstraintViolationException $e) {
-            // Another transaction inserted this key first (e.g. when called inside an
-            // outer transaction whose snapshot predates it); a locking read sees it.
-            return $this->existingGroup($key, $rows, lock: true) ?? throw $e;
+        if ($task->worker_id === $task->poster_id || in_array($platform, [$task->poster_id, $task->worker_id], true)) {
+            throw new InvalidWalletOperation('The task poster and worker must be two different users.');
+        }
+
+        return $task;
+    }
+
+    /**
+     * Lock and re-read a cash-out; its database values are the ones used.
+     */
+    private function lockCashOut(int $cashOutId): CashOut
+    {
+        $cashOut = CashOut::query()->whereKey($cashOutId)->lockForUpdate()->firstOrFail();
+
+        if ($cashOut->points <= 0 || $cashOut->fee < 0 || $cashOut->net_amount + $cashOut->fee !== $cashOut->points) {
+            throw new InvalidWalletOperation('The cash-out points, fee and net amount do not add up.');
+        }
+
+        return $cashOut;
+    }
+
+    /**
+     * Net points this task holds in its poster's locked bucket.
+     */
+    private function lockedNet(Task $task): int
+    {
+        return (int) LedgerEntry::query()
+            ->where('task_id', $task->id)
+            ->where('wallet_user_id', $task->poster_id)
+            ->where('bucket', LedgerBucket::Locked->value)
+            ->sum('amount');
+    }
+
+    private function requireEscrow(Task $task): void
+    {
+        if ($this->lockedNet($task) !== $task->points) {
+            throw new InvalidWalletOperation('The task has no matching escrow.');
+        }
+    }
+
+    /**
+     * Net points this cash-out holds in its user's pending_cash_out bucket.
+     */
+    private function pendingNet(CashOut $cashOut): int
+    {
+        return (int) LedgerEntry::query()
+            ->where('cash_out_id', $cashOut->id)
+            ->where('wallet_user_id', $cashOut->user_id)
+            ->where('bucket', LedgerBucket::PendingCashOut->value)
+            ->sum('amount');
+    }
+
+    private function requirePending(CashOut $cashOut): void
+    {
+        if ($this->pendingNet($cashOut) !== $cashOut->points) {
+            throw new InvalidWalletOperation('The cash-out has no matching pending points.');
         }
     }
 
@@ -272,10 +488,10 @@ class WalletService
     }
 
     /**
-     * The group already written with this key: a replay when its rows match,
-     * an IdempotencyConflict when they don't, null when the key is new.
+     * The group already written with this key: a replay when it describes the
+     * same operation, an IdempotencyConflict when it doesn't, null when the key is new.
      *
-     * @param  list<array<string, int|string|null>>  $rows
+     * @param  list<Row>  $rows
      */
     private function existingGroup(string $key, array $rows, bool $lock = false): ?LedgerGroup
     {
@@ -295,12 +511,10 @@ class WalletService
             return null;
         }
 
-        $stored = $entries->map(fn (LedgerEntry $e) => $this->comparable($e->getAttributes()))->all();
-        $wanted = array_map(fn (array $row) => $this->comparable($row), $rows);
-
         $groups = $entries->pluck('group_ulid')->unique();
+        $stored = $this->signature($entries->map(fn (LedgerEntry $e) => $e->getAttributes())->all());
 
-        if ($stored !== $wanted || $groups->count() !== 1) {
+        if ($stored !== $this->signature($rows) || $groups->count() !== 1) {
             throw new IdempotencyConflict;
         }
 
@@ -308,18 +522,36 @@ class WalletService
     }
 
     /**
-     * @param  array<string, mixed>  $attributes
-     * @return list<string|null>
+     * What identifies an operation: every row's compared columns, except that
+     * payout and fee legs count only by their total (the worker's gross share).
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return list<mixed>
      */
-    private function comparable(array $attributes): array
+    private function signature(array $rows): array
     {
-        return array_map(fn (string $column) => isset($attributes[$column]) ? (string) $attributes[$column] : null, self::COMPARED);
+        $signature = [];
+        $gross = 0;
+
+        foreach ($rows as $row) {
+            if (in_array($row['type'], self::GROSS_TYPES, true)) {
+                $gross += (int) $row['amount'];
+
+                continue;
+            }
+
+            $signature[] = array_map(fn (string $column) => isset($row[$column]) ? (string) $row[$column] : null, self::COMPARED);
+        }
+
+        $signature[] = ['gross', $gross];
+
+        return $signature;
     }
 
     /**
      * Check balances, insert the rows with balance_after and update each wallet once.
      *
-     * @param  list<array<string, int|string|null>>  $rows
+     * @param  list<Row>  $rows
      * @param  Collection<int, Wallet>  $wallets
      */
     private function write(string $key, array $rows, Collection $wallets): LedgerGroup
@@ -327,31 +559,31 @@ class WalletService
         $balances = [];
         $earned = [];
         $cashedIn = [];
+        $inserts = [];
 
-        foreach ($rows as $n => $row) {
-            $userId = (int) $row['wallet_user_id'];
-            $bucket = (string) $row['bucket'];
-            $amount = (int) $row['amount'];
-            $after = ($balances[$userId][$bucket] ?? (int) $wallets[$userId]->{$bucket}) + $amount;
+        foreach ($rows as $row) {
+            $userId = $row['wallet_user_id'];
+            $bucket = $row['bucket'];
+            $after = ($balances[$userId][$bucket] ?? (int) $wallets[$userId]->{$bucket}) + $row['amount'];
 
             if ($after < 0) {
                 throw new InsufficientPoints;
             }
 
             $balances[$userId][$bucket] = $after;
-            $rows[$n]['balance_after'] = $after;
+            $inserts[] = $row + ['balance_after' => $after];
 
             if ($row['type'] === LedgerType::TaskPayout->value) {
-                $earned[$userId] = ($earned[$userId] ?? 0) + $amount;
+                $earned[$userId] = ($earned[$userId] ?? 0) + $row['amount'];
             } elseif ($row['type'] === LedgerType::CashIn->value) {
-                $cashedIn[$userId] = ($cashedIn[$userId] ?? 0) + $amount;
+                $cashedIn[$userId] = ($cashedIn[$userId] ?? 0) + $row['amount'];
             }
         }
 
         $groupUlid = (string) Str::ulid();
         $entries = new Collection;
 
-        foreach ($rows as $n => $row) {
+        foreach ($inserts as $n => $row) {
             $entries->push(LedgerEntry::query()->forceCreate($row + [
                 'group_ulid' => $groupUlid,
                 'idempotency_key' => "{$key}:".($n + 1),
@@ -371,11 +603,17 @@ class WalletService
     }
 
     /**
-     * The platform (fee) wallet's user id; looked up once per call, before the
-     * transaction, and locked with the others in post().
+     * The platform (fee) wallet's user id, looked up once per service instance
+     * (the service is scoped: one per request or job), before any transaction.
      */
     private function platformUserId(): int
     {
-        return (int) User::query()->where('phone', config('bayanihan.platform_user_phone'))->valueOrFail('id');
+        if ($this->platformUserId === null) {
+            $id = User::query()->where('phone', config('bayanihan.platform_user_phone'))->value('id');
+
+            $this->platformUserId = $id === null ? throw new LogicException('The platform wallet is missing.') : (int) $id;
+        }
+
+        return $this->platformUserId;
     }
 }

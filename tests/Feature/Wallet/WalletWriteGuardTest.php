@@ -1,6 +1,10 @@
 <?php
 
+use App\Services\WalletService;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Tests\Support\WalletFixtures as W;
 
 /*
 | Golden rule 1: only App\Services\WalletService writes wallets or ledger_entries.
@@ -86,9 +90,101 @@ it('has no wallet or ledger writes in app/ outside WalletService and the models'
     expect($offenders)->toBe([]);
 });
 
-it('runs every WalletService money event inside DB::transaction with lockForUpdate', function () {
-    $source = File::get(base_path(WALLET_SERVICE_PATH));
+it('runs :dataset inside its own transaction, writing only after the wallets are locked', function (string $method) {
+    W::boot();
+    $call = guardedCalls()[$method]();
+    $baseline = DB::transactionLevel();
+    $events = [];
 
-    expect($source)->toContain('DB::transaction(')
-        ->and($source)->toContain('lockForUpdate(');
-});
+    DB::listen(function (QueryExecuted $query) use (&$events) {
+        $sql = strtolower($query->sql);
+
+        if (preg_match('/^(insert into|update) `(ledger_entries|wallets)`/', $sql, $m) === 1) {
+            $events[] = ['write', $m[2], DB::transactionLevel()];
+        } elseif (str_contains($sql, 'from `wallets`') && str_contains($sql, 'for update')) {
+            $events[] = ['lock', 'wallets', DB::transactionLevel()];
+        }
+    });
+
+    $call(W::service());
+
+    $writes = array_values(array_filter($events, fn ($e) => $e[0] === 'write'));
+    $firstLock = array_search('lock', array_column($events, 0), true);
+    $firstWrite = array_search('write', array_column($events, 0), true);
+
+    expect($writes)->not->toBe([])
+        ->and(collect($writes)->every(fn ($e) => $e[2] > $baseline))->toBeTrue('every write runs inside the service transaction')
+        ->and(collect($writes)->pluck(1)->unique()->sort()->values()->all())->toBe(['ledger_entries', 'wallets'])
+        ->and($firstLock)->toBeInt()
+        ->and($firstLock)->toBeLessThan($firstWrite)
+        ->and($events[$firstLock][2])->toBeGreaterThan($baseline)
+        ->and(DB::transactionLevel())->toBe($baseline);
+})->with(array_keys(guardedCalls()));
+
+/**
+ * Each case prepares the world and returns the wallet call to watch.
+ *
+ * @return array<string, Closure(): Closure(WalletService): mixed>
+ */
+function guardedCalls(): array
+{
+    return [
+        'lockForTask' => function () {
+            $poster = W::user();
+            W::fund($poster, 500);
+            $task = W::task($poster, 200);
+
+            return fn (WalletService $s) => $s->lockForTask($task);
+        },
+        'releaseToWorker' => function () {
+            $task = W::lockedTask(200);
+
+            return fn (WalletService $s) => $s->releaseToWorker($task);
+        },
+        'refundPoster' => function () {
+            $task = W::lockedTask(200);
+
+            return fn (WalletService $s) => $s->refundPoster($task);
+        },
+        'splitDispute' => function () {
+            $dispute = W::dispute(W::lockedTask(200));
+
+            return fn (WalletService $s) => $s->splitDispute($dispute, 120);
+        },
+        'creditCashIn' => function () {
+            $cashIn = W::paidCashIn(W::user(), 500);
+
+            return fn (WalletService $s) => $s->creditCashIn($cashIn);
+        },
+        'debitCashOut' => function () {
+            $user = W::user();
+            W::fund($user, 500);
+            $cashOut = W::cashOut($user, 300);
+
+            return fn (WalletService $s) => $s->debitCashOut($cashOut);
+        },
+        'completeCashOut' => function () {
+            $user = W::user();
+            W::fund($user, 500);
+            $cashOut = W::cashOut($user, 300);
+            W::service()->debitCashOut($cashOut);
+
+            return fn (WalletService $s) => $s->completeCashOut($cashOut);
+        },
+        'reverseCashOut' => function () {
+            $user = W::user();
+            W::fund($user, 500);
+            $cashOut = W::cashOut($user, 300);
+            W::service()->debitCashOut($cashOut);
+
+            return fn (WalletService $s) => $s->reverseCashOut($cashOut);
+        },
+        'adjust' => function () {
+            $user = W::user();
+            W::fund($user, 500);
+            $admin = W::admin();
+
+            return fn (WalletService $s) => $s->adjust($user, -100, $admin, 'Correction', 'k:adjust');
+        },
+    ];
+}
