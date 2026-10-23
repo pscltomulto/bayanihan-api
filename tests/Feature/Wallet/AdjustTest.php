@@ -66,7 +66,7 @@ it('stores the admin and the reason on every adjustment row', function () {
 
     expect($rows->pluck('admin_user_id')->unique()->all())->toBe([$admin->id])
         ->and($rows->pluck('reason')->unique()->all())->toBe(['Duplicate cash-in'])
-        ->and(W::keys($group))->toBe(['adjust:1:1', 'adjust:1:2']);
+        ->and(W::keys($group))->toBe(['adjust:adjust:1:1', 'adjust:adjust:1:2']);
 });
 
 it('bumps user and platform versions exactly once each', function () {

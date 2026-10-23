@@ -51,17 +51,17 @@ Code review and security review found that a settlement could consume another re
    | `creditCashIn` | `cashin:{id}` |
    | `debitCashOut` | `cashout:{id}:request` |
    | `completeCashOut`, `reverseCashOut` | `settle:cashout:{id}` (one key: a cash-out settles once) |
-   | `adjust` | the caller's key (from the admin request) |
+   | `adjust` | `adjust:{caller key}` (the caller key comes from the admin request, at most 89 characters, so it can never collide with a record key) |
 
    A retry of the same settlement replays. A different settlement of the same record (for example a refund after a release) throws `IdempotencyConflict`.
 3. **Records are re-read under lock.** Each method locks its record row (`lockForUpdate`, tasks `withTrashed`) and uses the database values, never the instance passed in.
 4. **Lock order** (later services must follow it to avoid deadlocks): the record row first (task, then dispute; or cash-in; or cash-out), then the wallets in ascending `user_id`. A caller that locks other rows in its own transaction must lock them before calling WalletService.
 5. **Key format:** keys are lowercased and may contain only `[a-z0-9:_-]`, 1 to 96 characters (each leg appends `:{n}` to fit VARCHAR(100)). `ledger_entries.idempotency_key` uses `ascii_bin` (migration `2026_10_23_200001`), so keys compare byte for byte.
-6. **Replay comparison:** a repeated key must describe the same operation, meaning the same wallets, types, buckets, links and amounts. The one exception is payout and fee legs (`task_payout`, `platform_fee`), which count only by their total, the worker's gross share. So a split retried after the fee setting changed still replays instead of conflicting, while a split with another share conflicts. `adjust` has no such legs, so it keeps the full comparison, including admin and reason.
+6. **Replay comparison:** a repeated key must describe the same operation, meaning the same wallets, types, buckets, links and amounts. The one exception is payout and fee legs (`task_payout`, `platform_fee`), which count only by their total (the worker's gross share) plus the wallet the payout goes to. A retry that would pay another worker conflicts. So a split retried after the fee setting changed still replays instead of conflicting, while a split with another share conflicts. `adjust` has no such legs, so it keeps the full comparison, including admin and reason.
 7. **adjust limits:** `1 <= |amount| <= 1,000,000` points (`WalletService::MAX_ADJUSTMENT`, well inside the unsigned INT balance range). The reason must not be blank and must be at most 255 characters. The target must not be the platform user, and the admin must exist.
 8. **Platform user:** a missing platform user is a misconfiguration, so it throws `LogicException` ("platform wallet is missing") and renders as 500, not 404. Its id is looked up once per service instance, and the service is bound `scoped` (one per request or job).
 9. **Fees:** every `fees.*` value must be an integer `>= 0`, and `rate_percent <= 100`. Otherwise FeeCalculator throws `LogicException`.
-10. **Settings cache:** saving or deleting a `Setting` model flushes the local cache and bumps `settings.version` in the cache store. Queue workers compare the stamp once per job (on `JobProcessing`) and reload when it changed. A `DB::table` write bypasses this until `Settings::flush()`.
+10. **Settings cache:** saving or deleting a `Setting` model flushes the local cache and bumps `settings.version` in the cache store, after the transaction commits (`DB::afterCommit`), so a rolled-back change never bumps. A missing stamp forces a reload. Queue workers compare the stamp once per job (on `JobProcessing`) and reload when it changed. A `DB::table` write bypasses this until `Settings::flush()`.
 11. **Ledger auditor:** all reads run in one consistent snapshot (`START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` under REPEATABLE READ, or the caller's transaction). On top of the four plan checks it verifies:
     - the running `balance_after` chain per wallet and bucket;
     - that every group sums to zero once its boundary legs are taken out (cash-in credits, and the net leaving `pending_cash_out` on a paid cash-out);
@@ -73,4 +73,6 @@ Code review and security review found that a settlement could consume another re
 
 - Later services call WalletService inside their own transaction, which Laravel nests as a savepoint. On any domain exception from WalletService (`InsufficientPoints`, `CashOutFrozen`, `InvalidWalletOperation`, `IdempotencyConflict`), the caller must abort its outer transaction, never catch it and carry on.
 - The outer service owns the deadlock retry: `DB::transaction(..., attempts)` retries only at the outermost level.
+- A status flip that goes with a money event must commit in the same outer transaction as the WalletService call: a cash-in marked `paid` with `creditCashIn`, and a cash-out marked `paid` with `completeCashOut`. Otherwise `ledger:check` reports false positives between the two commits (a credit with no paid cash-in, or a paid cash-out with no completion).
+- DisputeService must lock the task row before the dispute row, the same order as `splitDispute()`.
 - Inside an outer transaction, WalletService's plain reads see the outer snapshot. When a balance, freeze or escrow check fails, or an insert hits a duplicate key, it re-reads the key with a locking read, so a settlement committed meanwhile by another process comes back as a replay.

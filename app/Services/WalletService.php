@@ -70,6 +70,12 @@ class WalletService
     private const MAX_KEY_LENGTH = 96;
 
     /**
+     * Prefix of every stored adjustment key, so a caller key can never collide
+     * with a derived record key such as settle:task:{id} or cashin:{id}.
+     */
+    private const ADJUST_PREFIX = 'adjust:';
+
+    /**
      * Largest adjustment, either way, in points.
      */
     public const MAX_ADJUSTMENT = 1_000_000;
@@ -156,6 +162,9 @@ class WalletService
      * A dispute split: the worker gets the share minus the split fee (capped at
      * the share), the platform the fee, and the poster the rest. Zero legs are
      * not written.
+     *
+     * Locks the task row before the dispute row; DisputeService must use the
+     * same order in its own transaction.
      */
     public function splitDispute(Dispute $dispute, int $workerShare): LedgerGroup
     {
@@ -283,12 +292,15 @@ class WalletService
 
     /**
      * An admin correction: the user's available moves by $amount, against the
-     * platform's available. The key comes from the admin request. Admin logging
+     * platform's available. The key comes from the admin request (at most 89
+     * characters) and is stored as adjust:{key}. Admin logging
      * and second-admin approval belong to AdminService (Phase 8), in the same
      * outer transaction.
      */
     public function adjust(User $user, int $amount, AdminUser $admin, string $reason, string $key): LedgerGroup
     {
+        $key = self::ADJUST_PREFIX.$this->normalizeKey($key, self::MAX_KEY_LENGTH - strlen(self::ADJUST_PREFIX));
+
         if ($amount === 0 || abs($amount) > self::MAX_ADJUSTMENT) {
             throw new InvalidWalletOperation('An adjustment must be between 1 and '.self::MAX_ADJUSTMENT.' points either way.');
         }
@@ -362,14 +374,14 @@ class WalletService
     }
 
     /**
-     * Lowercase the key and allow only [a-z0-9:_-], 1 to 96 characters.
+     * Lowercase the key and allow only [a-z0-9:_-], 1 to $max characters.
      */
-    private function normalizeKey(string $key): string
+    private function normalizeKey(string $key, int $max = self::MAX_KEY_LENGTH): string
     {
         $key = strtolower($key);
 
-        if (strlen($key) > self::MAX_KEY_LENGTH || preg_match('/\A[a-z0-9:_-]+\z/', $key) !== 1) {
-            throw new InvalidWalletOperation('The idempotency key must be 1 to '.self::MAX_KEY_LENGTH.' characters of a-z, 0-9, colon, underscore or dash.');
+        if (strlen($key) > $max || preg_match('/\A[a-z0-9:_-]+\z/', $key) !== 1) {
+            throw new InvalidWalletOperation("The idempotency key must be 1 to {$max} characters of a-z, 0-9, colon, underscore or dash.");
         }
 
         return $key;
@@ -523,7 +535,8 @@ class WalletService
 
     /**
      * What identifies an operation: every row's compared columns, except that
-     * payout and fee legs count only by their total (the worker's gross share).
+     * payout and fee legs count only by their total (the worker's gross share)
+     * plus the wallet the payout goes to.
      *
      * @param  array<int, array<string, mixed>>  $rows
      * @return list<mixed>
@@ -532,10 +545,15 @@ class WalletService
     {
         $signature = [];
         $gross = 0;
+        $payees = [];
 
         foreach ($rows as $row) {
             if (in_array($row['type'], self::GROSS_TYPES, true)) {
                 $gross += (int) $row['amount'];
+
+                if ($row['type'] === LedgerType::TaskPayout->value) {
+                    $payees[] = (string) $row['wallet_user_id'];
+                }
 
                 continue;
             }
@@ -543,7 +561,8 @@ class WalletService
             $signature[] = array_map(fn (string $column) => isset($row[$column]) ? (string) $row[$column] : null, self::COMPARED);
         }
 
-        $signature[] = ['gross', $gross];
+        sort($payees);
+        $signature[] = ['gross', $gross, $payees];
 
         return $signature;
     }

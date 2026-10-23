@@ -124,16 +124,30 @@ it('replays a cash-in credit even when the cash-in is reloaded from the database
         ->and(W::wallet($cashIn->user_id)->available)->toBe(500);
 });
 
-it('throws IdempotencyConflict and writes nothing when an adjustment reuses a lock key', function () {
+it('keeps adjustment keys apart from derived record keys (:dataset)', function (string $record) {
     $poster = W::user();
     W::fund($poster, 1000);
-    $task = W::task($poster, 200);
-    W::service()->lockForTask($task);
-    $before = W::state();
+    $task = W::lockedTask(200);
+    $cashIn = W::paidCashIn(W::user(), 500);
+    $unlocked = W::task($poster, 200);
+    $key = ['lock' => "lock:task:{$unlocked->id}", 'settle' => "settle:task:{$task->id}", 'cashin' => "cashin:{$cashIn->id}"][$record];
+    $admin = W::admin();
 
-    expect(fn () => W::service()->adjust($poster, -100, W::admin(), 'Correction', "lock:task:{$task->id}"))->toThrow(IdempotencyConflict::class)
-        ->and(W::state())->toBe($before);
-});
+    // The admin's key looks like a record key, but is stored as adjust:{key}.
+    $adjusted = W::service()->adjust($poster, -100, $admin, 'Correction', $key);
+
+    $recordGroup = match ($record) {
+        'lock' => W::service()->lockForTask($unlocked),
+        'settle' => W::service()->releaseToWorker($task),
+        'cashin' => W::service()->creditCashIn($cashIn),
+    };
+    $replay = W::service()->adjust($poster, -100, $admin, 'Correction', $key);
+
+    expect(W::keys($adjusted))->toBe(["adjust:{$key}:1", "adjust:{$key}:2"])
+        ->and($recordGroup->replayed)->toBeFalse()
+        ->and($replay->replayed)->toBeTrue()
+        ->and($replay->groupUlid)->toBe($adjusted->groupUlid);
+})->with(['lock', 'settle', 'cashin']);
 
 it('derives one key per record, so two tasks and two cash-ins get their own groups', function () {
     $poster = W::user();
@@ -181,24 +195,23 @@ it('throws IdempotencyConflict and writes nothing when a split key is reused wit
         ->and(W::state())->toBe($before);
 });
 
-it('throws IdempotencyConflict and writes nothing when an adjustment reuses a cash-in key', function () {
-    $user = W::user();
-    $cashIn = W::fund($user, 500);
+it('throws IdempotencyConflict when a settlement is retried with the payout going to another wallet', function () {
+    $task = W::lockedTask(200);
+    W::service()->releaseToWorker($task);
+    DB::table('tasks')->where('id', $task->id)->update(['worker_id' => W::user()->id]);
     $before = W::state();
 
-    expect(fn () => W::service()->adjust($user, 100, W::admin(), 'Correction', "cashin:{$cashIn->id}"))->toThrow(IdempotencyConflict::class)
+    expect(fn () => W::service()->releaseToWorker($task))->toThrow(IdempotencyConflict::class)
         ->and(W::state())->toBe($before);
 });
 
-it('throws IdempotencyConflict when a key is reused by a different kind of operation', function () {
-    $task = W::lockedTask(200, extraFunds: 200);
-    W::service()->releaseToWorker($task);
-    $user = W::user();
-    W::fund($user, 500);
-    $before = W::state();
+it('throws IdempotencyConflict when a split is retried with the payout going to another wallet', function () {
+    $task = W::lockedTask(200);
+    $dispute = W::dispute($task);
+    W::service()->splitDispute($dispute, 120);
+    DB::table('tasks')->where('id', $task->id)->update(['worker_id' => W::user()->id]);
 
-    expect(fn () => W::service()->adjust($user, -100, W::admin(), 'Correction', "settle:task:{$task->id}"))->toThrow(IdempotencyConflict::class)
-        ->and(W::state())->toBe($before);
+    expect(fn () => W::service()->splitDispute($dispute, 120))->toThrow(IdempotencyConflict::class);
 });
 
 it('replays a split after the fee setting changed instead of conflicting', function () {
@@ -228,7 +241,7 @@ it('lowercases a caller key, so the same key in another case replays', function 
 
     $second = W::service()->adjust($user, -100, $admin, 'Correction', 'adjust:abc_1-x');
 
-    expect(W::keys($first))->toBe(['adjust:abc_1-x:1', 'adjust:abc_1-x:2'])
+    expect(W::keys($first))->toBe(['adjust:adjust:abc_1-x:1', 'adjust:adjust:abc_1-x:2'])
         ->and($second->replayed)->toBeTrue()
         ->and($second->groupUlid)->toBe($first->groupUlid);
 });
@@ -246,14 +259,17 @@ it('throws InvalidWalletOperation and writes nothing for a malformed key', funct
     'space inside' => 'adjust: 1',
     'percent' => 'adjust:%',
     'non-ascii' => 'adjust:ñ',
-    'too long' => str_repeat('k', 97),
+    'too long' => str_repeat('k', 90),
 ]);
 
-it('accepts a key of exactly 96 characters', function () {
+it('accepts a caller key of exactly 89 characters (96 with the adjust: prefix)', function () {
     $user = W::user();
     W::fund($user, 500);
 
-    expect(W::service()->adjust($user, -1, W::admin(), 'Correction', str_repeat('k', 96))->replayed)->toBeFalse();
+    $group = W::service()->adjust($user, -1, W::admin(), 'Correction', str_repeat('k', 89));
+
+    expect($group->replayed)->toBeFalse()
+        ->and(strlen(W::keys($group)[0]))->toBe(98);
 });
 
 it('compares idempotency keys byte for byte (ascii_bin)', function () {
