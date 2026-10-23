@@ -3,6 +3,7 @@
 use App\Exceptions\Domain\DomainException;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
@@ -17,7 +18,7 @@ beforeEach(function () {
             Gate::authorize('never');
         });
         Route::get('forbidden', fn () => abort(403));
-        Route::get('model-not-found', fn () => User::query()->findOrFail(0));
+        Route::get('model-not-found', fn () => throw (new ModelNotFoundException)->setModel(User::class, [0]));
         Route::get('throttled', fn () => 'ok')->middleware('throttle:1,1');
         Route::get('domain-default', function () {
             throw new class('Task is not open.') extends DomainException
