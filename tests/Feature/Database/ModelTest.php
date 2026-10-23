@@ -4,6 +4,7 @@ use App\Enums\TaskStatus;
 use App\Enums\Tier;
 use App\Models\AdminLog;
 use App\Models\Barangay;
+use App\Models\ChatRead;
 use App\Models\LedgerEntry;
 use App\Models\Task;
 use App\Models\User;
@@ -232,3 +233,27 @@ it('keeps the row and stamps deleted_at when :model is deleted', function (strin
 it('does not soft delete models outside users, tasks and payout accounts', function (string $model) {
     expect(class_uses_recursive("App\\Models\\$model"))->not->toContain(SoftDeletes::class);
 })->with(['Wallet', 'LedgerEntry', 'Application', 'CashIn', 'CashOut', 'Dispute', 'Category', 'Barangay']);
+
+// ---------------------------------------------------------------------------
+// Default SRID and composite keys (code review, round 2)
+// ---------------------------------------------------------------------------
+
+it('saves a Point built without an SRID as SRID 4326', function () {
+    $barangay = Barangay::factory()->create(['center' => new Point(9.3068, 123.3054)]);
+
+    $srid = DB::table('barangays')->where('id', $barangay->id)->selectRaw('ST_SRID(center) AS srid')->value('srid');
+
+    expect((int) $srid)->toBe(4326)
+        ->and($barangay->fresh()->center->srid)->toBe(4326);
+});
+
+it('tells composite-key rows apart in is() by every key column', function () {
+    $first = ChatRead::factory()->create();
+    $second = ChatRead::factory()->create(['task_id' => $first->task_id]);
+    $same = ChatRead::query()->where('task_id', $first->task_id)->where('user_id', $first->user_id)->firstOrFail();
+
+    expect($first->getKey())->toBe($second->getKey())
+        ->and($first->is($second))->toBeFalse()
+        ->and($first->isNot($second))->toBeTrue()
+        ->and($first->is($same))->toBeTrue();
+});

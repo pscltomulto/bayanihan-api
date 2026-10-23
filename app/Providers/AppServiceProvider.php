@@ -31,6 +31,8 @@ use App\Models\Wallet;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
+use MatanYadaev\EloquentSpatial\EloquentSpatial;
+use MatanYadaev\EloquentSpatial\Enums\Srid;
 use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
@@ -51,6 +53,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction() && config('app.debug')) {
             throw new RuntimeException('APP_DEBUG must be false in production.');
         }
+
+        // Every geometry column is POINT SRID 4326; a Point built without an SRID gets it too.
+        EloquentSpatial::setDefaultSrid(Srid::WGS84);
 
         // Models allow mass assignment of client/admin-editable fields only. Outside
         // production, filling any other attribute throws instead of being dropped.

@@ -17,7 +17,7 @@ return new class extends Migration
             $table->timestamp('earliest_start_at');
             $table->unsignedInteger('distance_m')->nullable();
             $table->unsignedInteger('category_done')->default(0);
-            $table->unsignedTinyInteger('match_score')->default(0);
+            $table->unsignedTinyInteger('match_score');
             $table->boolean('shortlisted')->default(false);
             $table->unsignedTinyInteger('poster_questions')->default(0);
             $table->unsignedTinyInteger('worker_questions')->default(0);

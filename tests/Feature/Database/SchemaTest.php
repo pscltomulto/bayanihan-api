@@ -632,6 +632,16 @@ it('has the documented defaults on users and user_stats', function () {
         ->and((string) $default('user_stats', 'rating_avg'))->toBe('0.0');
 });
 
+it('has no default on applications.match_score, so the server must compute it', function () {
+    $column = DB::selectOne(
+        'SELECT COLUMN_DEFAULT AS d, IS_NULLABLE AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+        [schemaName(), 'applications', 'match_score'],
+    );
+
+    expect($column->d)->toBeNull()
+        ->and($column->n)->toBe('NO');
+});
+
 // ---------------------------------------------------------------------------
 // Keys and indexes (matched by columns, not by index name)
 // ---------------------------------------------------------------------------
