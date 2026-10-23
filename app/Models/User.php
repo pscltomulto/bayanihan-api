@@ -47,7 +47,7 @@ class User extends Authenticatable
 
     protected $table = 'users';
 
-    protected $fillable = ['display_name', 'bio', 'language', 'barangay_id', 'photo_path'];
+    protected $fillable = ['display_name', 'bio', 'language', 'barangay_id'];
 
     protected $hidden = ['phone', 'legal_name', 'birth_date', 'suspended_reason', 'last_active_at', 'deleted_at'];
 

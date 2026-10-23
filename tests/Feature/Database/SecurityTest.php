@@ -36,6 +36,7 @@ it('refuses to mass-assign the server-derived :model :attribute', function (stri
     ['User', 'legal_name', 'Juan Dela Cruz'],
     ['User', 'birth_date', '1990-01-01'],
     ['User', 'suspended_reason', 'x'],
+    ['User', 'photo_path', 'photos/a.jpg'],
     ['Task', 'status', 'completed'],
     ['Task', 'points', 5000],
     ['Task', 'fee', 0],
@@ -94,7 +95,7 @@ it('silently drops a guarded attribute when the guard is off, as in production',
 });
 
 it('mass-assigns the client-editable fields of users and tasks', function () {
-    $user = new User(['display_name' => 'Maria', 'bio' => 'Hi', 'language' => 'en', 'barangay_id' => 1, 'photo_path' => 'p.jpg']);
+    $user = new User(['display_name' => 'Maria', 'bio' => 'Hi', 'language' => 'en', 'barangay_id' => 1]);
     $task = new Task(['title' => 'Clean yard', 'description' => 'Rake leaves', 'category_id' => 1, 'deadline_at' => '2026-12-01 10:00:00']);
     $admin = new AdminUser(['name' => 'Ana', 'email' => 'ana@example.test']);
 

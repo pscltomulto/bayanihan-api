@@ -88,9 +88,9 @@ it('has a fake payment provider', function () {
     expect(PaymentProvider::from('fake'))->toBe(PaymentProvider::Fake);
 });
 
-it('refuses the fake provider in production', function () {
-    expect(fn () => PaymentProvider::Fake->assertUsable('production'))->toThrow(LogicException::class);
-});
+it('refuses the fake provider in the :environment environment', function (string $environment) {
+    expect(fn () => PaymentProvider::Fake->assertUsable($environment))->toThrow(LogicException::class);
+})->with(['production', 'prod', 'live', 'Production', 'staging2', '']);
 
 it('refuses the fake provider when the app runs in production', function () {
     app()->detectEnvironment(fn () => 'production');

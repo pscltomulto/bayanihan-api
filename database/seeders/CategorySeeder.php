@@ -6,7 +6,8 @@ use App\Models\Category;
 use Illuminate\Database\Seeder;
 
 /**
- * The nine task categories. Upserts by key, so it can be re-run safely.
+ * The nine task categories. Inserts only missing keys and never overwrites
+ * labels, icon, sort or active, so admin edits survive a re-seed.
  */
 class CategorySeeder extends Seeder
 {
@@ -32,7 +33,12 @@ class CategorySeeder extends Seeder
         foreach (self::CATEGORIES as $key => [$labelEn, $labelFil, $icon]) {
             $sort += 10;
 
-            Category::query()->updateOrCreate(['key' => $key], [
+            if (Category::query()->where('key', $key)->exists()) {
+                continue;
+            }
+
+            Category::query()->create([
+                'key' => $key,
                 'label_en' => $labelEn,
                 'label_fil' => $labelFil,
                 'icon' => $icon,

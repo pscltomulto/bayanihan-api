@@ -296,3 +296,45 @@ it('does not create a second platform user when the first is soft-deleted', func
     expect(User::withTrashed()->where('phone', config('bayanihan.platform_user_phone'))->count())->toBe(1)
         ->and(DB::table('wallets')->count())->toBe(1);
 });
+
+it('never overwrites an edited category on re-seed, and restores a missing one', function () {
+    $this->seed();
+
+    DB::table('categories')->where('key', 'laundry')->update([
+        'label_en' => 'Laundry (edited)', 'label_fil' => 'Laba', 'icon' => 'custom', 'sort' => 999, 'active' => false,
+    ]);
+    DB::table('categories')->where('key', 'tutoring')->delete();
+
+    $this->seed();
+
+    $laundry = DB::table('categories')->where('key', 'laundry')->first();
+
+    expect($laundry->label_en)->toBe('Laundry (edited)')
+        ->and($laundry->label_fil)->toBe('Laba')
+        ->and($laundry->icon)->toBe('custom')
+        ->and((int) $laundry->sort)->toBe(999)
+        ->and((bool) $laundry->active)->toBeFalse()
+        ->and(DB::table('categories')->where('key', 'tutoring')->exists())->toBeTrue()
+        ->and(DB::table('categories')->count())->toBe(9);
+});
+
+it('warns, without writing the wallet, when the platform wallet is not cash-out frozen', function () {
+    $this->seed();
+    $userId = DB::table('users')->where('phone', config('bayanihan.platform_user_phone'))->value('id');
+    DB::table('wallets')->where('user_id', $userId)->update(['cash_out_frozen' => false]);
+    $before = DB::table('wallets')->where('user_id', $userId)->first();
+
+    $this->artisan('db:seed', ['--class' => 'Database\\Seeders\\PlatformUserSeeder'])
+        ->expectsOutputToContain('The platform wallet is not cash-out frozen')
+        ->assertSuccessful();
+
+    expect(DB::table('wallets')->where('user_id', $userId)->first())->toEqual($before);
+});
+
+it('does not warn when the platform wallet is cash-out frozen', function () {
+    $this->seed();
+
+    $this->artisan('db:seed', ['--class' => 'Database\\Seeders\\PlatformUserSeeder'])
+        ->doesntExpectOutputToContain('not cash-out frozen')
+        ->assertSuccessful();
+});

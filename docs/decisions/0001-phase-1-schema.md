@@ -16,7 +16,7 @@
 9. **DB grants test in CI.** `DbGrantsTest` runs when `DB_GRANTS_TEST=1` and creates a throwaway MySQL user to prove the app user cannot `UPDATE` or `DELETE` `ledger_entries` and `admin_logs`.
 10. **Cebuano moderation list (owner, 2026-10-23).** `moderation_words.language` is `en`, `fil` or `ceb` (Cebuano, the language of Dumaguete); `tsg` (Tausug) is dropped. The app UI language (`users.language`) stays `en`, `fil`.
 11. **Nullable `admin_logs.subject_id` (owner, 2026-10-23).** Settings have a string primary key, so `setting_change` logs use `subject_type = 'setting'`, `subject_id = NULL`, and put the key in `before`/`after`. Every model that can be a log subject or a report target has a short morph alias (`setting`, `wallet`, `ledger_entry`, `category`, `barangay`, `moderation_word`, ...).
-12. **Fake payment provider (owner, 2026-10-23).** `PaymentProvider` gains `fake` for the `FakeGateway` driver. `PaymentProvider::assertUsable()` throws when `fake` is used with `APP_ENV=production`; Phase 9 calls it when binding the gateway.
+12. **Fake payment provider (owner, 2026-10-23).** `PaymentProvider` gains `fake` for the `FakeGateway` driver. `PaymentProvider::assertUsable()` allows `fake` only when `APP_ENV` is `local`, `testing` or `staging` and throws in any other environment; Phase 9 calls it when binding the gateway.
 
 ## Spec doc updates the owner must make
 

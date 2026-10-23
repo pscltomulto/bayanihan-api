@@ -15,15 +15,20 @@ enum PaymentProvider: string
     case Fake = 'fake';
 
     /**
+     * Environments where the fake provider may run; any other name (production, prod, live, ...) is refused.
+     */
+    private const FAKE_ENVIRONMENTS = ['local', 'testing', 'staging'];
+
+    /**
      * Throws when this provider may not be used in the given environment
-     * (default: the app's). The fake provider is never allowed in production.
+     * (default: the app's). The fake provider runs only in FAKE_ENVIRONMENTS.
      */
     public function assertUsable(?string $environment = null): void
     {
         $environment ??= (string) app()->environment();
 
-        if ($this === self::Fake && $environment === 'production') {
-            throw new LogicException('The fake payment provider cannot be used in production.');
+        if ($this === self::Fake && ! in_array($environment, self::FAKE_ENVIRONMENTS, true)) {
+            throw new LogicException("The fake payment provider cannot be used in the [{$environment}] environment.");
         }
     }
 }
