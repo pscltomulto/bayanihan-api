@@ -1,0 +1,113 @@
+<?php
+
+use App\Enums\UserStatus;
+use App\Models\Device;
+use App\Models\User;
+use Tests\Support\AuthFixtures;
+
+beforeEach(function () {
+    AuthFixtures::boot();
+});
+
+function registerDevice(User $user, array $body)
+{
+    return test()->withToken(AuthFixtures::token($user))->postJson('/api/v1/me/devices', $body);
+}
+
+function fcmToken(string $seed = 'a'): string
+{
+    return str_repeat($seed, 22).':APA91'.str_repeat($seed, 60);
+}
+
+it('registers a device with 201 and never echoes the fcm token', function () {
+    $this->freezeTime();
+    $user = User::factory()->create();
+
+    $response = registerDevice($user, ['fcm_token' => fcmToken(), 'platform' => 'android', 'app_version' => '1.0.3'])
+        ->assertCreated();
+
+    expect(array_keys($response->json('data')))->toEqualCanonicalizing(['platform', 'app_version', 'last_seen_at'])
+        ->and($response->json('data.platform'))->toBe('android')
+        ->and($response->json('data.app_version'))->toBe('1.0.3')
+        ->and($response->json('data.last_seen_at'))->toMatch(AuthFixtures::ISO_Z)
+        ->and($response->getContent())->not->toContain(fcmToken());
+
+    $device = Device::query()->sole();
+    expect($device->user_id)->toBe($user->id)
+        ->and($device->fcm_token)->toBe(fcmToken())
+        ->and($device->last_seen_at->equalTo(now()))->toBeTrue();
+});
+
+it('allows app_version to be left out', function () {
+    registerDevice(User::factory()->create(), ['fcm_token' => fcmToken(), 'platform' => 'android'])
+        ->assertCreated()
+        ->assertJsonPath('data.app_version', null);
+});
+
+it('keeps one row when the same user registers the same token again', function () {
+    $user = User::factory()->create();
+    registerDevice($user, ['fcm_token' => fcmToken(), 'platform' => 'android', 'app_version' => '1.0.0'])->assertCreated();
+    $this->travel(1)->hours();
+
+    registerDevice($user, ['fcm_token' => fcmToken(), 'platform' => 'android', 'app_version' => '1.1.0'])->assertCreated();
+
+    $device = Device::query()->sole();
+    expect($device->app_version)->toBe('1.1.0')
+        ->and($device->last_seen_at->equalTo(now()))->toBeTrue();
+});
+
+it('moves a token registered to another user to the new user', function () {
+    $previous = User::factory()->create();
+    Device::factory()->for($previous)->create(['fcm_token' => fcmToken()]);
+    $user = User::factory()->create();
+
+    registerDevice($user, ['fcm_token' => fcmToken(), 'platform' => 'android'])->assertCreated();
+
+    expect(Device::query()->where('fcm_token', fcmToken())->sole()->user_id)->toBe($user->id)
+        ->and($previous->devices()->count())->toBe(0);
+});
+
+it('keeps at most 5 devices, dropping the one seen least recently', function () {
+    $user = User::factory()->create();
+    $oldest = Device::factory()->for($user)->create(['last_seen_at' => now()->subDays(10)]);
+    foreach (range(1, 4) as $i) {
+        Device::factory()->for($user)->create(['last_seen_at' => now()->subDays($i)]);
+    }
+
+    registerDevice($user, ['fcm_token' => fcmToken('z'), 'platform' => 'android'])->assertCreated();
+
+    expect($user->devices()->count())->toBe(5)
+        ->and(Device::query()->whereKey($oldest->id)->exists())->toBeFalse()
+        ->and($user->devices()->where('fcm_token', fcmToken('z'))->exists())->toBeTrue();
+});
+
+it('does not count other users devices toward the cap', function () {
+    $user = User::factory()->create();
+    Device::factory()->count(4)->for($user)->create();
+    Device::factory()->count(5)->create();
+
+    registerDevice($user, ['fcm_token' => fcmToken('z'), 'platform' => 'android'])->assertCreated();
+
+    expect($user->devices()->count())->toBe(5)
+        ->and(Device::query()->count())->toBe(10);
+});
+
+it('validates the device fields', function (array $body, string $field) {
+    AuthFixtures::assertValidationError(registerDevice(User::factory()->create(), $body), $field);
+})->with([
+    'missing token' => [['platform' => 'android'], 'fcm_token'],
+    'token too long' => [['fcm_token' => str_repeat('a', 256), 'platform' => 'android'], 'fcm_token'],
+    'missing platform' => [['fcm_token' => 'abcdefgh:APA91xyz'], 'platform'],
+    'ios not supported' => [['fcm_token' => 'abcdefgh:APA91xyz', 'platform' => 'ios'], 'platform'],
+    'app_version too long' => [['fcm_token' => 'abcdefgh:APA91xyz', 'platform' => 'android', 'app_version' => str_repeat('9', 17)], 'app_version'],
+]);
+
+it('lets a suspended user register a device so they still get notices', function () {
+    $user = User::factory()->create(['status' => UserStatus::Suspended]);
+
+    registerDevice($user, ['fcm_token' => fcmToken(), 'platform' => 'android'])->assertCreated();
+});
+
+it('requires a token', function () {
+    assertErrorShape($this->postJson('/api/v1/me/devices', ['fcm_token' => fcmToken(), 'platform' => 'android']), 401, 'UNAUTHENTICATED');
+});
