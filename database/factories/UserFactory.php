@@ -2,44 +2,77 @@
 
 namespace Database\Factories;
 
+use App\Enums\Language;
+use App\Enums\Tier;
+use App\Enums\UserStatus;
 use App\Models\User;
+use App\Models\UserStats;
+use App\Models\Wallet;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
+use Illuminate\Support\Collection;
 
 /**
+ * Creates a tier 0 Dumaguete user together with its zero wallet and user_stats row,
+ * the same way sign-up will.
+ *
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
+    public const FIRST_NAMES = [
+        'Juan', 'Maria', 'Jose', 'Ana', 'Mark', 'Kristine', 'John Paul', 'Mary Grace', 'Rodel', 'Jessa',
+        'Arnel', 'Liezl', 'Rommel', 'Jocelyn', 'Ramil', 'Marites', 'Jun', 'Rhea', 'Noel', 'Cherry',
+    ];
+
+    public const LAST_NAMES = [
+        'Dela Cruz', 'Santos', 'Reyes', 'Cruz', 'Bautista', 'Villanueva', 'Garcia', 'Mendoza', 'Ramos', 'Aquino',
+        'Tan', 'Sy', 'Alcala', 'Bacalso', 'Cabahug', 'Dumdum', 'Enriquez', 'Futalan', 'Pacquiao', 'Teves',
+    ];
+
+    public static function fullName(): string
+    {
+        return fake()->randomElement(self::FIRST_NAMES).' '.fake()->randomElement(self::LAST_NAMES);
+    }
 
     /**
-     * Define the model's default state.
-     *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'phone' => '+639'.fake()->unique()->numerify('#########'),
+            'phone_verified_at' => now(),
+            'display_name' => fake()->randomElement(self::FIRST_NAMES),
+            'barangay_id' => null,
+            'bio' => null,
+            'language' => Language::Fil,
+            'tier' => Tier::PhoneVerified,
+            'legal_name' => null,
+            'birth_date' => null,
+            'status' => UserStatus::Active,
+            'last_active_at' => now(),
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public function configure(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
-        ]);
+        return $this->afterCreating(function (User $user): void {
+            $wallet = new Wallet;
+            $wallet->user_id = $user->id;
+            $wallet->save();
+
+            $stats = new UserStats;
+            $stats->user_id = $user->id;
+            $stats->save();
+        });
+    }
+
+    /**
+     * Skip the automatic wallet and user_stats rows (used by the Wallet and
+     * UserStats factories). Call it before adding other afterCreating callbacks.
+     */
+    public function withoutWalletAndStats(): static
+    {
+        return $this->newInstance(['afterCreating' => new Collection]);
     }
 }
