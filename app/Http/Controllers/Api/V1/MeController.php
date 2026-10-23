@@ -3,8 +3,15 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\UpdatePhotoRequest;
+use App\Http\Requests\Api\V1\UpdateProfileRequest;
+use App\Http\Requests\Api\V1\UpdateSkillsRequest;
 use App\Http\Resources\V1\MeResource;
+use App\Http\Resources\V1\SkillResource;
+use App\Models\Category;
 use App\Models\User;
+use App\Services\ProfileService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
@@ -32,5 +39,78 @@ class MeController extends Controller
         $user = $request->user();
 
         return new MeResource($user);
+    }
+
+    /**
+     * Update my profile
+     *
+     * Changes only the fields sent. When display_name, photo, barangay and bio
+     * are all set, a tier 0 user becomes tier 1. A field that is already set
+     * can't be blanked. Suspended users get 403.
+     *
+     * @authenticated
+     *
+     * @bodyParam display_name string 2 to 40 characters. Example: Maria Santos
+     * @bodyParam bio string At most 300 characters. Example: Laundry and house cleaning, Poblacion area.
+     * @bodyParam language string en or fil. Example: fil
+     * @bodyParam barangay string The key of an active barangay. Example: poblacion
+     *
+     * @response 200 {"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}
+     * @response 422 {"message": "The display name field must be at least 2 characters.", "code": "VALIDATION_FAILED", "errors": {"display_name": ["The display name field must be at least 2 characters."]}}
+     * @response 403 {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}
+     */
+    public function update(UpdateProfileRequest $request, ProfileService $profiles): MeResource
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return new MeResource($profiles->update($user, $request->validated()));
+    }
+
+    /**
+     * Upload my photo
+     *
+     * Replaces the profile photo (jpg, png or webp, at most 5 MB). The old photo
+     * is deleted. Can complete tier 1. Suspended users get 403.
+     *
+     * @authenticated
+     *
+     * @bodyParam photo file required The photo. No-example
+     *
+     * @response 200 {"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}
+     * @response 422 {"message": "The photo field must be a file of type: jpg, jpeg, png, webp.", "code": "VALIDATION_FAILED", "errors": {"photo": ["The photo field must be a file of type: jpg, jpeg, png, webp."]}}
+     * @response 403 {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}
+     */
+    public function updatePhoto(UpdatePhotoRequest $request, ProfileService $profiles): MeResource
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return new MeResource($profiles->updatePhoto($user, $request->file('photo')));
+    }
+
+    /**
+     * Set my skills
+     *
+     * Replaces the skills with up to 5 active category keys; an empty list
+     * clears them. Labels follow the user's language. Suspended users get 403.
+     *
+     * @authenticated
+     *
+     * @bodyParam categories string[] required Category keys, at most 5, no duplicates. Example: ["laundry", "errands"]
+     *
+     * @response 200 {"data": [{"key": "laundry", "label": "Paglalaba"}, {"key": "errands", "label": "Utos"}]}
+     * @response 422 {"message": "The selected categories.1 is invalid.", "code": "VALIDATION_FAILED", "errors": {"categories.1": ["The selected categories.1 is invalid."]}}
+     * @response 403 {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}
+     */
+    public function updateSkills(UpdateSkillsRequest $request, ProfileService $profiles): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $skills = $profiles->syncSkills($user, $request->validated('categories'));
+
+        return response()->json([
+            'data' => $skills->map(fn (Category $category) => (new SkillResource($category, $user->language))->resolve($request))->all(),
+        ]);
     }
 }

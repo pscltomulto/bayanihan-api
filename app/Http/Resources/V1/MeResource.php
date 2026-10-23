@@ -39,7 +39,7 @@ class MeResource extends JsonResource
             'missing' => $missing,
             'skills' => $user->skills
                 ->sortBy([['sort', 'asc'], ['key', 'asc']])
-                ->map(fn (Category $category) => ['key' => $category->key, 'label' => $category->label($user->language)])
+                ->map(fn (Category $category) => (new SkillResource($category, $user->language))->resolve($request))
                 ->values()
                 ->all(),
             'verification' => $user->latestVerification === null ? null : ['status' => $user->latestVerification->status->value],

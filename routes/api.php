@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\TouchLastActive;
 use Illuminate\Support\Facades\Route;
 
@@ -16,5 +18,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');
 
         Route::get('me', [MeController::class, 'show'])->name('me.show');
+        Route::post('me/devices', [DeviceController::class, 'store'])->name('me.devices.store');
+
+        // Suspended users are read-only (decision 0003 #2).
+        Route::middleware(EnsureUserIsActive::class)->group(function () {
+            Route::patch('me', [MeController::class, 'update'])->name('me.update');
+            Route::post('me/photo', [MeController::class, 'updatePhoto'])->name('me.photo.store');
+            Route::put('me/skills', [MeController::class, 'updateSkills'])->name('me.skills.update');
+        });
     });
 });
