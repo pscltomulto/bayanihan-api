@@ -217,7 +217,8 @@ it('keeps the row and stamps deleted_at when :model is deleted', function (strin
 
     $record->delete();
 
-    expect($record->fresh())->toBeNull()
+    // fresh() ignores global scopes, so check through the soft-delete scope with find().
+    expect($class::find($record->id))->toBeNull()
         ->and($class::withTrashed()->find($record->id)->trashed())->toBeTrue()
         ->and(DB::table($record->getTable())->where('id', $record->id)->value('deleted_at'))->not->toBeNull();
 })->with(['User', 'Task', 'PayoutAccount']);
