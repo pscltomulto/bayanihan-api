@@ -7,12 +7,12 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 ## Phase 0 — Project setup
 
 - New Laravel app (latest stable), MySQL 8 connection, Redis, timezone UTC (`app.timezone`), display timezone Asia/Manila.
-- Install: Sanctum, Filament, Horizon, Reverb, Pest, Pint, Larastan, Scribe, laravel-eloquent-spatial.
+- Install: Sanctum, Inertia (Vue 3 admin), Horizon, Reverb, Pest, Pint, Larastan, Scribe, laravel-eloquent-spatial.
 - Create the folder layout from `CLAUDE.md`, a base `DomainException` with `code` + HTTP status, and the JSON error renderer for `/api/*`.
 - `routes/api.php` with a `v1` prefix group and `GET /api/v1/health`.
 - GitHub Actions (or similar) running Pint, Larastan, and tests against MySQL 8.
 
-**Done when:** `/api/v1/health` returns 200, CI is green, `/admin` shows the Filament login.
+**Done when:** `/api/v1/health` returns 200, CI is green, `/admin` shows the Vue admin login.
 
 ## Phase 1 — Schema, models, seeders
 
@@ -82,10 +82,10 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 - `POST /tasks/{ulid}/dispute`, `POST /disputes/{ulid}/statement`, evidence upload; opening freezes auto-release.
 - `POST /reports` (polymorphic; 3 reports hide a task).
 
-## Phase 8 — Admin console (Filament)
+## Phase 8 — Admin console (Vue + Inertia)
 
 - `admin` guard, `admin_users`, 2FA, roles owner/admin/moderator enforced by policies.
-- Dashboard widgets; queues for ID verification, disputes, reports/held tasks, failed payouts, fraud flags; resources for users, tasks, ledger (read-only), cash-ins/outs, settings (owner), moderation words, categories, barangays, admin logs (read-only).
+- Dashboard cards; queues for ID verification, disputes, reports/held tasks, failed payouts, fraud flags; pages for users, tasks, ledger (read-only), cash-ins/outs, settings (owner), moderation words, categories, barangays, admin logs (read-only).
 - Every action calls a service and writes `admin_logs`; adjustments over ₱1,000 need a second admin's approval; admins cannot act on their linked app account.
 
 ## Phase 9 — Payments (behind the interface)

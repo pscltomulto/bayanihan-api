@@ -5,9 +5,9 @@ Bayanihan is a task marketplace for Bongao, Tawi-Tawi (Philippines). Neighbors p
 This repository is ONE Laravel application with two surfaces:
 
 - **JSON API** at `/api/v1` — the only way any front end (the Flutter app, a future web app) talks to the system.
-- **Admin console** at `/admin` — Filament, server-rendered, staff only, on a separate `admin` guard.
+- **Admin console** at `/admin` — Vue 3 + Inertia, server-rendered routes, staff only, separate `admin` guard.
 
-Both call the SAME service classes. Business rules live in `app/Services`, never in controllers, Filament resources, or the front end.
+Both call the SAME service classes. Business rules live in `app/Services`, never in controllers, admin pages, or the front end.
 
 ## Source of truth
 
@@ -23,7 +23,7 @@ If code and docs disagree, stop and ask which one is right. Do not silently "fix
 
 - Latest stable Laravel, PHP 8.3+, MySQL 8 (InnoDB, utf8mb4), Redis.
 - Auth: Laravel Sanctum personal access tokens for the app; session + 2FA for admins.
-- Admin: latest stable Filament.
+- Admin: Vue 3 + Inertia 2 (`inertiajs/inertia-laravel`, `@inertiajs/vue3`), built with Vite.
 - Queue: Redis + Horizon. Scheduler: `schedule:run` every minute.
 - Real-time chat: Laravel Reverb (private channel `task.{ulid}`).
 - Push: FCM via a Laravel notification channel.
@@ -95,7 +95,8 @@ app/
   Payments/         PaymentGateway interface, FakeGateway, PayMongoGateway (later)
   Jobs/             AutoReleaseTasks, ExpireTasks, SendPickReminders, ProcessCashOut, PurgeIdImages
   Notifications/
-  Filament/         Admin resources, pages, widgets
+  Http/Controllers/Admin/  Admin (Inertia) controllers — thin, call services
+  ../resources/js/Pages/Admin/  Vue admin pages (outside app/)
 database/migrations, factories, seeders
 tests/Feature/Api/V1, tests/Unit/Services
 ```
@@ -129,6 +130,6 @@ tests/Feature/Api/V1, tests/Unit/Services
 ## Don't
 
 - Don't add packages without saying why.
-- Don't put business logic in Filament resources or controllers.
+- Don't put business logic in admin controllers, Vue pages, or API controllers.
 - Don't expose `phone`, `legal_name`, `birth_date`, exact locations, or ID images in public resources.
 - Don't build features marked "Not in V1" in the spec.
