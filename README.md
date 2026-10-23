@@ -1,6 +1,6 @@
 # Bayanihan API
 
-Task marketplace for Bongao, Tawi-Tawi: Laravel JSON API at `/api/v1` plus a Vue 3 + Inertia admin console at `/admin`.
+Task marketplace for Dumaguete City, Negros Oriental: Laravel JSON API at `/api/v1` plus a Vue 3 + Inertia admin console at `/admin`.
 
 ## Local setup
 
@@ -10,7 +10,7 @@ Requirements: PHP 8.3+, Composer, Node 22 + npm, MySQL 8, Redis.
 composer install
 npm install && npm run build
 cp .env.example .env && php artisan key:generate
-mysql -uroot -e "CREATE DATABASE bayanihan; CREATE DATABASE bayanihan_testing;"
+mysql -uroot -e "CREATE DATABASE bayanihan CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; CREATE DATABASE bayanihan_testing CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
 php artisan migrate
 php artisan serve
 ```

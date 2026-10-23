@@ -1,6 +1,6 @@
 # Bayanihan — Laravel API + Admin
 
-Bayanihan is a task marketplace for Bongao, Tawi-Tawi (Philippines). Neighbors post everyday tasks with a points reward held in escrow; verified locals apply, the poster picks one, the worker does the job, submits photo proof, and gets paid in points (1 point = ₱1) minus a 5% fee (minimum ₱10).
+Bayanihan is a task marketplace for Dumaguete City, Negros Oriental (Philippines). Neighbors post everyday tasks with a points reward held in escrow; verified locals apply, the poster picks one, the worker does the job, submits photo proof, and gets paid in points (1 point = ₱1) minus a 5% fee (minimum ₱10).
 
 This repository is ONE Laravel application with two surfaces:
 
@@ -50,7 +50,7 @@ Larger work runs through `/team-build`, which coordinates the subagents in `.cla
 
 The owner wants to SEE a design before code is written. Use Lavish Editor (`lavish-axi`, https://github.com/kunchenguid/lavish-axi) for that loop:
 
-1. Write a self-contained HTML file in `design/` (inline CSS, no external assets, realistic fake Bongao data, no real personal data).
+1. Write a self-contained HTML file in `design/` (inline CSS, no external assets, realistic fake Dumaguete data, no real personal data).
 2. Open it for review: `npx -y lavish-axi design/<file>.html` (or `lavish-axi design/<file>.html` if installed globally). Run `npx -y lavish-axi design` once per session for the tool's design guidance.
 3. Wait for feedback: `npx -y lavish-axi poll design/<file>.html`. Apply every comment, reply with `lavish-axi reply`, and poll again until the owner approves.
 4. Only then implement. Keep the approved HTML in `design/` as the reference for the build.
