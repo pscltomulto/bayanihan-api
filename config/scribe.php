@@ -1,16 +1,16 @@
 <?php
 
-// Scribe is a dev dependency; skip this file when it is not installed (composer install --no-dev).
-if (! class_exists(Defaults::class)) {
-    return [];
-}
-
 use Knuckles\Scribe\Config\AuthIn;
 use Knuckles\Scribe\Config\Defaults;
 use Knuckles\Scribe\Extracting\Strategies;
 
 use function Knuckles\Scribe\Config\configureStrategy;
 use function Knuckles\Scribe\Config\removeStrategies;
+
+// Scribe is a dev dependency; skip this file when it is not installed (composer install --no-dev).
+if (! class_exists(Defaults::class)) {
+    return [];
+}
 
 // Only the most common configs are shown. See the https://scribe.knuckles.wtf/laravel/reference/config for all.
 

@@ -42,6 +42,8 @@ class ApiExceptionRenderer
         403 => 'This action is unauthorized.',
         404 => 'Resource not found.',
         405 => 'Method not allowed.',
+        419 => 'Page expired.',
+        423 => 'Locked.',
         429 => 'Too many requests.',
     ];
 
@@ -66,7 +68,8 @@ class ApiExceptionRenderer
 
             if ($status >= 500) {
                 $code = self::CODES[$status] ?? 'SERVER_ERROR';
-                $message = config('app.debug') && $e->getMessage() !== '' ? $e->getMessage() : 'Server error.';
+                $fallback = $status === 503 ? 'Service unavailable.' : 'Server error.';
+                $message = config('app.debug') && $e->getMessage() !== '' ? $e->getMessage() : $fallback;
             } else {
                 $text = Response::$statusTexts[$status] ?? null;
                 $code = self::CODES[$status] ?? ($text !== null ? trim((string) preg_replace('/[^A-Z0-9]+/', '_', strtoupper($text)), '_') : 'HTTP_ERROR');

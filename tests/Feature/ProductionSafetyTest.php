@@ -13,7 +13,5 @@ it('boots in production with APP_DEBUG off', function () {
     $this->app['env'] = 'production';
     config(['app.debug' => false]);
 
-    (new AppServiceProvider($this->app))->boot();
-
-    expect(true)->toBeTrue();
+    expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
 });

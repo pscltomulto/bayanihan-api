@@ -52,6 +52,7 @@ beforeEach(function () {
             Gate::authorize('hidden');
         });
         Route::get('abort-500', fn () => abort(500, 'secret detail'));
+        Route::get('abort-503', fn () => abort(503, 'down secret'));
         Route::get('abort-502', fn () => abort(502, 'gateway secret'));
         Route::get('abort-422', fn () => abort(422, 'custom'));
         Route::get('abort-418', fn () => abort(418, 'teapot secret'));
@@ -126,6 +127,16 @@ it('hides abort() messages on 5xx when debug is off, keeping the status', functi
     assertErrorShape($r502, 502, 'SERVER_ERROR');
     $r502->assertJsonPath('message', 'Server error.');
     expect($r502->getContent())->not->toContain('secret');
+});
+
+it('renders a 503 as SERVICE_UNAVAILABLE with a fixed message', function () {
+    config(['app.debug' => false]);
+
+    $response = $this->getJson('/api/v1/_test/abort-503');
+
+    assertErrorShape($response, 503, 'SERVICE_UNAVAILABLE');
+    $response->assertJsonPath('message', 'Service unavailable.');
+    expect($response->getContent())->not->toContain('secret');
 });
 
 it('maps abort(422) and unmapped 4xx codes', function () {

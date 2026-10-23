@@ -97,9 +97,23 @@ jobs:
 
       - run: composer install --no-dev --no-interaction --prefer-dist --no-progress
 
-      - name: Boot without dev dependencies
+      - name: Boot in production mode without dev dependencies
         run: |
           cp .env.example .env
-          php artisan key:generate
+          sed -i 's/^APP_ENV=.*/APP_ENV=production/; s/^APP_DEBUG=.*/APP_DEBUG=false/' .env
+          php artisan key:generate --force
           php artisan config:cache
+          php artisan route:cache
+          php artisan view:cache
+          php artisan event:cache
           php artisan route:list
+
+      - name: Production boot refuses APP_DEBUG=true
+        run: |
+          php artisan optimize:clear
+          sed -i 's/^APP_DEBUG=.*/APP_DEBUG=true/' .env
+          if php artisan about; then
+            echo "Expected boot to fail with APP_DEBUG=true in production" >&2
+            exit 1
+          fi
+          sed -i 's/^APP_DEBUG=.*/APP_DEBUG=false/' .env
