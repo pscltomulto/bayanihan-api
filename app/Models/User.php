@@ -78,6 +78,21 @@ class User extends Authenticatable
     }
 
     /**
+     * Tier 1 fields still empty, in display order (decision 0003: all four are required).
+     *
+     * @return list<string>
+     */
+    public function missingProfileFields(): array
+    {
+        return array_keys(array_filter([
+            'display_name' => blank($this->display_name),
+            'photo' => blank($this->photo_path),
+            'barangay' => $this->barangay_id === null,
+            'bio' => blank($this->bio),
+        ]));
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -154,6 +169,16 @@ class User extends Authenticatable
     public function verifications(): HasMany
     {
         return $this->hasMany(Verification::class);
+    }
+
+    /**
+     * The most recent submission (by created_at, then id).
+     *
+     * @return HasOne<Verification, $this>
+     */
+    public function latestVerification(): HasOne
+    {
+        return $this->hasOne(Verification::class)->latestOfMany(['created_at', 'id']);
     }
 
     /**

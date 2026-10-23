@@ -85,6 +85,31 @@ class WalletService
     public function __construct(private readonly FeeCalculator $fees) {}
 
     /**
+     * Open the user's zero wallet; the only place a wallet row is created. No
+     * ledger rows are written. Idempotent: an existing wallet is returned as
+     * is (cashOutFrozen applies only when the wallet is created, e.g. the
+     * platform wallet).
+     */
+    public function openWallet(User $user, bool $cashOutFrozen = false): Wallet
+    {
+        if ($existing = Wallet::query()->find($user->id)) {
+            return $existing;
+        }
+
+        $wallet = new Wallet;
+        $wallet->forceFill(['user_id' => $user->id, 'cash_out_frozen' => $cashOutFrozen]);
+
+        try {
+            $wallet->save();
+        } catch (UniqueConstraintViolationException) {
+            // Opened concurrently; MySQL rolls back only the failed statement.
+            return Wallet::query()->findOrFail($user->id);
+        }
+
+        return $wallet->refresh();
+    }
+
+    /**
      * Posting a task: the points move from the poster's available into locked.
      */
     public function lockForTask(Task $task): LedgerGroup

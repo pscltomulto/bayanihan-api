@@ -8,7 +8,7 @@ use App\Enums\UserStatus;
 use App\Models\Barangay;
 use App\Models\User;
 use App\Models\UserStats;
-use App\Models\Wallet;
+use App\Services\WalletService;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Collection;
 
@@ -58,9 +58,7 @@ class UserFactory extends Factory
     public function configure(): static
     {
         return $this->afterCreating(function (User $user): void {
-            $wallet = new Wallet;
-            $wallet->user_id = $user->id;
-            $wallet->save();
+            app(WalletService::class)->openWallet($user);
 
             $stats = new UserStats;
             $stats->user_id = $user->id;

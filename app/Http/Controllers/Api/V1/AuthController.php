@@ -4,8 +4,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\RequestOtpRequest;
+use App\Http\Requests\Api\V1\VerifyOtpRequest;
+use App\Http\Resources\V1\MeResource;
+use App\Models\User;
+use App\Services\AuthService;
 use App\Services\OtpService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * @group Auth
@@ -38,5 +44,58 @@ class AuthController extends Controller
         return response()->json([
             'data' => ['expires_in' => OtpService::TTL_SECONDS, 'resend_in' => OtpService::RESEND_SECONDS],
         ], 202);
+    }
+
+    /**
+     * Sign in with the code
+     *
+     * Checks the latest code for the phone and returns an app token with the
+     * signed-in user's profile. A new phone creates the account at tier 0.
+     * A wrong code counts as an attempt; the code locks after 5. Limits: 10
+     * attempts per phone and 30 per IP each hour. The token expires 90 days
+     * after it was last used.
+     *
+     * @unauthenticated
+     *
+     * @bodyParam phone string required The same phone the code was sent to, in any supported format. Example: 09171234567
+     * @bodyParam code string required The 6-digit code. Example: 482913
+     * @bodyParam device_name string Names the token, e.g. the phone model. At most 100 characters. Example: Redmi Note 12
+     *
+     * @response 200 {"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}}
+     * @response 403 {"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}
+     * @response 422 {"message": "That code is not right.", "code": "OTP_INVALID", "errors": {"attempts_left": 3}}
+     * @response 422 {"message": "That code has expired. Request a new one.", "code": "OTP_EXPIRED", "errors": {}}
+     * @response 429 {"message": "Too many wrong codes. Request a new one.", "code": "OTP_LOCKED", "errors": {}}
+     */
+    public function verifyOtp(VerifyOtpRequest $request, AuthService $auth): JsonResponse
+    {
+        $result = $auth->signIn($request->phone(), $request->validated('code'), (string) $request->ip(), $request->validated('device_name'));
+
+        return response()->json([
+            'data' => [
+                'token' => $result['token'],
+                'is_new' => $result['is_new'],
+                'user' => (new MeResource($result['user']))->resolve($request),
+            ],
+        ]);
+    }
+
+    /**
+     * Sign out
+     *
+     * Deletes the token this request was made with. Other devices stay signed in.
+     *
+     * @authenticated
+     *
+     * @response 204 scenario="Signed out"
+     * @response 401 {"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}
+     */
+    public function destroyToken(Request $request, AuthService $auth): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $auth->signOut($user);
+
+        return response()->noContent();
     }
 }

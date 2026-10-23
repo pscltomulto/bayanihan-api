@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use App\Enums\UserStatus;
 use App\Models\User;
 use App\Models\UserStats;
-use App\Models\Wallet;
+use App\Services\WalletService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -28,14 +28,9 @@ class PlatformUserSeeder extends Seeder
                 $user->forceFill(['phone' => $phone, 'display_name' => 'Bayanihan', 'status' => UserStatus::Closed])->save();
             }
 
-            $wallet = Wallet::query()->find($user->id);
+            $wallet = app(WalletService::class)->openWallet($user, cashOutFrozen: true);
 
-            if ($wallet === null) {
-                $wallet = new Wallet;
-                $wallet->user_id = $user->id;
-                $wallet->cash_out_frozen = true;
-                $wallet->save();
-            } elseif (! $wallet->cash_out_frozen) {
+            if (! $wallet->cash_out_frozen) {
                 // Only WalletService writes wallets (golden rule 1), so report it instead of fixing it.
                 $this->command?->warn('The platform wallet is not cash-out frozen; freeze it through the admin console.');
             }

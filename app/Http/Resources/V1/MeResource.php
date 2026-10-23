@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Resources\V1;
+
+use App\Models\Category;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * The signed-in user's own profile. Never includes legal_name, birth_date,
+ * ID image paths or internal ids.
+ *
+ * @property User $resource
+ */
+class MeResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $user = $this->resource->load(['barangay', 'skills', 'latestVerification', 'stats']);
+        $missing = $user->missingProfileFields();
+
+        return [
+            'ulid' => $user->ulid,
+            'phone' => $user->phone,
+            'display_name' => $user->display_name,
+            'photo_url' => $user->photo_path === null ? null : Storage::disk('public')->url($user->photo_path),
+            'bio' => $user->bio,
+            'language' => $user->language->value,
+            'barangay' => $user->barangay === null ? null : ['key' => $user->barangay->key, 'name' => $user->barangay->name],
+            'tier' => $user->tier->value,
+            'status' => $user->status->value,
+            'suspended_reason' => $user->suspended_reason,
+            'profile_complete' => $missing === [],
+            'missing' => $missing,
+            'skills' => $user->skills
+                ->sortBy([['sort', 'asc'], ['key', 'asc']])
+                ->map(fn (Category $category) => ['key' => $category->key, 'label' => $category->label($user->language)])
+                ->values()
+                ->all(),
+            'verification' => $user->latestVerification === null ? null : ['status' => $user->latestVerification->status->value],
+            'stats' => [
+                'rating_avg' => $user->stats->rating_avg ?? '0.0',
+                'rating_count' => $user->stats->rating_count ?? 0,
+                'tasks_done' => $user->stats->tasks_done ?? 0,
+                'tasks_posted' => $user->stats->tasks_posted ?? 0,
+            ],
+            'created_at' => $user->created_at?->toIso8601ZuluString(),
+        ];
+    }
+}

@@ -39,6 +39,8 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 use MatanYadaev\EloquentSpatial\EloquentSpatial;
 use MatanYadaev\EloquentSpatial\Enums\Srid;
 use RuntimeException;
@@ -80,6 +82,14 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction() && config('app.debug')) {
             throw new RuntimeException('APP_DEBUG must be false in production.');
         }
+
+        // App tokens expire after token_idle_days without use; each use rolls the window (decision 0003).
+        Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $token, bool $isValid): bool {
+            $lastUsed = $token->last_used_at ?? $token->created_at;
+
+            return $isValid && $lastUsed !== null
+                && $lastUsed->gt(now()->subDays((int) config('bayanihan.token_idle_days')));
+        });
 
         // Long-lived queue workers re-check the settings version stamp once per job.
         Event::listen(JobProcessing::class, fn () => Settings::revalidate());

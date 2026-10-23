@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Language;
 use Database\Factories\CategoryFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +36,11 @@ class Category extends Model
             'sort' => 'integer',
             'active' => 'boolean',
         ];
+    }
+
+    public function label(Language $language): string
+    {
+        return $language === Language::En ? $this->label_en : $this->label_fil;
     }
 
     /**
