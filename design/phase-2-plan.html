@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 2 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1060px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .chg { border-color: var(--warn); color: var(--warn); }
+  .q { border-left: 3px solid var(--warn); }
+  .warn { color: var(--warn); } .ok { color: var(--ok); }
+  .pos { color: var(--ok); font-weight:600; } .neg { color: var(--neg); font-weight:600; }
+  td.num { text-align:right; font-variant-numeric: tabular-nums; }
+  ol li, ul li { margin-bottom: 5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 2: WalletService and ledger</h1>
+  <p class="muted">Run <code>phase-2</code> · branch <code>team/phase-2</code> (from <code>team/phase-1</code>) · the most important phase in BUILD_PLAN.</p>
+
+  <div class="card">
+    <strong>Done when:</strong> every WalletService method passes its balance and ledger-row tests; every group sums to zero (cash-in and paid cash-out excepted, see §1); a retry with the same idempotency key changes nothing; insufficient points throws; two concurrent locks never overspend; and 200 random operations end with every wallet equal to its ledger sums.
+    <p class="muted" style="margin-bottom:0">Not in this phase: endpoints, TaskService, payment providers, admin screens. WalletService is a service that other services call.</p>
+  </div>
+
+  <h2>1. Decisions you made today</h2>
+  <div class="wrap"><table>
+    <tr><th>Topic</th><th>Decision</th></tr>
+    <tr><td>Legal gate (spec §9)</td><td><span class="badge chg">decision</span> Build the wallet now as internal escrow logic only. Real money stays off until the fintech lawyer and the payment provider have cleared the design, and cash-in for now goes only through the FakeGateway (Phase 9).</td></tr>
+    <tr><td>Cash-in and cash-out balance</td><td><span class="badge chg">decision</span> These two are <strong>boundary events</strong>: money enters or leaves the system, so their groups don't sum to zero. Every other group must sum to zero. A reconciliation check proves that <em>points in all wallets = points from paid cash-ins − net points of paid cash-outs</em>.</td></tr>
+    <tr><td>Fee on a dispute split</td><td><span class="badge chg">decision</span> <code>fee = min(share, max(intdiv(share × 5, 100), 10))</code>. The worker may receive ₱0 but never goes negative.</td></tr>
+  </table></div>
+  <p class="muted">These go into <code>docs/decisions/0002-phase-2-wallet.md</code> for your spec-doc update.</p>
+
+  <h2>2. WalletService methods and their ledger legs</h2>
+  <p class="muted">Each method runs in one <code>DB::transaction()</code>. It locks every wallet involved with <code>lockForUpdate()</code> in ascending <code>user_id</code> order (to avoid deadlocks), writes rows that share one <code>group_ulid</code>, sets <code>balance_after</code> on each row, and adds 1 to each touched wallet's <code>version</code>. The amounts below are for a ₱200 task with a ₱10 fee.</p>
+  <div class="wrap"><table>
+    <tr><th>Method</th><th>Leg (type · wallet · bucket)</th><th class="num">Amount</th><th>Sum</th></tr>
+    <tr><td rowspan="2"><code>lockForTask(Task)</code><br><span class="muted">posting a task</span></td><td>escrow_lock · poster · available</td><td class="num neg">−200</td><td rowspan="2" class="ok">0</td></tr>
+    <tr><td>escrow_lock · poster · locked</td><td class="num pos">+200</td></tr>
+    <tr><td rowspan="3"><code>releaseToWorker(Task)</code><br><span class="muted">confirm / auto-release; fee is <code>tasks.fee</code>, fixed when posted</span></td><td>escrow_release · poster · locked</td><td class="num neg">−200</td><td rowspan="3" class="ok">0</td></tr>
+    <tr><td>task_payout · worker · available</td><td class="num pos">+190</td></tr>
+    <tr><td>platform_fee · platform · available</td><td class="num pos">+10</td></tr>
+    <tr><td rowspan="2"><code>refundPoster(Task)</code><br><span class="muted">cancel, expiry, or a dispute ruled for the poster</span></td><td>refund · poster · locked</td><td class="num neg">−200</td><td rowspan="2" class="ok">0</td></tr>
+    <tr><td>refund · poster · available</td><td class="num pos">+200</td></tr>
+    <tr><td rowspan="4"><code>splitDispute(Dispute, int workerShare)</code><br><span class="muted">e.g. share 120 → fee max(6,10) = 10</span></td><td>escrow_release · poster · locked</td><td class="num neg">−200</td><td rowspan="4" class="ok">0</td></tr>
+    <tr><td>task_payout · worker · available</td><td class="num pos">+110</td></tr>
+    <tr><td>platform_fee · platform · available</td><td class="num pos">+10</td></tr>
+    <tr><td>refund · poster · available</td><td class="num pos">+80</td></tr>
+    <tr><td><code>creditCashIn(CashIn)</code><br><span class="muted">only after a verified webhook (Phase 9)</span></td><td>cash_in · user · available</td><td class="num pos">+500</td><td class="warn">boundary</td></tr>
+    <tr><td rowspan="2"><code>debitCashOut(CashOut)</code><br><span class="muted">request: points include the ₱15 fee</span></td><td>cash_out · user · available</td><td class="num neg">−300</td><td rowspan="2" class="ok">0</td></tr>
+    <tr><td>cash_out · user · pending_cash_out</td><td class="num pos">+300</td></tr>
+    <tr><td rowspan="3"><code>completeCashOut(CashOut)</code> <span class="badge chg">new</span><br><span class="muted">payout confirmed: the net leaves, the fee goes to the platform</span></td><td>cash_out · user · pending_cash_out</td><td class="num neg">−285</td><td rowspan="3" class="warn">boundary (−285)</td></tr>
+    <tr><td>cash_out_fee · user · pending_cash_out</td><td class="num neg">−15</td></tr>
+    <tr><td>cash_out_fee · platform · available</td><td class="num pos">+15</td></tr>
+    <tr><td rowspan="2"><code>reverseCashOut(CashOut)</code><br><span class="muted">payout failed: everything returns</span></td><td>cash_out_reversal · user · pending_cash_out</td><td class="num neg">−300</td><td rowspan="2" class="ok">0</td></tr>
+    <tr><td>cash_out_reversal · user · available</td><td class="num pos">+300</td></tr>
+    <tr><td rowspan="2"><code>adjust(User, int amount, AdminUser, string reason)</code><br><span class="muted">a credit or a debit, always against the platform wallet</span></td><td>adjustment · user · available</td><td class="num">±X</td><td rowspan="2" class="ok">0</td></tr>
+    <tr><td>adjustment · platform · available</td><td class="num">∓X</td></tr>
+  </table></div>
+  <p class="muted"><code>completeCashOut</code> isn't in BUILD_PLAN's list, but without it points would sit in <code>pending_cash_out</code> forever. Lifetime stats are updated in the same transaction: <code>lifetime_earned</code> on task_payout and <code>lifetime_cash_in</code> on cash_in.</p>
+
+  <h2>3. Rules inside the service</h2>
+  <div class="grid">
+    <div class="card"><h3>Fees (one place)</h3><code>FeeCalculator::taskFee(int points)</code> = <code>max(intdiv(points × rate_percent, 100), min)</code>, reading <code>settings.fees</code>. A ₱100 task gives a ₱10 fee, ₱500 gives ₱25, ₱1,000 gives ₱50. <code>splitFee(int share)</code> is capped at the share (§1). <code>cashOutFee()</code> = <code>fees.cash_out_fee</code> (15). Integers only; there's a test for every row of the spec's fee table.</div>
+    <div class="card"><h3>Idempotency</h3>The caller passes one key per event, for example <code>release:task:123</code>, and each leg stores <code>{key}:{n}</code>. If the key already exists, the method returns the existing group and changes nothing. If the key exists but the amounts or wallets differ, it throws <code>IdempotencyConflict</code> (409). Natural keys: <code>lock:task:{id}</code>, <code>release:task:{id}</code>, <code>refund:task:{id}</code>, <code>split:dispute:{id}</code>, <code>cashin:{id}</code>, <code>cashout:{id}:request|paid|reverse</code>. An adjustment takes the caller's key.</div>
+    <div class="card"><h3>Failures (domain exceptions → 409)</h3><code>InsufficientPoints</code>: the bucket would go below 0, because balances are unsigned. <code>CashOutFrozen</code>: <code>debitCashOut</code> when <code>cash_out_frozen</code> is set (the platform wallet always is). <code>InvalidWalletOperation</code>: for example a split share outside 0..points, or a task with no worker. <code>IdempotencyConflict</code>. Each one rolls back the whole transaction.</div>
+    <div class="card"><h3>What WalletService doesn't do</h3>It doesn't change task status or check tiers, daily limits or who is allowed to act. TaskService, DisputeService and CashOutService handle those in later phases, and call WalletService inside their own transaction (Laravel nests it as a savepoint). Admin logging for <code>adjust</code> belongs to AdminService in Phase 8, in the same outer transaction.</div>
+  </div>
+
+  <h3>Return value</h3>
+<pre>final class LedgerGroup { public string $groupUlid; /** @var Collection&lt;LedgerEntry&gt; */ public Collection $entries; public bool $replayed; }</pre>
+  <p class="muted"><code>replayed = true</code> means an earlier call with the same key already did this, so callers can skip their own side effects, such as notifications.</p>
+
+  <h2>4. Reconciliation check</h2>
+  <div class="card">
+    <code>php artisan ledger:check</code> uses <code>LedgerAuditor</code>, the same class the tests use. It checks that:
+    <ol style="margin-bottom:0">
+      <li>every wallet bucket equals the sum of that wallet's ledger rows for the bucket;</li>
+      <li>the latest <code>balance_after</code> of each wallet bucket equals the wallet column;</li>
+      <li>every group sums to zero, apart from <code>cash_in</code> groups and paid cash-out groups;</li>
+      <li>all points in all wallets = Σ cash_in amounts − Σ net cash_out amounts (the boundary rule).</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">It exits non-zero and lists any differences. It can be scheduled daily later; that belongs to Phase 10 hardening.</p>
+  </div>
+
+  <h2>5. Tests (written first)</h2>
+  <ol>
+    <li><strong>Per method:</strong> resulting balances, exact rows (type, bucket, amount, <code>balance_after</code>, links to the task, dispute, cash-in or cash-out), one <code>group_ulid</code>, and <code>version</code> +1.</li>
+    <li><strong>Every group sums to zero</strong>, plus the boundary rule for cash-in and paid cash-out.</li>
+    <li><strong>Idempotency:</strong> each method called twice with the same key gives the same rows, the same balances and <code>replayed = true</code>; the same key with different amounts throws <code>IdempotencyConflict</code>.</li>
+    <li><strong>Insufficient points</strong> for lock, cash-out request and a negative adjustment: throws, and nothing is written.</li>
+    <li><strong>Fees:</strong> the spec's fee table; the split cap (share 8 gives fee 8 and a net of 0; share 0 gives no payout row); the rate read from settings.</li>
+    <li><strong>Concurrency:</strong> two separate PHP processes, each with its own DB connection, both try <code>lockForTask</code> on the same poster when only one task's worth of points is available. Exactly one succeeds, and the balance never goes negative. Also two concurrent releases of the same task: one payout only.</li>
+    <li><strong>Property test:</strong> 200 random operations with a fixed seed (lock, release, refund, split, cash-in, cash-out request/complete/reverse, adjust) across 5 users. After every step, <code>LedgerAuditor</code> passes; at the end every wallet equals its ledger sums.</li>
+    <li><strong>Guards:</strong> no code outside WalletService writes wallets or ledger_entries. An architecture test (Pest arch) checks that only <code>App\Services\WalletService</code> uses <code>forceFill</code>/<code>save</code> on Wallet or LedgerEntry.</li>
+  </ol>
+
+  <h2>6. Build tasks (one commit each)</h2>
+  <ol>
+    <li>Decision record 0002, the domain exceptions, <code>FeeCalculator</code> and a <code>Settings</code> reader (cached).</li>
+    <li><code>WalletService</code>: the lock, release, refund and split methods.</li>
+    <li><code>WalletService</code>: cash-in, cash-out request, complete, reverse, and adjust.</li>
+    <li><code>LedgerAuditor</code> and the <code>ledger:check</code> command.</li>
+    <li>Concurrency and property tests (plus the test infrastructure to spawn processes).</li>
+  </ol>
+
+  <h2>7. Questions for you</h2>
+  <div class="card q">
+    <ol>
+      <li><strong>Adjustments</strong> move points against the platform wallet, so crediting a user comes out of collected fees and fails if the platform balance is too low. Is that OK, or should adjustments create points from nothing, as a boundary event like cash-in?</li>
+      <li><strong>Over-₱1,000 adjustments</strong> need a second admin. Should <code>adjust()</code> enforce this now (an <code>?AdminUser $approvedBy</code> argument), or should AdminService handle it in Phase 8 (recommended, because it needs the admin count and the role checks)?</li>
+      <li><strong>Platform wallet credits:</strong> the platform account's status is <code>closed</code>. WalletService will still credit fees to it. Confirm that's intended.</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Comment anywhere on the page, then approve.</p>
+  </div>
+</main>
+</body>
+</html>
