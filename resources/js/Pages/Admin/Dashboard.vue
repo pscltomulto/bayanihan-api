@@ -6,6 +6,6 @@ import AdminLayout from '../../Layouts/AdminLayout.vue';
 <template>
     <Head title="Dashboard" />
     <AdminLayout title="Dashboard">
-        <p class="note">Welcome to the Bayanihan admin console.</p>
+        <p class="text-sm text-gray-500">Welcome to the Bayanihan admin console.</p>
     </AdminLayout>
 </template>

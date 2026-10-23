@@ -1,5 +1,6 @@
 import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
+import '../css/admin.css';
 
 createInertiaApp({
     title: (title) => (title ? `${title} - Bayanihan Admin` : 'Bayanihan Admin'),

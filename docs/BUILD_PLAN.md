@@ -7,7 +7,7 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 ## Phase 0 — Project setup
 
 - New Laravel app (latest stable), MySQL 8 connection, Redis, timezone UTC (`app.timezone`), display timezone Asia/Manila.
-- Install: Sanctum, Inertia (Vue 3 admin), Horizon, Reverb, Pest, Pint, Larastan, Scribe, laravel-eloquent-spatial.
+- Install: Sanctum, Inertia (Vue 3 admin, Tailwind CSS), Horizon, Reverb, Pest, Pint, Larastan, Scribe, laravel-eloquent-spatial.
 - Create the folder layout from `CLAUDE.md`, a base `DomainException` with `code` + HTTP status, and the JSON error renderer for `/api/*`.
 - `routes/api.php` with a `v1` prefix group and `GET /api/v1/health`.
 - GitHub Actions (or similar) running Pint, Larastan, and tests against MySQL 8.
