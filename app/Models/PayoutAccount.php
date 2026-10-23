@@ -27,7 +27,7 @@ class PayoutAccount extends Model
     /** @use HasFactory<PayoutAccountFactory> */
     use HasFactory, SoftDeletes;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['channel', 'account_number', 'account_name', 'is_default'];
 
     protected $hidden = ['account_number'];
 

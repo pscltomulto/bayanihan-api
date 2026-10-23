@@ -33,7 +33,7 @@ class AdminUser extends Authenticatable
 
     protected $table = 'admin_users';
 
-    protected $guarded = ['id'];
+    protected $fillable = ['name', 'email'];
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
 

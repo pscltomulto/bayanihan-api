@@ -36,7 +36,9 @@ class TaskLocation extends Model
 
     public $incrementing = false;
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
+
+    protected $hidden = ['location', 'start_location', 'proof_location', 'landmark', 'address_text'];
 
     /**
      * @return array<string, string>

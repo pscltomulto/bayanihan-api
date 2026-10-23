@@ -23,7 +23,9 @@ class SettingSeeder extends Seeder
     public function run(): void
     {
         foreach (self::SETTINGS as $key => $value) {
-            Setting::query()->firstOrCreate(['key' => $key], ['value' => $value]);
+            if (! Setting::query()->whereKey($key)->exists()) {
+                (new Setting)->forceFill(['key' => $key, 'value' => $value])->save();
+            }
         }
     }
 }

@@ -29,7 +29,7 @@ class Setting extends Model
 
     protected $keyType = 'string';
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
 
     /**
      * @return array<string, string>

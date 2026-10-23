@@ -53,6 +53,20 @@ class InsertOnlyBuilder extends Builder
         $this->refuse();
     }
 
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @param  array<string, mixed>|callable  $values
+     */
+    public function updateOrInsert(array $attributes, array|callable $values = []): never
+    {
+        $this->refuse();
+    }
+
+    public function truncate(): never
+    {
+        $this->refuse();
+    }
+
     public function delete(): never
     {
         $this->refuse();

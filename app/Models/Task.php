@@ -71,7 +71,12 @@ class Task extends Model
     /** @use HasFactory<TaskFactory> */
     use HasFactory, HasSpatial, HasUlids, SoftDeletes;
 
-    protected $guarded = ['id', 'ulid'];
+    protected $fillable = ['title', 'description', 'category_id', 'deadline_at'];
+
+    /**
+     * The exact pin relation never serializes; resources expose it to permitted viewers only.
+     */
+    protected $hidden = ['location'];
 
     /**
      * @return list<string>

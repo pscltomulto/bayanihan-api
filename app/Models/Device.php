@@ -24,7 +24,9 @@ class Device extends Model
 
     public $timestamps = false;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['fcm_token', 'platform', 'app_version'];
+
+    protected $hidden = ['fcm_token'];
 
     /**
      * @return array<string, string>

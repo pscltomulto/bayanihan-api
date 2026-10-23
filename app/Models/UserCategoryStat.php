@@ -32,7 +32,7 @@ class UserCategoryStat extends Model
 
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
 
     public function compositeKeyColumns(): array
     {

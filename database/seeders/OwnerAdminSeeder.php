@@ -24,11 +24,16 @@ class OwnerAdminSeeder extends Seeder
             return;
         }
 
-        AdminUser::query()->firstOrCreate(['email' => $email], [
+        if (AdminUser::query()->where('email', $email)->exists()) {
+            return;
+        }
+
+        (new AdminUser)->forceFill([
             'name' => $name,
+            'email' => $email,
             'password' => $password,
             'role' => AdminRole::Owner,
             'active' => true,
-        ]);
+        ])->save();
     }
 }

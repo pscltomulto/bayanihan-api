@@ -35,7 +35,7 @@ class CashIn extends Model
 
     protected $table = 'cash_ins';
 
-    protected $guarded = ['id', 'ulid'];
+    protected $guarded = ['*'];
 
     /**
      * @return list<string>

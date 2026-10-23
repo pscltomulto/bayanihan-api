@@ -25,7 +25,7 @@ class Barangay extends Model
 
     public $timestamps = false;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['municipality', 'key', 'name', 'center', 'radius_m', 'active'];
 
     /**
      * @return array<string, string>

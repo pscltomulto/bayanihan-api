@@ -24,9 +24,9 @@ class OtpCode extends Model
 
     public const UPDATED_AT = null;
 
-    protected $guarded = ['id'];
+    protected $guarded = ['*'];
 
-    protected $hidden = ['code_hash'];
+    protected $hidden = ['code_hash', 'phone', 'ip'];
 
     /**
      * @return array<string, string>

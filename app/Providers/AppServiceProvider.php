@@ -14,6 +14,7 @@ use App\Models\Report;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Verification;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
@@ -36,6 +37,10 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction() && config('app.debug')) {
             throw new RuntimeException('APP_DEBUG must be false in production.');
         }
+
+        // Models allow mass assignment of client/admin-editable fields only. Outside
+        // production, filling any other attribute throws instead of being dropped.
+        Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
         // Short, stable type names in polymorphic columns (reports.reportable_type,
         // admin_logs.subject_type, notifications, personal_access_tokens) instead of class names.

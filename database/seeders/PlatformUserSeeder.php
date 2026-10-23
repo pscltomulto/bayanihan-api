@@ -10,22 +10,32 @@ use Illuminate\Database\Seeder;
 
 /**
  * The closed system user that owns the platform (fee) wallet (decision 0001 #5).
+ * Its wallet is cash-out frozen: fees leave it only through an admin adjustment.
  */
 class PlatformUserSeeder extends Seeder
 {
     public function run(): void
     {
-        $user = User::query()->firstOrCreate(
-            ['phone' => config('bayanihan.platform_user_phone')],
-            ['display_name' => 'Bayanihan', 'status' => UserStatus::Closed],
-        );
+        $phone = config('bayanihan.platform_user_phone');
+
+        $user = User::query()->where('phone', $phone)->first();
+
+        if ($user === null) {
+            $user = new User;
+            $user->forceFill(['phone' => $phone, 'display_name' => 'Bayanihan', 'status' => UserStatus::Closed])->save();
+        }
 
         if (! Wallet::query()->whereKey($user->id)->exists()) {
             $wallet = new Wallet;
             $wallet->user_id = $user->id;
+            $wallet->cash_out_frozen = true;
             $wallet->save();
         }
 
-        UserStats::query()->firstOrCreate(['user_id' => $user->id]);
+        if (! UserStats::query()->whereKey($user->id)->exists()) {
+            $stats = new UserStats;
+            $stats->user_id = $user->id;
+            $stats->save();
+        }
     }
 }

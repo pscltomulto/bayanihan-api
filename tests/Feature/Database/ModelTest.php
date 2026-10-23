@@ -139,11 +139,17 @@ it('hides private attributes of :model from toArray', function (string $model, a
     expect($record->getHidden())->toContain(...$hidden)
         ->and(array_keys($record->toArray()))->not->toContain(...$hidden);
 })->with([
-    'User' => ['User', ['phone' => '+639171234567', 'legal_name' => 'Juan Dela Cruz', 'birth_date' => '1990-01-01'], ['phone', 'legal_name', 'birth_date']],
+    'User' => ['User', ['phone' => '+639171234567', 'legal_name' => 'Juan Dela Cruz', 'birth_date' => '1990-01-01', 'suspended_reason' => 'Scam reports', 'last_active_at' => '2026-01-01 08:00:00'], ['phone', 'legal_name', 'birth_date', 'suspended_reason', 'last_active_at', 'deleted_at']],
     'AdminUser' => ['AdminUser', ['two_factor_secret' => 'secret', 'two_factor_recovery_codes' => '["code"]'], ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes']],
-    'OtpCode' => ['OtpCode', [], ['code_hash']],
+    'OtpCode' => ['OtpCode', [], ['code_hash', 'phone', 'ip']],
     'Verification' => ['Verification', ['id_image_path' => 'ids/a.jpg', 'selfie_path' => 'ids/b.jpg'], ['id_image_path', 'selfie_path']],
     'PayoutAccount' => ['PayoutAccount', ['account_number' => '09171234567'], ['account_number']],
+    'CashOut' => ['CashOut', [], ['account_number', 'account_name']],
+    'Device' => ['Device', [], ['fcm_token']],
+    'PaymentWebhook' => ['PaymentWebhook', [], ['payload']],
+    'AdminLog' => ['AdminLog', [], ['ip']],
+    'ModerationWord' => ['ModerationWord', [], ['word']],
+    'TaskLocation' => ['TaskLocation', ['address_text' => 'Purok 3, Lamion'], ['location', 'start_location', 'proof_location', 'landmark', 'address_text']],
 ]);
 
 it('leaves public user attributes visible in toArray', function () {

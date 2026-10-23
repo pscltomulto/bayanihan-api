@@ -24,7 +24,7 @@ class DisputeEvidence extends Model
 
     protected $table = 'dispute_evidence';
 
-    protected $guarded = ['id'];
+    protected $guarded = ['*'];
 
     /**
      * @return BelongsTo<Dispute, $this>

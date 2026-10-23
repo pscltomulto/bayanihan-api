@@ -40,7 +40,9 @@ class CashOut extends Model
 
     protected $table = 'cash_outs';
 
-    protected $guarded = ['id', 'ulid'];
+    protected $guarded = ['*'];
+
+    protected $hidden = ['account_number', 'account_name'];
 
     /**
      * @return list<string>

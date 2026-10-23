@@ -36,7 +36,7 @@ class Application extends Model
     /** @use HasFactory<ApplicationFactory> */
     use HasFactory, HasUlids;
 
-    protected $guarded = ['id', 'ulid'];
+    protected $fillable = ['note', 'earliest_start_at'];
 
     /**
      * @return list<string>

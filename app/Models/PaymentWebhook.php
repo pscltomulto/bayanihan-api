@@ -28,7 +28,9 @@ class PaymentWebhook extends Model
 
     public const UPDATED_AT = null;
 
-    protected $guarded = ['id'];
+    protected $guarded = ['*'];
+
+    protected $hidden = ['payload'];
 
     /**
      * @return array<string, string>

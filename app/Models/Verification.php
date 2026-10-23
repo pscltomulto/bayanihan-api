@@ -32,7 +32,7 @@ class Verification extends Model
     /** @use HasFactory<VerificationFactory> */
     use HasFactory;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['id_type'];
 
     protected $hidden = ['id_image_path', 'selfie_path'];
 

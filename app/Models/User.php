@@ -47,9 +47,9 @@ class User extends Authenticatable
 
     protected $table = 'users';
 
-    protected $guarded = ['id', 'ulid'];
+    protected $fillable = ['display_name', 'bio', 'language', 'barangay_id', 'photo_path'];
 
-    protected $hidden = ['phone', 'legal_name', 'birth_date'];
+    protected $hidden = ['phone', 'legal_name', 'birth_date', 'suspended_reason', 'last_active_at', 'deleted_at'];
 
     /**
      * The users table has no remember_token column; an empty name stops Laravel writing one.
@@ -67,6 +67,14 @@ class User extends Authenticatable
     public function getRouteKeyName(): string
     {
         return 'ulid';
+    }
+
+    /**
+     * The closed system user that owns the platform (fee) wallet.
+     */
+    public function isPlatform(): bool
+    {
+        return $this->phone === config('bayanihan.platform_user_phone');
     }
 
     /**

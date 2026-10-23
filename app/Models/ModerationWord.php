@@ -22,7 +22,9 @@ class ModerationWord extends Model
     /** @use HasFactory<ModerationWordFactory> */
     use HasFactory;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['word', 'language', 'action'];
+
+    protected $hidden = ['word'];
 
     /**
      * @return array<string, string>

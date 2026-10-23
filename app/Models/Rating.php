@@ -27,7 +27,7 @@ class Rating extends Model
 
     public const UPDATED_AT = null;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['stars', 'comment'];
 
     /**
      * @return array<string, string>

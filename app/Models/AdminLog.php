@@ -38,7 +38,9 @@ class AdminLog extends Model
 
     protected $table = 'admin_logs';
 
-    protected $guarded = ['id'];
+    protected $guarded = ['*'];
+
+    protected $hidden = ['ip'];
 
     /**
      * @return array<string, string>

@@ -38,7 +38,7 @@ class UserStats extends Model
 
     public $incrementing = false;
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
 
     /**
      * @return array<string, string>

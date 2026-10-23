@@ -32,7 +32,7 @@ class ChatRead extends Model
 
     public $incrementing = false;
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
 
     public function compositeKeyColumns(): array
     {

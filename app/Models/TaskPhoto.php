@@ -24,7 +24,7 @@ class TaskPhoto extends Model
 
     public const UPDATED_AT = null;
 
-    protected $guarded = ['id'];
+    protected $guarded = ['*'];
 
     /**
      * @return array<string, string>

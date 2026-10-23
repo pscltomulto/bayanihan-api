@@ -26,7 +26,7 @@ class ChatMessage extends Model
 
     public const UPDATED_AT = null;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['body'];
 
     /**
      * @return array<string, string>

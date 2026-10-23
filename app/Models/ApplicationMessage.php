@@ -24,7 +24,7 @@ class ApplicationMessage extends Model
 
     public const UPDATED_AT = null;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['body'];
 
     /**
      * @return BelongsTo<Application, $this>

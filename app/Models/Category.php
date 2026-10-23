@@ -24,7 +24,7 @@ class Category extends Model
 
     public $timestamps = false;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['key', 'label_en', 'label_fil', 'icon', 'sort', 'active'];
 
     /**
      * @return array<string, string>

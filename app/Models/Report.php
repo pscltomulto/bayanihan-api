@@ -34,7 +34,7 @@ class Report extends Model
     /** @use HasFactory<ReportFactory> */
     use HasFactory;
 
-    protected $guarded = ['id'];
+    protected $fillable = ['reason', 'details'];
 
     /**
      * @return array<string, string>

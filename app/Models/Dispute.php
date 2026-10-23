@@ -37,7 +37,7 @@ class Dispute extends Model
     /** @use HasFactory<DisputeFactory> */
     use HasFactory, HasUlids;
 
-    protected $guarded = ['id', 'ulid'];
+    protected $fillable = ['reason'];
 
     /**
      * @return list<string>
