@@ -128,7 +128,8 @@ it('runs the seeders outside db:seed, without Model::unguarded', function () {
 // ---------------------------------------------------------------------------
 
 it('never serializes the exact pin, landmark or address of a task with its location loaded', function () {
-    $task = Task::factory()->create();
+    // A fixed public approx point, so a random one can never contain the pin's digits.
+    $task = Task::factory()->create(['approx_location' => new Point(9.300001, 123.300001, 4326)]);
     TaskLocation::factory()->create([
         'task_id' => $task->id,
         'location' => new Point(9.312345, 123.298765, 4326),
