@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 3 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .chg { border-color: var(--warn); color: var(--warn); }
+  .q { border-left: 3px solid var(--warn); }
+  .warn { color: var(--warn); } .ok { color: var(--ok); }
+  .m { font-weight:700; font-family: ui-monospace, monospace; }
+  .get { color: var(--ok); } .post { color: var(--gold); } .del { color: var(--neg); } .put, .patch { color: #8fb3e0; }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; }
+  .step { flex:1 1 170px; background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
+  .step b { display:block; color: var(--gold); margin-bottom:4px; }
+  .arrow { align-self:center; color: var(--muted); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: var(--gold); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 3: Auth, profile, verification</h1>
+  <p class="muted">Run <code>phase-3</code> · branch <code>team/phase-3</code> (from <code>team/phase-2</code>) · first public API surface for the Flutter app.</p>
+
+  <div class="card">
+    <strong>Done when:</strong> feature tests cover sign-in, rate limits, tier changes, and prove that private fields never appear in public responses.
+    <p class="muted" style="margin-bottom:0">Not in this phase: the admin review screen for IDs (Phase 8 calls the approve/reject service built here), tasks and payments.</p>
+  </div>
+
+  <h2>1. Decisions you made today</h2>
+  <div class="wrap"><table>
+    <tr><th>Topic</th><th>Decision</th></tr>
+    <tr><td>Sign-in lifetime</td><td><span class="badge chg">decision</span> A Sanctum token expires <strong>90 days after it was last used</strong>, so active users stay signed in. Tokens carry the prefix <code>bayn_</code>, which lets secret scanners spot leaked tokens.</td></tr>
+    <tr><td>Suspended users</td><td><span class="badge chg">decision</span> They can sign in <strong>read-only</strong> to see the reason, their wallet and their history. Any change returns <code>403 ACCOUNT_SUSPENDED</code>. <strong>Closed</strong> accounts can't sign in at all (<code>403 ACCOUNT_CLOSED</code>), and closing an account revokes its tokens.</td></tr>
+    <tr><td>OTP limits</td><td><span class="badge chg">decision</span> <strong>3 per phone</strong> (spec), <strong>5 per device</strong> and <strong>20 per IP</strong> each hour, plus a 60-second wait before a resend. The device is identified by the <code>X-Device-Id</code> header. The values live in the <code>limits</code> setting.</td></tr>
+  </table></div>
+
+  <h2>2. Sign-in flow</h2>
+  <div class="flow">
+    <div class="step"><b>1 · Request code</b>The app sends <code>POST /auth/otp/request</code> with the phone and an <code>X-Device-Id</code> header.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>2 · Server</b>Normalises the phone to <code>+639…</code>, checks the 3 limits, stores a <em>hashed</em> 6-digit code that expires in 5 minutes, and sends it through <code>OtpSender</code>. It always returns 202, so callers can't tell which phones have accounts.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>3 · Verify</b><code>POST /auth/otp/verify</code> with the phone and code. A wrong code counts as an attempt, and the code locks after 5.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>4 · Account</b>If the phone is new, the server creates the user at tier 0, its wallet (through <code>WalletService::openWallet</code>) and its stats, all in one transaction. Closed accounts are refused.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>5 · Token</b>Returns a <code>bayn_…</code> token with the "me" profile. The app sends <code>Authorization: Bearer</code> from then on.</div>
+  </div>
+  <div class="flow" style="margin-top:8px">
+    <div class="step"><b>Tier 0 → 1</b>When <code>display_name</code>, photo, barangay and bio are all set (through <code>PATCH /me</code> and <code>POST /me/photo</code>), <code>ProfileService</code> raises the user to tier 1.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>ID submitted</b>A tier-1 user calls <code>POST /me/verification</code> with an ID photo and a selfie. Both go to the <strong>private</strong> disk, and the status becomes <code>pending</code>.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>Tier 1 → 2</b>An admin calls <code>VerificationService::approve()</code> (from the Phase 8 screen). It saves <code>legal_name</code> and <code>birth_date</code>, which must show the user is 18 or older, and sets tier 2. <code>reject()</code> stores the reason.</div>
+  </div>
+
+  <h2>3. Endpoints (<code>/api/v1</code>, JSON)</h2>
+  <div class="wrap"><table>
+    <tr><th>Method · path</th><th>Auth</th><th>Body</th><th>Success</th><th>Errors</th></tr>
+    <tr><td><span class="m post">POST</span> /auth/otp/request</td><td>—</td><td><code>phone</code> + header <code>X-Device-Id</code></td><td>202 <code>{expires_in: 300, resend_in: 60}</code></td><td>422 <code>VALIDATION_FAILED</code> · 429 <code>TOO_MANY_REQUESTS</code> (Retry-After)</td></tr>
+    <tr><td><span class="m post">POST</span> /auth/otp/verify</td><td>—</td><td><code>phone, code, device_name?</code></td><td>200 <code>{token, is_new, user: Me}</code></td><td>422 <code>OTP_INVALID</code> (attempts_left) / <code>OTP_EXPIRED</code> · 429 <code>OTP_LOCKED</code> · 403 <code>ACCOUNT_CLOSED</code></td></tr>
+    <tr><td><span class="m del">DELETE</span> /auth/token</td><td>token</td><td>—</td><td>204</td><td>401</td></tr>
+    <tr><td><span class="m get">GET</span> /me</td><td>token</td><td>—</td><td>200 Me</td><td>401</td></tr>
+    <tr><td><span class="m patch">PATCH</span> /me</td><td>token, active</td><td><code>display_name, bio, language, barangay</code> (key)</td><td>200 Me (tier may rise to 1)</td><td>422 · 403 <code>ACCOUNT_SUSPENDED</code></td></tr>
+    <tr><td><span class="m post">POST</span> /me/photo</td><td>token, active</td><td>multipart <code>photo</code>: jpg, png or webp, up to 5 MB</td><td>200 Me</td><td>422 · 403</td></tr>
+    <tr><td><span class="m put">PUT</span> /me/skills</td><td>token, active</td><td><code>categories: [keys]</code>, at most 5</td><td>200 <code>{data: [Category]}</code></td><td>422 · 403</td></tr>
+    <tr><td><span class="m post">POST</span> /me/devices</td><td>token</td><td><code>fcm_token, platform, app_version?</code></td><td>201 <code>{platform, app_version, last_seen_at}</code></td><td>422</td></tr>
+    <tr><td><span class="m post">POST</span> /me/verification</td><td>token, active, tier ≥ 1</td><td>multipart <code>id_type, id_image, selfie</code></td><td>201 <code>{status: "pending", submitted_at}</code></td><td>403 <code>TIER_TOO_LOW</code> · 409 <code>VERIFICATION_PENDING</code> / <code>ALREADY_VERIFIED</code> · 422</td></tr>
+    <tr><td><span class="m get">GET</span> /me/verification</td><td>token</td><td>—</td><td>200 <code>{status, reject_reason, submitted_at, reviewed_at}</code>, or <code>data: null</code> if none</td><td>401</td></tr>
+    <tr><td><span class="m get">GET</span> /users/{ulid}</td><td>token</td><td>—</td><td>200 PublicUser</td><td>404 for a closed, deleted or platform user</td></tr>
+  </table></div>
+  <p class="muted"><em>active</em> means the user isn't suspended. Rate limits also cover <code>/auth/otp/verify</code>: 10 per phone and 30 per IP each hour, which stops anyone guessing codes across several issued codes. Devices are capped at 5 per user: registering a 6th drops the one seen least recently, and an <code>fcm_token</code> already registered to another user moves to the new user.</p>
+
+  <h3>Response shapes</h3>
+  <div class="grid">
+    <div>
+      <details open><summary><code>Me</code>: the signed-in user only</summary>
+<pre>{ "data": {
+  "ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T",
+  "phone": "+639171234567",
+  "display_name": "Maria Santos",
+  "photo_url": "https://…/users/01JB…/photo.jpg",
+  "bio": "Laundry and house cleaning, Daro area.",
+  "language": "fil",
+  "barangay": { "key": "daro", "name": "Daro" },
+  "tier": 1, "status": "active", "suspended_reason": null,
+  "profile_complete": true, "missing": [],
+  "skills": [{ "key": "laundry", "label": "Paglalaba" }],
+  "verification": { "status": "pending" },
+  "stats": { "rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0 },
+  "created_at": "2026-10-23T05:12:00Z" } }</pre></details>
+    </div>
+    <div>
+      <details open><summary><code>PublicUser</code>: any signed-in user</summary>
+<pre>{ "data": {
+  "ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T",
+  "display_name": "Maria Santos",
+  "photo_url": "https://…/users/01JB…/photo.jpg",
+  "bio": "Laundry and house cleaning, Daro area.",
+  "barangay": { "key": "daro", "name": "Daro" },
+  "verified": false,
+  "rating_avg": "4.8", "rating_count": 12,
+  "tasks_done": 15, "tasks_posted": 3,
+  "member_since": "2026-10-23T05:12:00Z" } }</pre>
+      <p class="muted">Never includes phone, legal_name, birth_date, suspended_reason, tier number, last_active_at, ID data or skills internals. A test checks this field by field.</p></details>
+      <details><summary>Error example</summary>
+<pre>{ "message": "That code is not right.", "code": "OTP_INVALID",
+  "errors": { "attempts_left": 3 } }</pre></details>
+    </div>
+  </div>
+
+  <h2>4. Server-side pieces</h2>
+  <div class="grid">
+    <div class="card"><h3>Services</h3><code>OtpService</code> (request and verify), <code>AuthService</code> (find or create the user, issue a token), <code>ProfileService</code> (update, photo, skills, tier recompute), <code>DeviceService</code>, <code>VerificationService</code> (submit, approve, reject). New in WalletService: <code>openWallet(User)</code>, which creates the zero wallet, so golden rule 1 still holds. Controllers stay thin: validate, call the service, return a Resource.</div>
+    <div class="card"><h3>OTP sending</h3>An <code>OtpSender</code> interface. <code>LogOtpSender</code> (local and testing) writes the code to the log, and <code>FakeOtpSender</code> captures it for tests. In production, if no real driver is configured, the app refuses to boot, so codes can never end up in production logs. A Semaphore driver comes later.</div>
+    <div class="card"><h3>Phones</h3>Philippine mobile numbers only. <code>09171234567</code>, <code>9171234567</code>, <code>639171234567</code> and <code>+639171234567</code> all become <code>+639171234567</code>. Anything else returns 422. A small built-in normaliser handles this, so no new package is needed.</div>
+    <div class="card"><h3>Files</h3>Profile photos go on the <code>public</code> disk under <code>users/{ulid}/</code> with random names. ID and selfie images go on a new <code>private</code> disk (local now, S3 later) and are never given a public URL. Phase 8 shows them to admins through short-lived signed URLs.</div>
+    <div class="card"><h3>Tokens</h3>Sanctum with the prefix <code>bayn_</code>. A rolling 90-day check runs against <code>last_used_at</code>. Signing out deletes the current token. <code>last_active_at</code> is updated at most once every 5 minutes.</div>
+    <div class="card"><h3>Guards</h3>An <code>EnsureUserIsActive</code> middleware on the endpoints that change data returns 403 for suspended users. Closed and platform accounts can't sign in. Requesting a code for the platform account returns the same 202 as any phone, but no code is sent.</div>
+  </div>
+
+  <h2>5. Tests (written first)</h2>
+  <ol>
+    <li><strong>Sign-in:</strong> request then verify for a new and an existing user; the token works; signing out revokes it; a token expires after 90 days unused but stays valid while in use.</li>
+    <li><strong>OTP rules:</strong> the code is hashed and never stored in plain text; it expires after 5 minutes; a wrong code counts as an attempt; it locks after 5; a used code can't be reused; the resend cooldown applies; phone formats are normalised; invalid numbers return 422.</li>
+    <li><strong>Rate limits:</strong> the 4th request for one phone, the 6th for one device and the 21st from one IP each return 429 with Retry-After; the verify limits apply too.</li>
+    <li><strong>Tiers:</strong> a new user starts at tier 0; filling all four profile fields gives tier 1; approval gives tier 2, but only if the ID shows the user is 18 or older; rejection stores the reason; a tier-0 user can't submit an ID; a second submission while one is pending returns 409.</li>
+    <li><strong>Accounts:</strong> a new user gets a wallet and a stats row; suspended users are read-only; closed users can't sign in; the platform account can never sign in.</li>
+    <li><strong>Privacy:</strong> <code>GET /users/{ulid}</code> and every other non-owner response is checked against a list of allowed keys (not just a "doesn't contain" check); ID images are never served publicly; the logs never contain an OTP code in production configuration.</li>
+    <li><strong>Devices and skills:</strong> no more than 5 devices; a token is moved to the new owner; no more than 5 skills; unknown category keys return 422.</li>
+  </ol>
+
+  <h2>6. Build tasks (one commit each)</h2>
+  <ol>
+    <li>Decision record 0003, the new <code>limits</code> keys, the <code>private</code> disk, and the Sanctum prefix and rolling expiry.</li>
+    <li><code>OtpSender</code> and its drivers, <code>OtpService</code>, the phone normaliser and the rate limiters.</li>
+    <li><code>AuthService</code> and <code>WalletService::openWallet</code>, plus the auth endpoints.</li>
+    <li><code>ProfileService</code>, <code>DeviceService</code>, the <code>/me</code> endpoints and the active-user middleware.</li>
+    <li><code>VerificationService</code> and the verification endpoints.</li>
+    <li>The public profile endpoint, the Me and PublicUser Resources, Scribe annotations, and <code>scribe:generate</code> run as a smoke check.</li>
+  </ol>
+
+  <h2>7. Questions for you</h2>
+  <div class="card q">
+    <ol>
+      <li><strong>Tier 1 needs all four fields:</strong> name, photo, barangay and bio (spec §2). Is the bio really required, or should name, photo and barangay be enough?</li>
+      <li><strong>Losing tier 1:</strong> if a user later blanks their bio or changes their barangay, should they drop back to tier 0? I'd recommend <em>no</em>: the API won't let a required field be blanked once it's set, so the tier only goes up.</li>
+      <li><strong>Age check at approval:</strong> if the ID shows the user is under 18, should <code>approve()</code> reject it automatically with the reason <code>underage</code>? Recommended: yes.</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Comment anywhere on the page, then approve.</p>
+  </div>
+</main>
+</body>
+</html>
