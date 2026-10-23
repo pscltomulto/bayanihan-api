@@ -1,0 +1,606 @@
+# Database (MySQL)
+
+Exported from the Bayanihan spec doc on Oct 23, 2026. The doc is the source of truth; re-export this file when it changes.
+
+MySQL 8 schema for the Bayanihan Laravel API and admin: 32 app tables plus Laravel's own, with every money movement recorded in `ledger_entries` inside a database transaction.
+
+## Conventions
+
+These apply to every table below.
+
+- **Engine:** MySQL 8.0+, InnoDB, `utf8mb4` / `utf8mb4_0900_ai_ci`. Every foreign key is a real `FOREIGN KEY` constraint.
+- **Primary keys:** `id BIGINT UNSIGNED AUTO_INCREMENT`. Records exposed in the API also carry `ulid CHAR(26) UNIQUE`, so URLs never reveal row counts.
+- **Money:** points are `INT` (1 point = ₱1), never decimals. Balances are `INT UNSIGNED`; ledger amounts are signed `INT`. Fees round down in the worker's favor.
+- **Time:** `TIMESTAMP` columns in UTC; the app shows Asia/Manila. Most tables have Laravel's `created_at` / `updated_at`.
+- **Enums:** `VARCHAR(32)` backed by PHP enum classes, not MySQL `ENUM`, so adding a value needs no migration.
+- **Location:** `POINT SRID 4326 NOT NULL` with a `SPATIAL INDEX`. Distances use `ST_Distance_Sphere()`. Public queries only touch `tasks.approx_location`; the exact pin is in `task_locations`.
+- **Money writes:** one `DB::transaction()` per business event, with `SELECT … FOR UPDATE` on the wallets involved. Ledger rows are insert-only.
+- **Deletes:** soft deletes (`deleted_at`) on `users`, `tasks` and `payout_accounts`; nothing in the ledger is ever deleted. ID images are purged 90 days after review.
+- **Files:** columns hold object-storage paths (S3-compatible). ID and selfie images are served only through short-lived signed URLs.
+- **Null column** in the tables below: Yes = nullable.
+
+## Users and identity
+
+### `users`
+
+One row per app user. Private columns (phone, legal name, birth date) are hidden by the API resource unless the viewer is the owner or an admin.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `ulid` | CHAR(26) UNIQUE | | Public id |
+| `phone` | VARCHAR(16) UNIQUE | | E.164, e.g. +639171234567 |
+| `phone_verified_at` | TIMESTAMP | Yes | |
+| `display_name` | VARCHAR(40) | | |
+| `photo_path` | VARCHAR(255) | Yes | |
+| `barangay_id` | BIGINT UNSIGNED FK → barangays | | |
+| `bio` | VARCHAR(300) | Yes | |
+| `language` | VARCHAR(5) | | `en`, `fil`; default `fil` |
+| `tier` | TINYINT UNSIGNED | | 0, 1, 2; default 0 |
+| `legal_name` | VARCHAR(120) | Yes | From approved ID |
+| `birth_date` | DATE | Yes | From ID; must be 18+ |
+| `rating_avg` | DECIMAL(2,1) | | Default 0.0 |
+| `rating_count` | INT UNSIGNED | | Visible ratings only |
+| `tasks_done` | INT UNSIGNED | | Completed as worker |
+| `tasks_posted` | INT UNSIGNED | | Completed as poster |
+| `dropouts` | INT UNSIGNED | | Times released after being accepted |
+| `status` | VARCHAR(32) | | `active`, `suspended`, `closed` |
+| `suspended_reason` | VARCHAR(255) | Yes | Shown to the user |
+| `last_active_at` | TIMESTAMP | Yes | |
+| `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
+
+Indexes: `barangay_id`; `status`.
+
+### `user_skills`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `user_id` | FK → users | | PK with `category_id` |
+| `category_id` | FK → categories | | Max 5 per user (app rule) |
+
+### `user_category_stats`
+
+Completed tasks per category, used by applicant matching.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `user_id` | FK → users | | PK with `category_id` |
+| `category_id` | FK → categories | | |
+| `completed_count` | INT UNSIGNED | | |
+| `rating_sum` / `rating_count` | INT UNSIGNED | | For a per-category average later |
+
+### `devices`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `user_id` | FK → users | | Max 5 per user |
+| `fcm_token` | VARCHAR(255) UNIQUE | | Push token |
+| `platform` | VARCHAR(16) | | `android` |
+| `app_version` | VARCHAR(16) | Yes | |
+| `last_seen_at` | TIMESTAMP | | |
+
+### `otp_codes`
+
+Only needed if the API sends its own SMS codes instead of using Firebase Auth for OTP.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `phone` | VARCHAR(16) | | Index |
+| `code_hash` | VARCHAR(255) | | Hashed 6-digit code |
+| `attempts` | TINYINT UNSIGNED | | Lock after 5 |
+| `expires_at` | TIMESTAMP | | Created + 5 min |
+| `consumed_at` | TIMESTAMP | Yes | |
+| `ip` | VARCHAR(45) | | Rate limit: 3 per phone per hour |
+| `created_at` | TIMESTAMP | | |
+
+### `payout_accounts`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `user_id` | FK → users | | |
+| `channel` | VARCHAR(16) | | `gcash`, `maya` |
+| `account_number` | VARCHAR(16) | | Shown masked (•••• 4567) |
+| `account_name` | VARCHAR(120) | | Must match `users.legal_name` |
+| `is_default` | BOOLEAN | | One per user |
+| `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
+
+### `verifications`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `user_id` | FK → users | | |
+| `id_type` | VARCHAR(32) | | `philsys`, `drivers_license`, `passport`, `umid`, `postal`, `voters`, `other` |
+| `id_image_path` / `selfie_path` | VARCHAR(255) | Yes | Private bucket; null after purge |
+| `status` | VARCHAR(32) | | `pending`, `approved`, `rejected` |
+| `reject_reason` | VARCHAR(32) | Yes | `blurry`, `name_mismatch`, `expired`, `underage`, `other` |
+| `reviewed_by` | FK → admin_users | Yes | |
+| `reviewed_at` | TIMESTAMP | Yes | |
+| `images_purged_at` | TIMESTAMP | Yes | Reviewed + 90 days |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+Indexes: (`status`, `created_at`) for the admin queue; `user_id`.
+
+## Money
+
+### `wallets`
+
+One row per user plus one platform wallet (`user_id` of a system user). Balances change only inside the same transaction that inserts their `ledger_entries`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `user_id` | BIGINT UNSIGNED PK, FK → users | | |
+| `available` | INT UNSIGNED | | Spendable and cash-out-able |
+| `locked` | INT UNSIGNED | | Escrow on the user's open tasks |
+| `pending_cash_out` | INT UNSIGNED | | Debited, payout not yet confirmed |
+| `lifetime_earned` / `lifetime_cash_in` | INT UNSIGNED | | Stats |
+| `cash_out_frozen` | BOOLEAN | | Set by fraud review |
+| `version` | INT UNSIGNED | | +1 per change; for reconciliation |
+| `updated_at` | TIMESTAMP | | |
+
+### `ledger_entries`
+
+Insert-only. Each business event writes rows sharing one `group_ulid`; amounts in a group sum to zero across wallets and buckets.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `group_ulid` | CHAR(26) | | Index |
+| `wallet_user_id` | FK → wallets.user_id | | |
+| `type` | VARCHAR(32) | | `cash_in`, `escrow_lock`, `escrow_release`, `task_payout`, `platform_fee`, `refund`, `cash_out`, `cash_out_fee`, `cash_out_reversal`, `adjustment` |
+| `bucket` | VARCHAR(16) | | `available`, `locked`, `pending_cash_out` |
+| `amount` | INT | | Signed: + credit, − debit |
+| `balance_after` | INT UNSIGNED | | That bucket after this row |
+| `task_id` | FK → tasks | Yes | |
+| `cash_in_id` / `cash_out_id` | FK | Yes | |
+| `dispute_id` | FK → disputes | Yes | |
+| `admin_user_id` | FK → admin_users | Yes | Required for `adjustment` |
+| `reason` | VARCHAR(255) | Yes | Required for `adjustment` |
+| `idempotency_key` | VARCHAR(100) UNIQUE | | e.g. `release:task:123:worker` |
+| `created_at` | TIMESTAMP | | No `updated_at` |
+
+Indexes: (`wallet_user_id`, `created_at`) for history; `task_id`. The database user the app runs as gets no `UPDATE` or `DELETE` on this table.
+
+**Example, ₱200 task completed:** `escrow_release` −200 from the poster's locked; `task_payout` +190 to the worker's available; `platform_fee` +10 to the platform's available.
+
+### `cash_ins`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` / `ulid` | PK / CHAR(26) | | |
+| `user_id` | FK → users | | |
+| `points` | INT UNSIGNED | | Min 50 |
+| `amount_charged_centavos` | INT UNSIGNED | | Including provider fee |
+| `provider` | VARCHAR(16) | | `paymongo`, `xendit` |
+| `channel` | VARCHAR(16) | | `gcash`, `maya` |
+| `provider_ref` | VARCHAR(100) UNIQUE | Yes | Checkout or payment id |
+| `checkout_url` | VARCHAR(500) | Yes | |
+| `status` | VARCHAR(32) | | `pending`, `paid`, `failed`, `expired` |
+| `paid_at` | TIMESTAMP | Yes | Set from the webhook only |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+### `cash_outs`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` / `ulid` | PK / CHAR(26) | | |
+| `user_id` | FK → users | | |
+| `payout_account_id` | FK → payout_accounts | | |
+| `channel` / `account_number` / `account_name` | VARCHAR | | Copied at request time |
+| `points` | INT UNSIGNED | | Min 100 |
+| `fee` | INT UNSIGNED | | 15 |
+| `net_amount` | INT UNSIGNED | | points − fee, in pesos |
+| `provider_ref` | VARCHAR(100) UNIQUE | Yes | Disbursement id |
+| `status` | VARCHAR(32) | | `requested`, `processing`, `paid`, `failed`, `reversed` |
+| `failure_reason` | VARCHAR(255) | Yes | |
+| `retry_count` | TINYINT UNSIGNED | | |
+| `paid_at` | TIMESTAMP | Yes | |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+Indexes: (`status`, `created_at`); (`user_id`, `created_at`) for the one-per-day limit.
+
+### `payment_webhooks`
+
+Every provider callback is stored before it is processed, so a retried webhook is ignored and nothing is lost.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `provider` | VARCHAR(16) | | |
+| `event_id` | VARCHAR(100) | | UNIQUE with `provider` |
+| `event_type` | VARCHAR(64) | | |
+| `signature_valid` | BOOLEAN | | Rejected events are kept for audit |
+| `payload` | JSON | | |
+| `processed_at` | TIMESTAMP | Yes | |
+| `error` | TEXT | Yes | |
+| `created_at` | TIMESTAMP | | |
+
+## Reference data
+
+Seeded by migrations and edited in the admin console.
+
+### `categories`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `key` | VARCHAR(32) UNIQUE | | e.g. `car_wash` |
+| `label_en` / `label_fil` | VARCHAR(40) | | |
+| `icon` | VARCHAR(40) | | Icon name in the app |
+| `sort` | SMALLINT UNSIGNED | | |
+| `active` | BOOLEAN | | |
+
+### `barangays`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `municipality` | VARCHAR(40) | | `bongao` in V1 |
+| `key` | VARCHAR(40) | | UNIQUE with `municipality` |
+| `name` | VARCHAR(60) | | |
+| `center` | POINT SRID 4326 | | SPATIAL INDEX; nearest center fills in a task's barangay |
+| `radius_m` | INT UNSIGNED | | Rough size |
+| `active` | BOOLEAN | | Only active barangays accept tasks |
+
+### `settings`
+
+Key–value settings, cached in Laravel and editable by the Owner.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `key` | VARCHAR(64) PK | | |
+| `value` | JSON | | |
+| `updated_by` | FK → admin_users | Yes | |
+| `updated_at` | TIMESTAMP | | |
+
+Starting values:
+
+| Key | Value |
+| --- | --- |
+| `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
+| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":30,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7}` |
+| `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
+| `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
+
+### `moderation_words`
+
+Never exposed through the API.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `word` | VARCHAR(80) | | UNIQUE with `language` |
+| `language` | VARCHAR(8) | | `en`, `fil`, `tsg` |
+| `action` | VARCHAR(16) | | `block` or `review` |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+## Tasks
+
+### `tasks`
+
+Created only by `TaskService::create()`, which validates, locks the points and inserts the row, its location and its ledger entries in one transaction.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` / `ulid` | PK / CHAR(26) UNIQUE | | |
+| `poster_id` | FK → users | | |
+| `worker_id` | FK → users | Yes | Set on accept; cleared if the worker drops out |
+| `category_id` | FK → categories | | |
+| `barangay_id` | FK → barangays | | Pre-filled from the pin |
+| `title` | VARCHAR(60) | | |
+| `description` | TEXT | | 20–1,000 chars |
+| `points` | INT UNSIGNED | | ≥ 50; ≤ tier limit |
+| `fee` | INT UNSIGNED | | max(5%, 10), fixed at posting |
+| `approx_location` | POINT SRID 4326 | | Exact pin moved 100–300 m, fixed per task; SPATIAL INDEX |
+| `location_source` | VARCHAR(16) | | `gps`, `manual` |
+| `checkin_flag` | BOOLEAN | | Worker checked in over 500 m from the pin |
+| `deadline_at` | TIMESTAMP | | 1 hour to 30 days ahead |
+| `status` | VARCHAR(32) | | `open`, `assigned`, `in_progress`, `proof_submitted`, `disputed`, `completed`, `cancelled` |
+| `cancel_reason` | VARCHAR(32) | Yes | `poster_cancelled`, `expired`, `mutual`, `no_start`, `dispute_refund`, `admin_removed` |
+| `applicant_count` | SMALLINT UNSIGNED | | Pending applicants; max 30 |
+| `shortlist_count` | TINYINT UNSIGNED | | Max 5 |
+| `applications_open` | BOOLEAN | | |
+| `applications_closed_reason` | VARCHAR(32) | Yes | `full`, `poster_closed`, `accepted` |
+| `first_applicant_at` | TIMESTAMP | Yes | Drives the pick reminder |
+| `reopen_count` | TINYINT UNSIGNED | | Max 2 |
+| `accepted_at` / `started_at` / `proof_submitted_at` / `completed_at` / `cancelled_at` | TIMESTAMP | Yes | Lifecycle stamps |
+| `auto_release_at` | TIMESTAMP | Yes | Proof + 24 h |
+| `completed_by` | VARCHAR(16) | Yes | `poster`, `auto_release`, `admin` |
+| `proof_note` | VARCHAR(300) | Yes | |
+| `moderation` | VARCHAR(16) | | `clean`, `held`, `hidden` |
+| `report_count` | SMALLINT UNSIGNED | | 3 hides the task pending review |
+| `poster_rated` / `worker_rated` | BOOLEAN | | |
+| `version` | INT UNSIGNED | | Optimistic lock: each status change runs `UPDATE … WHERE status = ? AND version = ?` |
+| `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
+
+Indexes: (`status`, `moderation`, `created_at`); (`status`, `moderation`, `category_id`, `created_at`); (`status`, `moderation`, `barangay_id`, `created_at`); (`poster_id`, `created_at`); (`worker_id`, `status`); (`status`, `auto_release_at`); (`status`, `deadline_at`); SPATIAL (`approx_location`).
+
+### `task_locations`
+
+The exact pin and the worker's check-ins. Returned by the API only to the poster, the accepted worker until `hidden_at`, and admins.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `task_id` | BIGINT UNSIGNED PK, FK → tasks | | |
+| `location` | POINT SRID 4326 | | Exact pin; must fall inside an active barangay's area |
+| `landmark` | VARCHAR(120) | Yes | "Blue gate beside the mosque" |
+| `address_text` | VARCHAR(200) | Yes | Purok, street, house number |
+| `start_location` | POINT SRID 4326 | Yes | Worker at Start Task |
+| `start_distance_m` | INT UNSIGNED | Yes | |
+| `proof_location` | POINT SRID 4326 | Yes | Worker at Submit Proof |
+| `proof_distance_m` | INT UNSIGNED | Yes | |
+| `hidden_at` | TIMESTAMP | Yes | Task end + 7 days |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+### `task_photos`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `task_id` | FK → tasks | | |
+| `kind` | VARCHAR(16) | | `task` (max 4) or `proof` (1–4) |
+| `path` | VARCHAR(255) | | |
+| `sort` | TINYINT UNSIGNED | | |
+| `created_at` | TIMESTAMP | | |
+
+Index: (`task_id`, `kind`, `sort`).
+
+### `task_released_workers`
+
+Workers who dropped out of a task after being accepted; they cannot reapply.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `task_id` | FK → tasks | | PK with `worker_id` |
+| `worker_id` | FK → users | | |
+| `reason` | VARCHAR(255) | Yes | |
+| `released_at` | TIMESTAMP | | |
+
+## Applications
+
+### `applications`
+
+One per worker per task. Accepting one runs in a transaction that locks the task row, sets it to `assigned`, and marks every other pending application `not_selected`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` / `ulid` | PK / CHAR(26) UNIQUE | | |
+| `task_id` | FK → tasks | | UNIQUE with `worker_id` |
+| `worker_id` | FK → users | | |
+| `note` | VARCHAR(300) | Yes | Keyword-filtered |
+| `earliest_start_at` | TIMESTAMP | | Before the task deadline |
+| `distance_m` | INT UNSIGNED | Yes | Phone location at apply time to `approx_location`; coordinates not stored |
+| `category_done` | INT UNSIGNED | | Worker's completed tasks in this category, copied at apply time |
+| `match_score` | TINYINT UNSIGNED | | 0–100: rating 40%, category experience 25%, distance 20%, earliest start 15%; new workers 50 |
+| `shortlisted` | BOOLEAN | | Poster's star |
+| `poster_questions` / `worker_questions` | TINYINT UNSIGNED | | Max 3 each before acceptance |
+| `status` | VARCHAR(32) | | `pending`, `accepted`, `not_selected`, `withdrawn`, `expired`, `released` |
+| `decided_at` | TIMESTAMP | Yes | |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+Indexes: (`task_id`, `status`, `match_score`); (`task_id`, `status`, `distance_m`); (`task_id`, `status`, `earliest_start_at`); (`worker_id`, `created_at`).
+
+**When a task reopens:** the dropped worker's application becomes `released` and a `task_released_workers` row is added; `users.dropouts` goes up by 1; other `not_selected` applications return to `pending`.
+
+### `application_photos`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `application_id` | FK → applications | | Max 3 |
+| `path` | VARCHAR(255) | | Past similar work |
+| `sort` | TINYINT UNSIGNED | | |
+| `created_at` | TIMESTAMP | | |
+
+### `application_messages`
+
+Questions before acceptance; closed once the task is assigned.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `application_id` | FK → applications | | Index with `created_at` |
+| `sender_id` | FK → users | | Poster or applicant |
+| `body` | VARCHAR(300) | | Phone numbers and links masked |
+| `created_at` | TIMESTAMP | | |
+
+## Chat and notifications
+
+Chat is one thread per task, between the poster and the accepted worker, and becomes read-only 7 days after the task ends. New messages are pushed live over Laravel Reverb (or Pusher) on a private channel `task.{ulid}`.
+
+### `chat_messages`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `task_id` | FK → tasks | | Index with `id` for paging |
+| `sender_id` | FK → users | Yes | Null for system messages ("Worker started the task") |
+| `type` | VARCHAR(16) | | `text`, `image`, `system` |
+| `body` | VARCHAR(1000) | Yes | Phone numbers masked |
+| `image_path` | VARCHAR(255) | Yes | |
+| `flagged` | BOOLEAN | | Phone number, link or banned word found |
+| `created_at` | TIMESTAMP | | |
+
+### `chat_reads`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `task_id` | FK → tasks | | PK with `user_id` |
+| `user_id` | FK → users | | |
+| `last_read_message_id` | BIGINT UNSIGNED | Yes | Unread count = messages after this |
+| `updated_at` | TIMESTAMP | | |
+
+### `notifications`
+
+Laravel's built-in database notifications table (`php artisan make:notifications-table`). Each notification also goes out as an FCM push to the user's `devices`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | CHAR(36) PK | | UUID |
+| `type` | VARCHAR(255) | | Notification class |
+| `notifiable_type` / `notifiable_id` | VARCHAR / BIGINT | | The user |
+| `data` | JSON | | `{kind, title, body, task_ulid}` |
+| `read_at` | TIMESTAMP | Yes | |
+| `created_at` / `updated_at` | TIMESTAMP | | Pruned after 90 days |
+
+Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`.
+
+## Trust
+
+### `ratings`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `task_id` | FK → tasks | | UNIQUE with `from_user_id`; task must be `completed` |
+| `from_user_id` / `to_user_id` | FK → users | | |
+| `role_of_rated` | VARCHAR(16) | | `poster`, `worker` |
+| `stars` | TINYINT UNSIGNED | | 1–5 |
+| `comment` | VARCHAR(300) | Yes | Keyword-filtered |
+| `visible` | BOOLEAN | | True when both sides rated or 7 days passed; only then counted in `users.rating_avg` |
+| `created_at` | TIMESTAMP | | Within 14 days of completion |
+
+Index: (`to_user_id`, `visible`, `created_at`).
+
+### `disputes`
+
+At most one open dispute per task. Opening one sets the task to `disputed` and stops auto-release.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` / `ulid` | PK / CHAR(26) | | |
+| `task_id` | FK → tasks | | |
+| `opened_by` | FK → users | | |
+| `reason` | VARCHAR(32) | | `not_done`, `poor_quality`, `no_show`, `wrong_task`, `unsafe`, `other` |
+| `statement_poster` / `statement_worker` | TEXT | Yes | Max 1,000 chars each |
+| `status` | VARCHAR(32) | | `open`, `awaiting_response`, `resolved` |
+| `response_due_at` | TIMESTAMP | | Opened + 24 h |
+| `decision_due_at` | TIMESTAMP | | Opened + 72 h |
+| `outcome` | VARCHAR(32) | Yes | `release_worker`, `refund_poster`, `split` |
+| `worker_share` | INT UNSIGNED | Yes | Points to the worker on `split` |
+| `admin_user_id` | FK → admin_users | Yes | |
+| `admin_note` | TEXT | Yes | Shown to both parties |
+| `resolved_at` | TIMESTAMP | Yes | |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+Indexes: (`status`, `decision_due_at`) for the admin queue; `task_id`.
+
+### `dispute_evidence`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `dispute_id` | FK → disputes | | |
+| `user_id` | FK → users | | Max 4 photos per side |
+| `path` | VARCHAR(255) | | |
+| `created_at` | TIMESTAMP | | |
+
+### `reports`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `reporter_id` | FK → users | | |
+| `reportable_type` / `reportable_id` | VARCHAR / BIGINT | | Polymorphic: task, user, chat message, rating |
+| `reported_user_id` | FK → users | | |
+| `reason` | VARCHAR(32) | | `prohibited`, `scam`, `harassment`, `fake`, `spam`, `unsafe`, `other` |
+| `details` | VARCHAR(500) | Yes | |
+| `status` | VARCHAR(32) | | `open`, `dismissed`, `actioned` |
+| `action_taken` | VARCHAR(32) | Yes | `hidden`, `warned`, `suspended`, `none` |
+| `reviewed_by` | FK → admin_users | Yes | |
+| `reviewed_at` | TIMESTAMP | Yes | |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+Indexes: (`status`, `created_at`); UNIQUE (`reporter_id`, `reportable_type`, `reportable_id`) so one person cannot report the same thing twice.
+
+## Admin
+
+Admins sign in to the Filament console with email, password and two-factor authentication, on a separate `admin` guard; app users can never reach it.
+
+### `admin_users`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `name` | VARCHAR(80) | | |
+| `email` | VARCHAR(191) UNIQUE | | |
+| `password` | VARCHAR(255) | | Hashed |
+| `role` | VARCHAR(16) | | `owner`, `admin`, `moderator` |
+| `two_factor_secret` / `two_factor_recovery_codes` | TEXT | Yes | Encrypted |
+| `linked_user_id` | FK → users | Yes | Their own app account; blocks acting on themselves |
+| `active` | BOOLEAN | | |
+| `last_login_at` | TIMESTAMP | Yes | |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+### `admin_logs`
+
+Insert-only, like the ledger.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `admin_user_id` | FK → admin_users | | |
+| `role` | VARCHAR(16) | | Role at the time |
+| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change` |
+| `subject_type` / `subject_id` | VARCHAR / BIGINT | | What was acted on |
+| `before` / `after` | JSON | Yes | Changed fields only |
+| `amount` | INT | Yes | Money actions |
+| `reason` | VARCHAR(500) | | Required |
+| `approved_by` | FK → admin_users | Yes | Second admin for adjustments over ₱1,000 |
+| `ip` | VARCHAR(45) | | |
+| `created_at` | TIMESTAMP | | |
+
+Index: (`subject_type`, `subject_id`, `created_at`).
+
+### Laravel system tables
+
+Created by Laravel's own migrations: `personal_access_tokens` (Sanctum API tokens for the app), `jobs`, `job_batches`, `failed_jobs` (queue), `cache`, `cache_locks`, `sessions` (admin console) and `password_reset_tokens` (admins only).
+
+## Access rules and key queries
+
+The app never talks to MySQL directly: every read and write goes through the API, where Laravel policies decide who sees what and API Resources decide which columns go out.
+
+| Data | Who can read it through the API | Who can change it |
+| --- | --- | --- |
+| Public profile (`users` minus phone, legal name, birth date) | Any signed-in user | Owner: name, photo, barangay, bio, skills, language |
+| Phone, legal name, birth date | Owner, admins | Server (from OTP and ID review) |
+| `wallets`, `ledger_entries`, `cash_ins`, `cash_outs`, `payout_accounts` | Owner, admins | Server only, via `WalletService` |
+| `verifications` | Owner sees status only; admins see images | Owner submits; admins decide |
+| `tasks` with `approx_location` | Any signed-in user, unless `moderation = hidden` | Poster creates and cancels; every status change goes through `TaskService` |
+| `task_locations` | Poster; accepted worker until `hidden_at`; admins | Server, from create, start and proof calls |
+| `applications`, `application_photos` | That worker and the task's poster | Worker applies and withdraws; poster stars and accepts |
+| `application_messages` | That worker and the task's poster | Both, max 3 each, until the task is assigned |
+| `chat_messages` | Poster and accepted worker; admins while a dispute or report is open | Same two, until the chat locks |
+| `ratings` | Any signed-in user once `visible`; author always | Author, once per task |
+| `disputes`, `dispute_evidence` | The two parties, admins | Parties add statements and photos; admins resolve |
+| `reports` | Admins | Any user creates |
+| `settings`, `moderation_words`, `admin_logs` | Admins (by role) | Owner (settings); server (logs) |
+
+**Key queries**
+
+```sql
+-- Feed: open tasks within 5 km, nearest first
+SELECT t.*, ST_Distance_Sphere(t.approx_location, ST_SRID(POINT(:lng, :lat), 4326)) AS distance_m
+FROM tasks t
+WHERE t.status = 'open' AND t.moderation = 'clean'
+  AND MBRContains(ST_Buffer(ST_SRID(POINT(:lng, :lat), 4326), :radius_deg), t.approx_location)
+HAVING distance_m <= :radius_m
+ORDER BY distance_m
+LIMIT 30;
+
+-- Applicants, Best match
+SELECT * FROM applications
+WHERE task_id = :task_id AND status = 'pending'
+ORDER BY match_score DESC, created_at ASC;
+
+-- Auto-release job (every 5 minutes)
+SELECT id FROM tasks
+WHERE status = 'proof_submitted' AND auto_release_at <= NOW()
+LIMIT 100;
+```
+
+The bounding box (`MBRContains`) lets MySQL use the spatial index, then `ST_Distance_Sphere` trims the result to the exact radius. Test the feed query on real data early; `ST_Buffer` on SRID 4326 points is not supported in every MySQL 8 release, so if it fails on your server, build the box from four computed corner points instead.

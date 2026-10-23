@@ -1,0 +1,376 @@
+# Bayanihan — MVP Product Spec
+
+Exported from the Bayanihan spec doc on Oct 23, 2026. The doc is the source of truth; re-export this file when it changes.
+
+## 1. Overview
+
+Bayanihan is an Android app where neighbors post everyday tasks with a points reward held in escrow, and verified locals do them for pay. It launches in one barangay in Bongao, Tawi-Tawi, before expanding.
+
+**Problem.** Finding someone trustworthy for small jobs (car wash, gardening, cleaning, errands, tutoring) runs on word of mouth and Facebook posts. Posters risk no-shows; workers risk not getting paid.
+
+**Solution.** Every task is pre-funded. Points are locked when the task is posted and released to the worker only after proof of work and the poster's confirmation, or after a timeout.
+
+**Core loop**
+
+1. Poster posts a task with a points offer; points move to escrow.
+2. Workers tap "I can do this".
+3. Poster picks one worker from the applicants.
+4. Worker starts the task, then submits photo proof.
+5. Poster confirms; the worker receives the offer minus the platform fee.
+6. Both sides rate each other. The worker cashes out or spends the points on their own task.
+
+**V1 goals**
+
+- 50 completed tasks in the first barangay within 8 weeks of launch
+- Under 5% of tasks end in a dispute
+- 30% of posters post a second task within 30 days
+
+**Not in V1:** bidding or counter-offers, subscriptions, video calls, iOS, web app, multiple languages beyond English and Filipino, business accounts.
+
+## 2. Users and roles
+
+Every account can both post and take tasks; what an account may do depends on its verification tier.
+
+| Tier | How you reach it | Can browse | Can post | Can apply | Can cash out |
+| --- | --- | --- | --- | --- | --- |
+| 0 · Phone verified | Phone number + SMS OTP | Yes | No | No | No |
+| 1 · Profile complete | Name, photo, barangay, short bio | Yes | Yes, up to ₱1,000 per task | Yes | No |
+| 2 · ID verified | Government ID + selfie, approved by admin | Yes | Yes, up to ₱5,000 per task | Yes | Yes |
+
+**Admin** (web console, internal only): approves IDs, reviews reports and disputes, suspends accounts, issues manual refunds, and reviews flagged tasks. Every admin action is written to an audit log.
+
+Limits above are starting values to tune after the pilot.
+
+## 3. Points, escrow and fees
+
+1 point = ₱1. Bayanihan earns a 5% fee (minimum ₱10) per completed task, and cash-in and payout costs are passed to the user, so every task is margin-positive.
+
+**Balances.** Each wallet has two numbers, both derived from the transaction ledger:
+
+- **Available**: can be spent on a new task or cashed out.
+- **Locked**: held in escrow for the user's open or in-progress tasks.
+
+**Rules**
+
+- Posting a task moves the full offer from Available to Locked. A post fails if Available is too low.
+- Completion releases the offer: worker gets offer minus fee; the fee goes to the platform account.
+- Cancellation before a worker is accepted returns 100% to the poster.
+- Cancellation after acceptance needs both parties to agree, or goes to dispute.
+- Points never move from the app. Only server code (`WalletService`) writes to the ledger.
+
+**Cash-in.** Minimum ₱50, via GCash or Maya through the payment provider. The user pays the provider's fee on top, so ₱500 of points costs ₱500 plus that fee.
+
+**Cash-out.** Tier 2 only. Minimum ₱100, flat ₱15 fee per cash-out, at most one per day. Payouts go to a GCash or Maya number in the user's own verified name.
+
+**Fee examples** (worker side; provider fees to confirm with PayMongo or Xendit)
+
+| Task offer | Platform fee | Worker receives |
+| --- | --- | --- |
+| ₱100 | ₱10 (minimum) | ₱90 |
+| ₱200 | ₱10 | ₱190 |
+| ₱500 | ₱25 | ₱475 |
+| ₱1,000 | ₱50 | ₱950 |
+
+The flat cash-out fee rewards workers who cash out in bigger batches, which keeps payout costs off the platform's margin.
+
+## 4. Task lifecycle
+
+A task moves through five main statuses; points leave escrow only at Completed (to the worker) or Cancelled (back to the poster).
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: poster posts (points locked)
+    open --> assigned: poster accepts a worker
+    open --> cancelled: poster cancels / deadline passes (full refund)
+    assigned --> open: worker drops out before start (reopen, max 2)
+    assigned --> cancelled: both agree (full refund)
+    assigned --> in_progress: worker taps Start Task
+    in_progress --> proof_submitted: worker submits photo proof
+    proof_submitted --> completed: poster confirms, or 24 h auto-release
+    proof_submitted --> disputed: poster reports a problem
+    disputed --> completed: admin releases or splits
+    disputed --> cancelled: admin refunds poster
+    completed --> [*]
+    cancelled --> [*]
+```
+
+Every transition runs in a database transaction that locks the task row and checks the current status first, so two taps can never pay twice.
+
+| Timer | Starts when | Default | What happens |
+| --- | --- | --- | --- |
+| Auto-release | Proof submitted | 24 hours | Points released to worker unless a dispute is open |
+| Task expiry | Task posted | Poster's deadline | Open task with no worker is cancelled and refunded |
+| No-start | Worker accepted | Deadline, or 48 hours if sooner | Poster may cancel without the worker's consent; full refund |
+| Dispute ruling | Dispute opened | 72 hours | Admin decides release, refund or split |
+
+## 5. Functional requirements
+
+Eleven features make up V1; anything not listed here waits for V2.
+
+### 5.1 Auth and profile
+
+- Sign up and log in with phone number + 6-digit SMS OTP. Rate limit: 3 OTPs per number per hour.
+- Profile: full name, photo, barangay, bio, skills (categories the user does).
+- ID verification: upload a government ID photo and a live selfie; admin approves or rejects with a reason.
+- Profile page shows rating, tasks completed as worker, tasks posted, and a "Verified" badge.
+
+### 5.2 Post a task
+
+- Fields: title (max 60 chars), description (max 1,000), category, points offer, map pin (required; barangay filled in from it) + optional landmark, deadline, up to 4 photos.
+- Categories: House Cleaning, Laundry, Gardening, Car Wash, Plumbing, Repairs, Errands and Delivery, Tutoring, Others.
+- Minimum offer ₱50. Maximum depends on tier (section 2).
+- Before posting, show a summary: offer locked, fee the worker pays, deadline.
+- Text passes the keyword filter (section 6) before it goes live.
+
+### 5.3 Browse and search
+
+- Feed of open tasks, sorted by Nearest or Newest, filtered by distance (1, 3, 5 or 10 km), barangay, category and minimum points.
+- Task card: title, category icon, points, barangay, distance (e.g. 1.2 km), deadline, poster rating.
+- List and Map views, switched with a toggle; location rules are in 5.11.
+
+### 5.4 Applying and choosing a worker
+
+Many workers can apply to the same open task; the poster compares them side by side and picks the one best suited for the job.
+
+**Applying (worker)**
+
+- "I can do this" opens a short form: a note (max 300 characters), when they can start (today, tomorrow or a date), and up to 3 photos of similar past work.
+- Only Tier 1+ users who are not the poster can apply, once per task. A worker can withdraw any time before being picked.
+- Up to 30 applicants per task (the `limits` setting). After that the task shows "Full". The poster can also close applications early.
+- Workers see how many have applied ("8 applied") but not other applicants' notes.
+
+**Choosing (poster)**
+
+- Each applicant card shows: photo, name, ID-verified badge, rating and number of ratings, tasks done overall and in this category, distance to the task, earliest start, note and past-work photos. Tapping opens their full profile and recent reviews.
+- **Sort:** Best match (default), Highest rated, Most experienced, Nearest, Earliest start. **Filter:** ID-verified only, 4 stars and up.
+- **Best match** ranks by rating (40%), completed tasks in the same category (25%), distance (20%) and earliest start (15%). New workers get a fixed starter score so they still appear near the middle, not at the bottom.
+- **Shortlist:** the poster can star up to 5 applicants to compare.
+- **Ask a question:** before accepting, poster and applicant can exchange up to 3 messages each. Phone numbers are masked and the exact pin stays hidden.
+- **Accept one.** The task becomes Assigned, chat opens, and the exact pin is shared with that worker only. Everyone else gets a "not selected" notice and applications close.
+
+**When things change**
+
+- If the accepted worker cancels before Start Task, the poster can reopen the task and pick from the remaining applicants without reposting.
+- Reminders go to the poster 24 hours after the first applicant and 6 hours before the deadline.
+- If no one is picked by the deadline, the task expires, points are refunded in full, and applicants are notified.
+
+### 5.5 Chat
+
+- One chat thread per task, opened after acceptance, between poster and accepted worker only.
+- Text and photos. Phone numbers are not shown, to keep payments inside the app.
+- Chat stays readable to admins during a dispute.
+
+### 5.6 Doing the work
+
+- Worker taps "Start Task" (status: in progress).
+- Worker submits proof: 1–4 photos plus an optional note (status: proof submitted).
+- Poster taps "Confirm Complete" or "Report a Problem".
+- If the poster does nothing for 24 hours after proof, points release automatically.
+
+### 5.7 Ratings
+
+- After completion, each side rates the other 1–5 stars with an optional comment.
+- Ratings are hidden until both submit, or 7 days pass, to avoid retaliation.
+- Profile shows the average and count.
+
+### 5.8 Wallet
+
+- Shows Available, Locked and full transaction history.
+- Buy Points: amount → provider checkout (GCash or Maya) → points credited on the provider's success webhook, never on the app's redirect.
+- Cash Out: amount → confirm payout account → request; status moves from pending to paid or failed.
+
+### 5.9 Notifications
+
+Push notifications for: new applicant, accepted, task started, proof submitted, auto-release in 2 hours, completed, cash-in and cash-out results, new chat message, dispute updates.
+
+### 5.10 Admin console
+
+A web console where the team approves IDs, settles disputes, handles reports and watches money; in the pilot one person can run it in about 30 minutes a day.
+
+**Roles**
+
+| Role | Can do | Cannot do |
+| --- | --- | --- |
+| Owner | Everything, including admin accounts and fee settings | — |
+| Admin | All queues, suspend users, resolve disputes, refunds, balance adjustments | Manage admins, change fees |
+| Moderator | ID review, reports, hide tasks, read chats in disputes | Any money action, suspend users |
+
+**Screens**
+
+| Screen | What it shows | Actions | Response target |
+| --- | --- | --- | --- |
+| Dashboard | Tasks posted, completed and disputed today; points in escrow; cash-ins and cash-outs; open queue counts | Jump to any queue | — |
+| ID verification queue | ID photo, selfie, profile name, phone, account age | Approve, reject with reason (blurry, name mismatch, expired ID) | 24 hours |
+| Dispute queue | Task, both sides' statements, chat log, proof photos, timeline | Release to worker, refund poster, split by amount; note required | 72 hours |
+| Reports and flagged tasks | Reported tasks, profiles and chats; posts held by the keyword filter | Dismiss, hide task, warn user, suspend user | 24 hours |
+| Users | Search by name or phone; profile, tier, rating, wallet, task and report history | Suspend or reinstate, reset tier, add internal note | — |
+| Money | Ledger by user or task; pending and failed payouts; daily totals versus the provider's settlement report | Retry failed payout, refund, adjustment with reason | Failed payouts same day |
+| Fraud flags | Pair-trading and fast cash-in-to-cash-out alerts from the daily job | Clear, freeze cash-out, suspend | 48 hours |
+| Settings | Keyword lists (English, Filipino, Tausug), categories, tier limits, fee rates | Edit; every change logged | — |
+| Audit log | Every admin action: who, what, when, before and after | Read only | — |
+
+**Rules**
+
+- Admins sign in to the Filament console with email, password and two-factor authentication on a separate admin guard; app accounts can never reach it.
+- Every admin action goes through a Laravel service that checks the role with a policy and writes `admin_logs` in the same database transaction.
+- Adjustments over ₱1,000 need a second admin's approval once there are two admins.
+- Admins cannot act on their own account or on tasks they posted or worked.
+- ID images are viewable only inside the review screen and are deleted 90 days after a decision; only the decision is kept.
+
+### 5.11 Location and maps
+
+Every task has a map pin, but the public sees only an approximate area until a worker is accepted.
+
+- **Setting the pin:** defaults to the phone's GPS location; the poster drags it to the exact spot. A landmark field ("blue gate beside the mosque") helps where houses have no street numbers. The barangay is filled in from the nearest barangay center and can be changed.
+- **Privacy:** the feed and map show a ~300 m circle around a point moved 100–300 m from the real pin (the shift is fixed per task). The exact pin and landmark unlock only for the accepted worker, and lock again 7 days after the task ends.
+- **Map view:** pins for open tasks within the chosen radius, grouped when zoomed out; tapping one opens the task card. Distance on cards is measured to the approximate point and rounded to 0.1 km.
+- **Near me:** the phone's location is used on the device to sort and filter; it is not saved.
+- **Directions:** the accepted worker gets an "Open in Google Maps" button.
+- **Check-in:** at Start Task and Submit Proof the app records the worker's location. Over 500 m from the pin flags the task for the poster and admin, but does not block it; the record helps settle disputes.
+- **Permission:** asked only when posting or using Near me. If denied, the poster places the pin by hand and browsing falls back to barangay filters.
+- **Weak signal:** List is the default view; map tiles that were already seen are cached.
+
+## 6. Trust, safety and content policy
+
+Bayanihan allows any legal everyday task; prohibited tasks are blocked at posting and caught later by reports and admin review.
+
+**Prohibited**
+
+- Weapons, drugs, alcohol or tobacco delivery to minors, gambling
+- Sexual services or adult content
+- Academic dishonesty: writing a thesis, taking an exam or doing graded work for someone. Tutoring and explaining are allowed.
+- Anything requiring a license the worker may not have (electrical installation, medical care), unless the poster confirms the worker's credentials
+- Moving money, loans, or tasks whose real purpose is a cash transfer
+
+**Controls**
+
+| Control | What it does | When |
+| --- | --- | --- |
+| Keyword filter | Blocks posts matching a banned-word list (English, Filipino, Tausug); borderline words send the post to admin review | On post and edit |
+| Report button | On every task, profile and chat; 3 reports auto-hide a task until reviewed | Anytime |
+| Photo proof | Required before the poster can confirm | Before payout |
+| Auto-release | Releases points 24 hours after proof if the poster is silent | After proof |
+| Disputes | "Report a Problem" freezes escrow; admin reviews chat and photos and decides within 72 hours | After proof, or after acceptance |
+| ID + selfie | Required to cash out and to post above ₱1,000 | Before first cash-out |
+| Fraud checks | Flags the same two users trading tasks repeatedly, and cash-in followed quickly by cash-out | Daily job |
+
+**Dispute outcomes:** full release to worker, full refund to poster, or a split. The fee is charged only on the part paid to the worker.
+
+## 7. Data model
+
+Everything is stored in MySQL 8: 32 tables in eight groups. `ledger_entries` is the source of truth for money, and wallet balances are a cache of it.
+
+| Group | Tables |
+| --- | --- |
+| Users | `users`, `user_skills`, `user_category_stats`, `devices`, `otp_codes`, `payout_accounts`, `verifications` |
+| Money | `wallets`, `ledger_entries`, `cash_ins`, `cash_outs`, `payment_webhooks` |
+| Reference | `categories`, `barangays`, `settings`, `moderation_words` |
+| Tasks | `tasks`, `task_locations`, `task_photos`, `task_released_workers` |
+| Applications | `applications`, `application_photos`, `application_messages` |
+| Chat | `chat_messages`, `chat_reads`, `notifications` |
+| Trust | `ratings`, `disputes`, `dispute_evidence`, `reports` |
+| Admin | `admin_users`, `admin_logs` |
+
+Exact pins live in `task_locations`, apart from the public task rows; ID images live in private storage.
+
+**Transaction types:** `cash_in`, `escrow_lock`, `escrow_release`, `task_payout`, `platform_fee`, `refund`, `cash_out`, `cash_out_fee`, `cash_out_reversal`, `adjustment` (admin only, with reason).
+
+Every money movement inserts paired ledger rows and updates the wallets in one MySQL transaction with row locks, so the books always balance.
+
+Full schema, indexes and access rules: `docs/database.md`.
+
+## 8. Architecture and tech stack
+
+A Flutter Android app on a Laravel API and MySQL, with every state change and money movement done by Laravel services on the server and never by the app.
+
+**One Laravel codebase, two surfaces:**
+
+- **Admin console:** server-rendered Laravel (Filament) at `/admin`, used only by staff. It calls the same services as the API, never its own copy of the business rules.
+- **JSON API** at `/api/v1`: the only way any front end talks to the system, whether the Flutter app or a future web app. Front ends hold no business logic beyond input checks and display.
+
+Both share the MySQL database, the services listed below, the queue and the scheduler.
+
+| Layer | Choice | Notes |
+| --- | --- | --- |
+| App | Flutter, Android first | Talks only to the API; images compressed to ~300 KB before upload |
+| API | Laravel (current release), REST JSON under `/api/v1` | Sanctum tokens, Form Request validation, API Resources, policies |
+| Database | MySQL 8, InnoDB | Full schema in `docs/database.md` |
+| Admin console | Filament, inside the same Laravel app | Separate `admin` guard with two-factor sign-in |
+| Phone OTP | A Philippine SMS gateway such as Semaphore, or Firebase Auth for OTP only with the token verified by Laravel | Rate limits per number, device and IP |
+| Queue and scheduler | Redis + Laravel Horizon; scheduler runs every minute | Auto-release, expiry, reminders, payouts, image purge |
+| Real-time chat | Laravel Reverb (self-hosted) or Pusher | One private channel per task |
+| Push | Firebase Cloud Messaging, sent from Laravel | |
+| Files | S3-compatible object storage | ID images private, served by signed URLs |
+| Payments | PayMongo or Xendit | Every webhook stored in `payment_webhooks` first |
+| Hosting | One VPS to start, set up with Laravel Forge or Ploi | Daily off-site database backups |
+| Monitoring | Sentry for errors; Laravel Pulse for performance | |
+
+**Maps and location:** `google_maps_flutter` (Maps SDK for Android) for the map and `geolocator` for GPS in the app. On the server, MySQL spatial columns (`POINT SRID 4326`) with a spatial index and `ST_Distance_Sphere()` handle radius search and distances. The nearest barangay comes from the `barangays.center` points, so no paid geocoding call is needed. Check current Google Maps Platform pricing before launch; `flutter_map` with a hosted OpenStreetMap tile provider is the fallback.
+
+**Services, endpoints and jobs**
+
+| Service or job | Trigger | Does |
+| --- | --- | --- |
+| `WalletService` | Called by other services | The only code that writes `wallets` and `ledger_entries`; locks rows with `SELECT … FOR UPDATE` |
+| `TaskService::create` | `POST /tasks` | Checks tier limit and keyword filter, locks points, saves task, exact location and photos |
+| `ApplicationService::apply` | `POST /tasks/{task}/applications` | Checks tier, cap of 30, not own task, not a released worker; stores distance and match score |
+| `ApplicationService::accept` | `POST /applications/{application}/accept` | Locks the task row, assigns the worker, marks others `not_selected`, shares the pin, opens chat |
+| `TaskService::start` / `submitProof` | `POST /tasks/{task}/start`, `/proof` | Records check-in location; proof sets `auto_release_at` = now + 24 h |
+| `TaskService::confirm` | `POST /tasks/{task}/confirm` | Releases escrow, pays the worker, takes the fee |
+| `TaskService::releaseWorker` | `POST /tasks/{task}/withdraw` (worker) | Reopens the task for the remaining applicants |
+| `DisputeService` | App and admin | Opens (freezes escrow) and resolves disputes |
+| `AutoReleaseTasks` | Scheduler, every 5 min | Releases tasks past `auto_release_at` with no open dispute |
+| `ExpireTasks` | Scheduler, every 15 min | Refunds open tasks past their deadline |
+| `SendPickReminders` | Scheduler, hourly | Reminds posters 24 h after the first applicant and 6 h before the deadline |
+| `PaymentWebhookController` | Provider webhook | Verifies the signature, stores the event, credits a cash-in once |
+| `ProcessCashOut` | Queue job | Sends the payout; reverses the points if it fails |
+| `PurgeIdImages` | Scheduler, daily | Deletes ID and selfie images 90 days after review |
+
+**Running cost** at pilot scale is mainly one small VPS, object storage, SMS per OTP and payment provider fees; check current prices when choosing providers.
+
+## 9. Legal and compliance
+
+The wallet design must be cleared with a Philippine fintech lawyer and the payment provider before any wallet code is written. Cash-convertible points held by Bayanihan may count as e-money under BSP rules. This list is a checklist of questions, not legal advice.
+
+- [ ] Confirm whether holding user balances needs a BSP license, or whether the provider's marketplace / sub-account product can hold escrow so Bayanihan never holds the funds
+- [ ] Fallback design if needed: points are non-cashable credits, and workers are paid directly by the provider at task completion
+- [ ] Anti-money-laundering duties: KYC level required, transaction limits, record keeping
+- [ ] Business registration (DTI or SEC), BIR registration and receipts for platform fees
+- [ ] Data Privacy Act: privacy notice, consent for ID and selfie, retention period, NPC registration if required
+- [ ] Terms of Service: workers are independent, not employees; Bayanihan is not liable for the work itself
+- [ ] Payment provider onboarding (business verification) — start now, it can take weeks
+
+## 10. Launch plan, metrics and risks
+
+Validate demand by hand for two weeks, then build for six, then launch in one barangay.
+
+1. **Weeks 1–2: manual pilot.** A Facebook group for one barangay. Post tasks, match workers by hand, hold payment via GCash yourself. Target: 20 completed tasks. Start legal review and provider onboarding in parallel.
+2. **Weeks 3–6: build MVP.** Auth, post, browse, apply/accept, chat, proof, wallet, admin console.
+3. **Week 7: closed beta.** 10–20 users from the pilot, real tasks.
+4. **Week 8: launch.** Facebook groups, barangay posters, and the pilot's workers recruiting others.
+
+**Metrics**
+
+| Metric | Target by week 16 |
+| --- | --- |
+| Completed tasks per week | 25 |
+| Share of posted tasks that get completed | 60% |
+| Median time from post to accept | Under 6 hours |
+| Dispute rate | Under 5% |
+| Posters who post again within 30 days | 30% |
+
+**Risks**
+
+| Risk | Mitigation |
+| --- | --- |
+| Wallet design needs a license | Settle in legal review first; fallback to provider-held escrow |
+| Too few workers or posters | Seed both sides by hand in one barangay before opening more |
+| Users settle in cash off-app | Low fee, ratings only count for in-app tasks, hide phone numbers |
+| Fraud through fake tasks | ID before cash-out, daily limits, pair-trading flags |
+| SMS OTP abuse | Rate limits per number, device and IP |
+
+**Open questions**
+
+- Which payment provider: PayMongo or Xendit?
+- Name decided: Bayanihan. It is a common word, so a distinctive logo or a combined name may be needed to register a trademark. Still to check: trademark search with IPOPHL, and Play Store and domain availability.
+- Which barangay goes first?
