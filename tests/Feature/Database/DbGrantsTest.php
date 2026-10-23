@@ -21,9 +21,10 @@ use Illuminate\Support\Facades\Artisan;
 |
 | Contract: `php artisan db:grants --user=NAME --host=HOST` prints a SQL script of
 | `--` comment lines, exactly one leading `REVOKE ALL PRIVILEGES, GRANT OPTION`
-| for the account (so a pre-existing database-wide or global grant cannot defeat
-| the per-table ones; added after the phase-1 security review), then one GRANT
-| per table of the current database, without CREATE USER. ledger_entries and
+| for the account, then `SET DEFAULT ROLE NONE` and one `REVOKE `role`@`host``
+| per MySQL 8 role granted to it (so a pre-existing database-wide, global or role
+| grant cannot defeat the per-table ones; added after the phase-1 security
+| reviews), then one GRANT per table of the current database, without CREATE USER. ledger_entries and
 | admin_logs get SELECT, INSERT; wallets, cash_ins, cash_outs and
 | payment_webhooks get no DELETE; migrations is SELECT only.
 |
@@ -34,6 +35,7 @@ use Illuminate\Support\Facades\Artisan;
 */
 
 const GRANTS_USER = 'bayanihan_grants_test';
+const GRANTS_ROLE = 'bayanihan_grants_test_role';
 const GRANTS_PHONE = '+639990000001';
 const GRANTS_EMAIL = 'grants-test@example.test';
 
@@ -109,6 +111,7 @@ function grantsCleanup(): void
     $root->exec("DELETE FROM categories WHERE `key` = 'grants_test_category'");
     $root->exec('DROP USER IF EXISTS '.grantsAccount());
     $root->exec('DROP USER IF EXISTS '.$root->quote(GRANTS_USER)."@'%'");
+    $root->exec('DROP ROLE IF EXISTS '.$root->quote(GRANTS_ROLE)."@'%'");
 }
 
 /**
@@ -254,25 +257,29 @@ it('prints one leading REVOKE, then only GRANT statements and comments, never CR
         array_map('trim', explode("\n", grantsRunCommand())),
         fn ($line) => $line !== '' && ! str_starts_with($line, '--'),
     ));
-    $revokes = collect($statements)->filter(fn ($line) => preg_match('/^REVOKE\s/i', $line) === 1);
+    $revokeAll = collect($statements)->filter(fn ($line) => preg_match('/^REVOKE ALL\s/i', $line) === 1);
+    $account = "'".GRANTS_USER."'@'".grantsHost()."'";
 
     expect($statements)->not->toBeEmpty()
-        ->and($statements[0])->toBe("REVOKE ALL PRIVILEGES, GRANT OPTION FROM '".GRANTS_USER."'@'".grantsHost()."';")
-        ->and($revokes)->toHaveCount(1)
-        ->and(collect(array_slice($statements, 1))->every(fn ($line) => str_starts_with(strtoupper($line), 'GRANT ')))->toBeTrue()
+        ->and($statements[0])->toBe("REVOKE ALL PRIVILEGES, GRANT OPTION FROM {$account};")
+        ->and($statements[1])->toBe("SET DEFAULT ROLE NONE TO {$account};")
+        ->and($revokeAll)->toHaveCount(1)
+        ->and(collect(array_slice($statements, 2))->every(fn ($line) => str_starts_with(strtoupper($line), 'GRANT ')))->toBeTrue()
         ->and(collect($statements)->contains(fn ($line) => preg_match('/^CREATE\s+USER/i', $line) === 1))->toBeFalse();
 })->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
 
 it('prints every statement line in the strict REVOKE / GRANT shape', function () {
     expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%']))->toBe(0);
 
+    $output = Artisan::output();
     $statements = array_values(array_filter(
-        array_map('trim', explode("\n", Artisan::output())),
+        array_map('trim', explode("\n", $output)),
         fn ($line) => $line !== '' && ! str_starts_with($line, '--'),
     ));
-    $shape = "/\\A(REVOKE ALL PRIVILEGES, GRANT OPTION FROM|GRANT (SELECT|SELECT, INSERT|SELECT, INSERT, UPDATE|SELECT, INSERT, UPDATE, DELETE) ON `[^`]+`\\.`[^`]+` TO) 'app_user'@'10\\.0\\.0\\.%';\\z/";
+    $shape = "/\\A(REVOKE ALL PRIVILEGES, GRANT OPTION FROM|SET DEFAULT ROLE NONE TO|REVOKE `[^`]+`@`[^`]+` FROM|GRANT (SELECT|SELECT, INSERT|SELECT, INSERT, UPDATE|SELECT, INSERT, UPDATE, DELETE) ON `[^`]+`\\.`[^`]+` TO) 'app_user'@'10\\.0\\.0\\.%';\\z/";
 
-    expect($statements)->not->toBeEmpty();
+    expect($statements)->not->toBeEmpty()
+        ->and($output)->toContain("-- WARNING: the REVOKE below is account-wide: it removes every privilege of 'app_user'@'10.0.0.%' on ALL databases");
 
     foreach ($statements as $line) {
         expect($line)->toMatch($shape);
@@ -297,6 +304,50 @@ it('revokes a pre-existing :scope grant, so ledger_entries stays insert-only', f
         ->and(grantsDenial("DELETE FROM ledger_entries WHERE idempotency_key = 'grants-test:revoked'"))->toBe(['42000', 1142])
         ->and((int) $root->query("SELECT COUNT(*) FROM ledger_entries WHERE idempotency_key = 'grants-test:revoked' AND reason IS NULL")->fetchColumn())->toBe(1);
 })->with(['database-wide', 'global'])->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
+
+it('revokes a MySQL 8 role holding ALL on the database, so ledger_entries stays insert-only', function () {
+    $root = grantsRoot();
+    $database = config('database.connections.'.config('database.default').'.database');
+    $role = $root->quote(GRANTS_ROLE)."@'%'";
+
+    $root->exec("CREATE ROLE {$role}");
+    $root->exec("GRANT ALL PRIVILEGES ON `{$database}`.* TO {$role}");
+    $root->exec("GRANT {$role} TO ".grantsAccount());
+    $root->exec('SET DEFAULT ROLE ALL TO '.grantsAccount());
+    expect(grantsDenial('UPDATE ledger_entries SET reason = reason WHERE 1 = 0'))->toBeNull();
+
+    // The default connection runs inside RefreshDatabase's transaction, whose snapshot
+    // predates the role grant above; read mysql.role_edges through a fresh connection.
+    config(['database.connections.grants_fresh' => config('database.connections.'.config('database.default'))]);
+    expect(Artisan::call('db:grants', ['--user' => GRANTS_USER, '--host' => grantsHost(), '--database' => 'grants_fresh']))->toBe(0);
+    $script = Artisan::output();
+    expect($script)->toContain('REVOKE `'.GRANTS_ROLE."`@`%` FROM '".GRANTS_USER."'@'".grantsHost()."';");
+    grantsApplyScript($script);
+
+    $now = now()->format('Y-m-d H:i:s');
+    $root->exec("INSERT INTO ledger_entries (group_ulid, wallet_user_id, type, bucket, amount, balance_after, idempotency_key, created_at)
+        VALUES ('01JGRANTS00000000000000005', {$this->fixtures['user_id']}, 'cash_in', 'available', 50, 50, 'grants-test:role', '$now')");
+
+    expect(grantsDenial("UPDATE ledger_entries SET reason = 'tampered' WHERE idempotency_key = 'grants-test:role'"))->toBe(['42000', 1142])
+        ->and(grantsDenial("DELETE FROM ledger_entries WHERE idempotency_key = 'grants-test:role'"))->toBe(['42000', 1142])
+        ->and((int) $root->query('SELECT COUNT(*) FROM mysql.role_edges WHERE TO_USER = '.$root->quote(GRANTS_USER))->fetchColumn())->toBe(0);
+})->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
+
+it('warns to check roles by hand when mysql.role_edges cannot be read', function () {
+    config(['database.connections.grants_restricted' => array_merge(
+        config('database.connections.'.config('database.default')),
+        ['username' => GRANTS_USER, 'password' => grantsPassword()],
+    )]);
+
+    expect(Artisan::call('db:grants', ['--user' => 'app', '--host' => '%', '--database' => 'grants_restricted']))->toBe(0);
+
+    $output = Artisan::output();
+
+    expect($output)->toContain('-- WARNING: could not read mysql.role_edges')
+        ->toContain('keep activate_all_roles_on_login OFF')
+        ->toContain("SET DEFAULT ROLE NONE TO 'app'@'%';")
+        ->not->toMatch('/^REVOKE `/m');
+})->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
 
 it('denies the app user :sql', function (string $sql) {
     expect(grantsDenial($sql))->toBe(['42000', 1142]);

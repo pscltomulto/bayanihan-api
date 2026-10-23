@@ -49,7 +49,7 @@ Production uses two MySQL accounts:
 | Read-only | `migrations` | `SELECT` |
 | Default | every other table | `SELECT, INSERT, UPDATE, DELETE` |
 
-Generate the grant script and apply it as root or the migrate user, never as the app user (the app user must already exist):
+Generate the grant script and apply it as an account with the `CREATE USER` privilege (root or a dedicated grants admin; revoking roles also needs `ROLE_ADMIN`). Not the migrate user, which has DDL only, and never the app user. The app user must already exist:
 
 ```bash
 php artisan db:grants --user=bayanihan_app --host=% | mysql -uroot bayanihan
@@ -57,7 +57,7 @@ php artisan db:grants --user=bayanihan_app --host=% | mysql -uroot bayanihan
 
 `--database=<connection>` reads the tables from another connection in `config/database.php` (default: the default connection). The command refuses a database with no tables, and prints a `-- WARNING:` line when there is no `migrations` table, which usually means the wrong database.
 
-The script starts with `REVOKE ALL PRIVILEGES, GRANT OPTION FROM` the app account, then grants per table. The revoke removes every privilege the account holds, on every database, so a leftover `GRANT ... ON bayanihan.*` or `ON *.*` cannot quietly defeat the insert-only tiers. Between the revoke and the last grant the app user briefly has no access, so apply it during a deploy.
+The script starts with `REVOKE ALL PRIVILEGES, GRANT OPTION FROM` the app account, then `SET DEFAULT ROLE NONE` and a `REVOKE` for every MySQL 8 role granted to it (read from `mysql.role_edges`), then grants per table. The revoke is account-wide: it removes every privilege the account holds, on every database (the script says so in a `-- WARNING:` line), so a leftover `GRANT ... ON bayanihan.*`, `ON *.*` or role cannot quietly defeat the insert-only tiers. When the connection cannot read `mysql.role_edges`, the script prints `-- WARNING:` lines instead: check the account's roles by hand and keep `activate_all_roles_on_login` OFF. Between the revoke and the last grant the app user briefly has no access, so apply it during a deploy.
 
 Re-run it after every migration, so new tables get their grants.
 
