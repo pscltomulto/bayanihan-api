@@ -44,6 +44,7 @@ jobs:
       DB_USERNAME: root
       DB_PASSWORD: ''
       REDIS_HOST: 127.0.0.1
+      DB_GRANTS_TEST: 1
 
     steps:
       - uses: actions/checkout@v4
