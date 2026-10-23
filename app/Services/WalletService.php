@@ -232,11 +232,17 @@ class WalletService
                     return $existing;
                 }
 
-                if ($guard !== null) {
-                    $guard($wallets);
-                }
+                try {
+                    if ($guard !== null) {
+                        $guard($wallets);
+                    }
 
-                return $this->write($key, $rows, $wallets);
+                    return $this->write($key, $rows, $wallets);
+                } catch (InsufficientPoints|CashOutFrozen $e) {
+                    // Nothing is written yet. Inside an outer transaction the read above can
+                    // miss a group committed meanwhile; a locking read sees it.
+                    return $this->existingGroup($key, $rows, lock: true) ?? throw $e;
+                }
             }, 3);
         } catch (UniqueConstraintViolationException $e) {
             // Another transaction inserted this key first (e.g. when called inside an
