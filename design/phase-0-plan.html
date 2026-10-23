@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 0 Plan</title>
+<script type="application/json" data-lavish-revisions>
+[{ "id": "r1", "label": "Round 1", "timestamp": "2026-10-23T04:00:00Z", "summary": "Admin front end: Vue 3 via laravel-vite-plugin instead of Filament; mobile app = API only" }]
+</script>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
+  p, li { color: var(--text); } .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; }
+  .badge { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .q { border-left: 3px solid var(--warn); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); }
+  ol.steps li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 0: Project setup</h1>
+  <p class="muted">Run <code>phase-0</code> · branch <code>team/phase-0</code> · plan for owner review before any code is written.</p>
+
+  <div class="card">
+    <strong>Done when</strong>: <code>GET /api/v1/health</code> returns 200, CI is green, <code>/admin/login</code> shows the Vue admin login page <span class="badge">changed: was Filament</span>.
+    <p class="muted" style="margin-bottom:0">Not in this phase: any business table (users, wallets, tasks…) — those come from <code>docs/database.md</code> in Phase 1, which isn't in the repo yet.</p>
+  </div>
+
+  <h2>1. Stack versions (latest stable today)</h2>
+  <div class="wrap"><table>
+    <tr><th>Package</th><th>Version</th><th>Why</th></tr>
+    <tr><td>laravel/laravel + framework</td><td>13.x</td><td>Base app</td></tr>
+    <tr><td>PHP / MySQL / Redis</td><td>8.3 / 8.4 local, 8.x in CI / local Redis</td><td>Per CLAUDE.md</td></tr>
+    <tr><td>laravel/sanctum</td><td>4.x</td><td>App tokens (<code>install:api</code>)</td></tr>
+    <tr data-lavish-revision="r1"><td>inertiajs/inertia-laravel + @inertiajs/vue3</td><td>2.x</td><td>Admin pages as Vue components, server routes + session auth (see question 4)</td></tr>
+    <tr data-lavish-revision="r1"><td>vue, @vitejs/plugin-vue, laravel-vite-plugin, vite</td><td>Vue 3.5 / Vite 7</td><td>Admin front end build</td></tr>
+    <tr><td>laravel/horizon</td><td>5.x</td><td>Redis queue dashboard / workers</td></tr>
+    <tr><td>laravel/reverb</td><td>1.x</td><td>Task chat websockets (configured only, no channels yet)</td></tr>
+    <tr><td>matanyadaev/laravel-eloquent-spatial</td><td>4.x</td><td>POINT SRID 4326 casts/queries</td></tr>
+    <tr><td>pestphp/pest (+ laravel plugin)</td><td>latest compatible</td><td>Tests (dev)</td></tr>
+    <tr><td>laravel/pint, larastan/larastan</td><td>latest</td><td>Style, static analysis level 6 (dev)</td></tr>
+    <tr><td>knuckleswtf/scribe</td><td>5.x</td><td>API docs (dev; config published, generated later)</td></tr>
+  </table></div>
+  <p class="muted">Filament is dropped. Everything else matches BUILD_PLAN. No CSS framework yet: the admin look gets its own design review before Phase 8.</p>
+
+  <h2>2. Configuration</h2>
+  <div class="grid">
+    <div class="card"><h3>Time</h3><code>app.timezone = UTC</code><br><code>app.display_timezone = Asia/Manila</code> (new key, used later for formatting only)</div>
+    <div class="card"><h3>Drivers (dev)</h3>DB <code>mysql</code> → <code>bayanihan</code><br>cache / queue / session → <code>redis</code><br>broadcast → <code>reverb</code><br>Filesystem: default <code>local</code>; S3 + private disk wired in later phases</div>
+    <div class="card"><h3>Tests</h3>MySQL database <code>bayanihan_testing</code> (not SQLite — spatial columns need MySQL)<br>cache/session <code>array</code>, queue <code>sync</code>, broadcast <code>null</code></div>
+    <div class="card"><h3>Default migrations</h3>Drop Laravel's default <code>users</code>/<code>password_reset_tokens</code>/<code>sessions</code> migration — Phase 1 creates <code>users</code> from database.md. Keep framework tables: <code>cache</code>, <code>jobs</code>/<code>failed_jobs</code>/<code>job_batches</code>, <code>personal_access_tokens</code>.</div>
+  </div>
+
+  <h2>3. Code layout created now</h2>
+<pre>app/Enums/                      (.gitkeep)
+app/Exceptions/Domain/DomainException.php   abstract: errorCode(): string, status(): int
+app/Http/Controllers/Api/V1/HealthController.php
+app/Http/Requests/Api/V1/       (.gitkeep)
+app/Http/Resources/V1/          (.gitkeep)
+app/Services/  app/Payments/  app/Jobs/  app/Notifications/  app/Policies/   (.gitkeep)
+app/Filament/                   (panel provider + empty resources)
+tests/Feature/Api/V1/  tests/Unit/Services/</pre>
+
+  <h2>4. API: health endpoint + error format</h2>
+  <div class="wrap"><table>
+    <tr><th>Method</th><th>Path</th><th>Auth</th><th>Response</th></tr>
+    <tr><td>GET</td><td><code>/api/v1/health</code></td><td>none</td><td>200 <code>{"data":{"status":"ok","time":"2026-10-23T03:00:00Z"}}</code></td></tr>
+  </table></div>
+  <p class="muted">Liveness only — it doesn't ping DB/Redis, so a load balancer won't flap if Redis blips. A readiness check can come in Phase 10.</p>
+
+  <h3>JSON error renderer for <code>/api/*</code> (registered in <code>bootstrap/app.php</code>)</h3>
+  <div class="wrap"><table>
+    <tr><th>Exception</th><th>HTTP</th><th><code>code</code></th></tr>
+    <tr><td>ValidationException</td><td>422</td><td><code>VALIDATION_FAILED</code> + <code>errors</code></td></tr>
+    <tr><td>AuthenticationException</td><td>401</td><td><code>UNAUTHENTICATED</code></td></tr>
+    <tr><td>AuthorizationException / 403</td><td>403</td><td><code>FORBIDDEN</code></td></tr>
+    <tr><td>ModelNotFound / NotFoundHttp</td><td>404</td><td><code>NOT_FOUND</code></td></tr>
+    <tr><td>MethodNotAllowedHttp</td><td>405</td><td><code>METHOD_NOT_ALLOWED</code></td></tr>
+    <tr><td>Domain\DomainException</td><td>its <code>status()</code> (default 409)</td><td>its <code>errorCode()</code></td></tr>
+    <tr><td>ThrottleRequests</td><td>429</td><td><code>TOO_MANY_REQUESTS</code></td></tr>
+    <tr><td>anything else</td><td>500</td><td><code>SERVER_ERROR</code> (message hidden unless <code>APP_DEBUG</code>)</td></tr>
+  </table></div>
+<pre>{ "message": "The points field is required.", "code": "VALIDATION_FAILED", "errors": { "points": ["The points field is required."] } }</pre>
+  <p class="muted"><code>errors</code> is always present (empty object when there are none) so the Flutter client can parse one shape.</p>
+
+  <h2>5. Admin front end (Vue)</h2>
+  <div class="card" data-lavish-revision="r1">
+    <p style="margin-top:0">Vue 3 built with Vite through <code>laravel-vite-plugin</code> + <code>@vitejs/plugin-vue</code>, served at <code>/admin</code> by this Laravel app. Login uses a separate <code>admin</code> session guard backed by an <code>admin_users</code> provider → <code>App\Models\AdminUser</code>.</p>
+    <p>Phase 0 delivers only the shell: <code>resources/js/admin/</code> (app entry, layout, <code>Login.vue</code>), routes <code>GET /admin/login</code> and <code>GET /admin</code> (guest → redirect to login). The <code>admin_users</code> table comes in Phase 1 from database.md, so nobody can log in yet. 2FA, roles and the queues come in Phase 8. Every admin page will still call the same <code>app/Services</code> classes, as CLAUDE.md requires.</p>
+    <p class="muted" style="margin-bottom:0">Mobile app: API endpoints under <code>/api/v1</code> only. No app UI is built here.</p>
+  </div>
+
+  <h3>Docs I'll update in this run</h3>
+  <ul data-lavish-revision="r1">
+    <li><code>CLAUDE.md</code>: "Admin console at /admin: Filament" → Vue admin, plus the Stack and Code layout sections (<code>app/Filament/</code> → <code>resources/js/admin/</code> + <code>app/Http/Controllers/Admin/</code>) and the "Don't put business logic in Filament resources" rule.</li>
+    <li><code>docs/BUILD_PLAN.md</code>: Phase 0 install list and done-when; Phase 8 "Admin console (Filament)" → Vue pages.</li>
+  </ul>
+
+  <h2>6. CI — <code>.github/workflows/ci.yml</code></h2>
+  <div class="card">On push / PR: PHP 8.3, services MySQL 8.4 + Redis 7, <code>composer install</code> → <code>pint --test</code> → <code>phpstan analyse</code> (level 6) → <code>php artisan test</code>.
+  <p class="warn" style="margin-bottom:0">I can't see CI go green without pushing (the team rules say never push). I'll run the same three commands locally against MySQL, and you confirm CI after you push.</p></div>
+
+  <h2>7. Tests written first (test-engineer)</h2>
+  <ol class="steps">
+    <li><code>Api/V1/HealthTest</code> — 200, JSON shape, ISO-8601 UTC time.</li>
+    <li><code>Api/V1/ErrorFormatTest</code> — unknown <code>/api/v1/*</code> route → 404 <code>NOT_FOUND</code>; validation → 422 with <code>errors</code>; a test-only route throwing a DomainException subclass → its status and code; <code>auth:sanctum</code> route → 401 <code>UNAUTHENTICATED</code>; wrong method → 405; generic exception → 500 without leaking its message when debug is off.</li>
+    <li data-lavish-revision="r1"><code>Admin/AdminShellTest</code> — <code>GET /admin/login</code> → 200 and renders the Vue admin root; <code>GET /admin</code> as guest → redirect to <code>/admin/login</code>; the <code>admin</code> guard and the app's Sanctum guard stay separate.</li>
+    <li><code>ConfigTest</code> — <code>app.timezone</code> = UTC, <code>app.display_timezone</code> = Asia/Manila.</li>
+  </ol>
+
+  <h2>8. Build tasks (one commit each)</h2>
+  <ol class="steps">
+    <li>Laravel 13 skeleton in this folder (keep the existing CLAUDE.md, docs/, design/), <code>.env.example</code> for MySQL/Redis, timezone config.</li>
+    <li>Install Sanctum (<code>install:api</code>), Pest, Pint, Larastan (<code>phpstan.neon</code> level 6), Scribe config.</li>
+    <li>Install Horizon, Reverb (server config only, no JS), spatial package.</li>
+    <li>Folder layout + <code>DomainException</code> + JSON error renderer + <code>/api/v1</code> route group + health endpoint.</li>
+    <li data-lavish-revision="r1">Vue admin shell: Vite config, <code>admin</code> guard, login page, CLAUDE.md + BUILD_PLAN updates.</li>
+    <li>GitHub Actions workflow + README "Local setup" section.</li>
+  </ol>
+
+  <h2>9. Questions for you</h2>
+  <div class="card q">
+    <ol>
+      <li><strong>Default migrations</strong> — OK to drop Laravel's default <code>users</code> migration now and let Phase 1 build <code>users</code> from database.md? (Recommended: yes.)</li>
+      <li><strong>Health endpoint</strong> — liveness only (recommended), or should it also check DB and Redis and return 503 when they're down?</li>
+      <li><strong>CI host</strong> — GitHub Actions OK, or another provider?</li>
+      <li data-lavish-revision="r1"><strong>How Vue talks to Laravel</strong>:
+        <br><strong>(a) Inertia</strong> (recommended): Laravel routes and controllers render Vue pages, with session + CSRF on the <code>admin</code> guard. You don't need a separate admin API to secure, and it's the setup Laravel's own Vue starter kit uses.
+        <br><strong>(b) Vue SPA + admin JSON API</strong> (<code>/api/admin/*</code> with Sanctum cookie auth): the front end is fully separate, but it doubles the endpoints you have to protect and test.</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Comment anywhere on this page; approve when it looks right and I'll start building.</p>
+  </div>
+</main>
+</body>
+</html>
