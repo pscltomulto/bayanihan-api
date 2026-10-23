@@ -263,6 +263,22 @@ it('prints one leading REVOKE, then only GRANT statements and comments, never CR
         ->and(collect($statements)->contains(fn ($line) => preg_match('/^CREATE\s+USER/i', $line) === 1))->toBeFalse();
 })->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
 
+it('prints every statement line in the strict REVOKE / GRANT shape', function () {
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%']))->toBe(0);
+
+    $statements = array_values(array_filter(
+        array_map('trim', explode("\n", Artisan::output())),
+        fn ($line) => $line !== '' && ! str_starts_with($line, '--'),
+    ));
+    $shape = "/\\A(REVOKE ALL PRIVILEGES, GRANT OPTION FROM|GRANT (SELECT|SELECT, INSERT|SELECT, INSERT, UPDATE|SELECT, INSERT, UPDATE, DELETE) ON `[^`]+`\\.`[^`]+` TO) 'app_user'@'10\\.0\\.0\\.%';\\z/";
+
+    expect($statements)->not->toBeEmpty();
+
+    foreach ($statements as $line) {
+        expect($line)->toMatch($shape);
+    }
+});
+
 it('revokes a pre-existing :scope grant, so ledger_entries stays insert-only', function (string $scope) {
     $root = grantsRoot();
     $database = config('database.connections.'.config('database.default').'.database');
