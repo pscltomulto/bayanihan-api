@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Barangay;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use MatanYadaev\EloquentSpatial\Objects\Point;
@@ -210,4 +211,88 @@ it('does not duplicate the owner admin when seeded twice', function () {
     $this->seed();
 
     expect(DB::table('admin_users')->where('email', 'owner@example.test')->count())->toBe(1);
+});
+
+// ---------------------------------------------------------------------------
+// Re-seeding never overwrites (code review, round 2)
+// ---------------------------------------------------------------------------
+
+it('never overwrites an edited barangay on re-seed, and restores a missing one', function () {
+    $this->seed();
+
+    $piapi = Barangay::query()->where('key', 'piapi')->firstOrFail();
+    DB::table('barangays')->where('id', $piapi->id)->update([
+        'name' => 'Piapi (edited)',
+        'center' => DB::raw('ST_SRID(POINT(123.0, 9.0), 4326)'),
+        'radius_m' => 1500,
+        'active' => false,
+    ]);
+    DB::table('barangays')->where('key', 'daro')->delete();
+
+    $this->seed();
+
+    $after = Barangay::query()->findOrFail($piapi->id);
+
+    expect($after->name)->toBe('Piapi (edited)')
+        ->and($after->radius_m)->toBe(1500)
+        ->and($after->active)->toBeFalse()
+        ->and($after->center->latitude)->toEqualWithDelta(9.0, 0.000001)
+        ->and(Barangay::query()->where('key', 'daro')->exists())->toBeTrue()
+        ->and(Barangay::query()->count())->toBe(30);
+});
+
+it('refuses to seed placeholder barangays into an empty production table', function () {
+    app()->detectEnvironment(fn () => 'production');
+
+    try {
+        $this->artisan('db:seed', ['--class' => 'Database\\Seeders\\BarangaySeeder', '--force' => true])
+            ->expectsOutputToContain('Barangays not seeded')
+            ->assertSuccessful();
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
+
+    expect(Barangay::query()->count())->toBe(0);
+});
+
+it('warns about every placeholder barangay it adds to a populated production table', function () {
+    $this->seed();
+    DB::table('barangays')->where('key', 'daro')->delete();
+
+    app()->detectEnvironment(fn () => 'production');
+
+    try {
+        $this->artisan('db:seed', ['--class' => 'Database\\Seeders\\BarangaySeeder', '--force' => true])
+            ->expectsOutputToContain('Barangay Daro added with a placeholder center')
+            ->assertSuccessful();
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
+
+    expect(Barangay::query()->count())->toBe(30);
+});
+
+it('merges only missing setting keys into an existing row', function () {
+    $this->seed();
+    DB::table('settings')->where('key', 'fees')->update(['value' => json_encode(['rate_percent' => 7, 'custom' => 'kept'])]);
+
+    $this->seed();
+
+    $fees = json_decode((string) DB::table('settings')->where('key', 'fees')->value('value'), true);
+
+    expect($fees['rate_percent'])->toBe(7)
+        ->and($fees['custom'])->toBe('kept')
+        ->and($fees['min'])->toBe(10)
+        ->and($fees['cash_out_fee'])->toBe(15)
+        ->and(array_keys($fees))->toContain('cash_in_min', 'cash_out_min', 'cash_outs_per_day');
+});
+
+it('does not create a second platform user when the first is soft-deleted', function () {
+    $this->seed();
+    User::query()->where('phone', config('bayanihan.platform_user_phone'))->firstOrFail()->delete();
+
+    $this->seed();
+
+    expect(User::withTrashed()->where('phone', config('bayanihan.platform_user_phone'))->count())->toBe(1)
+        ->and(DB::table('wallets')->count())->toBe(1);
 });

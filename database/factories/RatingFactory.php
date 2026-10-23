@@ -5,11 +5,10 @@ namespace Database\Factories;
 use App\Enums\RatedRole;
 use App\Models\Rating;
 use App\Models\Task;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * The poster rating the worker.
+ * On a completed task: the poster rating the worker; forPoster() flips it.
  *
  * @extends Factory<Rating>
  */
@@ -21,13 +20,25 @@ class RatingFactory extends Factory
     public function definition(): array
     {
         return [
-            'task_id' => Task::factory(),
+            'task_id' => Task::factory()->completed(),
             'from_user_id' => fn (array $attributes) => Task::query()->findOrFail($attributes['task_id'])->poster_id,
-            'to_user_id' => User::factory(),
+            'to_user_id' => fn (array $attributes) => Task::query()->findOrFail($attributes['task_id'])->worker_id,
             'role_of_rated' => RatedRole::Worker,
             'stars' => fake()->numberBetween(1, 5),
             'comment' => fake()->randomElement(['Maayos ang trabaho, salamat!', 'On time and friendly.', null]),
             'visible' => false,
         ];
+    }
+
+    /**
+     * The worker rating the poster.
+     */
+    public function forPoster(): static
+    {
+        return $this->state([
+            'from_user_id' => fn (array $attributes) => Task::query()->findOrFail($attributes['task_id'])->worker_id,
+            'to_user_id' => fn (array $attributes) => Task::query()->findOrFail($attributes['task_id'])->poster_id,
+            'role_of_rated' => RatedRole::Poster,
+        ]);
     }
 }

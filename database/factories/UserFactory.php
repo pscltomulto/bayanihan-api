@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\Language;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
+use App\Models\Barangay;
 use App\Models\User;
 use App\Models\UserStats;
 use App\Models\Wallet;
@@ -65,6 +66,30 @@ class UserFactory extends Factory
             $stats->user_id = $user->id;
             $stats->save();
         });
+    }
+
+    /**
+     * Profile complete: display name and barangay set (tier 1).
+     */
+    public function tier1(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'display_name' => $attributes['display_name'] ?? fake()->randomElement(self::FIRST_NAMES),
+            'barangay_id' => Barangay::factory(),
+            'tier' => Tier::ProfileComplete,
+        ]);
+    }
+
+    /**
+     * ID verified (tier 2): a tier 1 profile plus the legal name and birth date from the ID.
+     */
+    public function tier2(): static
+    {
+        return $this->tier1()->state([
+            'tier' => Tier::IdVerified,
+            'legal_name' => self::fullName(),
+            'birth_date' => fake()->dateTimeBetween('-60 years', '-18 years')->format('Y-m-d'),
+        ]);
     }
 
     /**

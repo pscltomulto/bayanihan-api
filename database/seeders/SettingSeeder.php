@@ -8,7 +8,8 @@ use Illuminate\Database\Seeder;
 /**
  * Starting values for the five settings groups (database.md; fees use
  * rate_percent per decision 0001 #2). Existing rows are left alone, so
- * re-seeding never overwrites values the owner changed.
+ * re-seeding never overwrites values the owner changed;
+ * new keys are merged into existing rows.
  */
 class SettingSeeder extends Seeder
 {
@@ -23,8 +24,19 @@ class SettingSeeder extends Seeder
     public function run(): void
     {
         foreach (self::SETTINGS as $key => $value) {
-            if (! Setting::query()->whereKey($key)->exists()) {
+            $setting = Setting::query()->find($key);
+
+            if ($setting === null) {
                 (new Setting)->forceFill(['key' => $key, 'value' => $value])->save();
+
+                continue;
+            }
+
+            // Add keys introduced since the row was created; never overwrite a stored value.
+            $merged = $setting->value + $value;
+
+            if ($merged !== $setting->value) {
+                $setting->forceFill(['value' => $merged])->save();
             }
         }
     }
