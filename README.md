@@ -40,13 +40,24 @@ CI runs the same checks on every push and pull request.
 Production uses two MySQL accounts:
 
 - **Migrate user**: owns the schema and runs `php artisan migrate` (DDL: `CREATE`, `ALTER`, `DROP`, `INDEX`, `REFERENCES`). Used only by deploys.
-- **App user**: the account in the running app's `.env`. It gets `SELECT, INSERT, UPDATE, DELETE` on every table except the insert-only `ledger_entries` and `admin_logs`, which get `SELECT, INSERT` only.
+- **App user**: the account in the running app's `.env`. It gets per-table privileges in four tiers:
 
-Generate the grant script for the current database and apply it as an account that may `GRANT` (the app user must already exist):
+| Tier | Tables | Privileges |
+| --- | --- | --- |
+| Insert-only | `ledger_entries`, `admin_logs` | `SELECT, INSERT` |
+| No delete | `wallets`, `cash_ins`, `cash_outs`, `payment_webhooks` | `SELECT, INSERT, UPDATE` |
+| Read-only | `migrations` | `SELECT` |
+| Default | every other table | `SELECT, INSERT, UPDATE, DELETE` |
+
+Generate the grant script and apply it as root or the migrate user, never as the app user (the app user must already exist):
 
 ```bash
 php artisan db:grants --user=bayanihan_app --host=% | mysql -uroot bayanihan
 ```
+
+`--database=<connection>` reads the tables from another connection in `config/database.php` (default: the default connection). The command refuses a database with no tables, and prints a `-- WARNING:` line when there is no `migrations` table, which usually means the wrong database.
+
+The script starts with `REVOKE ALL PRIVILEGES, GRANT OPTION FROM` the app account, then grants per table. The revoke removes every privilege the account holds, on every database, so a leftover `GRANT ... ON bayanihan.*` or `ON *.*` cannot quietly defeat the insert-only tiers. Between the revoke and the last grant the app user briefly has no access, so apply it during a deploy.
 
 Re-run it after every migration, so new tables get their grants.
 
@@ -54,11 +65,15 @@ The grants are per table because MySQL cannot revoke part of a database-wide gra
 
 The grants are the real protection for the insert-only tables. Model guards only catch mistakes made through model instances: `Model::query()->update()` skips mass-assignment guards and model events, and `DB::table()` or `toBase()` skip the insert-only builder on `LedgerEntry` and `AdminLog` too.
 
-`DbGrantsTest` proves the restricted user cannot `UPDATE` or `DELETE` those tables. It creates a throwaway MySQL user, so it runs only with `DB_GRANTS_TEST=1` (CI sets it):
+`DbGrantsTest` proves the restricted user cannot `UPDATE` or `DELETE` those tables, even after a database-wide or global grant. It creates a throwaway MySQL user, so it runs only with `DB_GRANTS_TEST=1` (CI sets it):
 
 ```bash
 DB_GRANTS_TEST=1 php artisan test --filter=DbGrantsTest
 ```
+
+## Deploy notes
+
+- When rotating `APP_KEY`, put the old key in `APP_PREVIOUS_KEYS`: admin 2FA secrets are stored encrypted and cannot be read without it.
 
 ## Docs
 
