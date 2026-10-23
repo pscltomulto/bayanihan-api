@@ -511,7 +511,8 @@ it('uses utf8mb4_0900_ai_ci as the collation of table :table', function (string 
 it('uses utf8mb4_0900_ai_ci for every text column of table :table', function (string $table) {
     $collations = array_unique(array_filter(array_column(schemaColumns($table), 'collation')));
 
-    expect(array_values($collations))->toBe([SCHEMA_COLLATION]);
+    // Tables without text columns (e.g. wallets) have no column collation to check.
+    expect(array_values(array_diff($collations, [SCHEMA_COLLATION])))->toBe([]);
 })->with('app tables');
 
 // ---------------------------------------------------------------------------
