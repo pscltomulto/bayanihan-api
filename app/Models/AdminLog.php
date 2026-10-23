@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  * @property AdminRole $role
  * @property AdminAction $action
  * @property string $subject_type
- * @property int $subject_id
+ * @property int|null $subject_id
  * @property array<string, mixed>|null $before
  * @property array<string, mixed>|null $after
  * @property int|null $amount

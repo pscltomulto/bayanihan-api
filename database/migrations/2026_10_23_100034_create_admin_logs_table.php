@@ -14,7 +14,7 @@ return new class extends Migration
             $table->string('role', 16);
             $table->string('action', 32);
             $table->string('subject_type');
-            $table->unsignedBigInteger('subject_id');
+            $table->unsignedBigInteger('subject_id')->nullable();
             $table->json('before')->nullable();
             $table->json('after')->nullable();
             $table->integer('amount')->nullable();

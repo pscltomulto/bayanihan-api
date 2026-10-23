@@ -2,18 +2,32 @@
 
 namespace App\Providers;
 
+use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\Application;
+use App\Models\ApplicationMessage;
+use App\Models\ApplicationPhoto;
+use App\Models\Barangay;
 use App\Models\CashIn;
 use App\Models\CashOut;
+use App\Models\Category;
 use App\Models\ChatMessage;
+use App\Models\Device;
 use App\Models\Dispute;
+use App\Models\DisputeEvidence;
+use App\Models\LedgerEntry;
+use App\Models\ModerationWord;
+use App\Models\PaymentWebhook;
 use App\Models\PayoutAccount;
 use App\Models\Rating;
 use App\Models\Report;
+use App\Models\Setting;
 use App\Models\Task;
+use App\Models\TaskLocation;
+use App\Models\TaskPhoto;
 use App\Models\User;
 use App\Models\Verification;
+use App\Models\Wallet;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
@@ -44,19 +58,36 @@ class AppServiceProvider extends ServiceProvider
 
         // Short, stable type names in polymorphic columns (reports.reportable_type,
         // admin_logs.subject_type, notifications, personal_access_tokens) instead of class names.
+        // Every model that can be an admin_logs subject or a report target is listed.
+        // Settings have a string key: their logs use subject_type 'setting' and a null
+        // subject_id, with the key in before/after (decision 0001 #11).
         Relation::enforceMorphMap([
             'user' => User::class,
             'admin_user' => AdminUser::class,
+            'admin_log' => AdminLog::class,
             'task' => Task::class,
+            'task_location' => TaskLocation::class,
+            'task_photo' => TaskPhoto::class,
             'application' => Application::class,
+            'application_message' => ApplicationMessage::class,
+            'application_photo' => ApplicationPhoto::class,
             'chat_message' => ChatMessage::class,
             'rating' => Rating::class,
             'dispute' => Dispute::class,
+            'dispute_evidence' => DisputeEvidence::class,
             'report' => Report::class,
             'verification' => Verification::class,
             'payout_account' => PayoutAccount::class,
             'cash_in' => CashIn::class,
             'cash_out' => CashOut::class,
+            'payment_webhook' => PaymentWebhook::class,
+            'wallet' => Wallet::class,
+            'ledger_entry' => LedgerEntry::class,
+            'setting' => Setting::class,
+            'category' => Category::class,
+            'barangay' => Barangay::class,
+            'moderation_word' => ModerationWord::class,
+            'device' => Device::class,
         ]);
     }
 }

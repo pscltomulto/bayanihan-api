@@ -260,7 +260,7 @@ function expectedSchema(): array
 
         'admin_logs' => $table([
             'id' => $big, 'admin_user_id' => $big, 'role' => 'varchar(16)', 'action' => 'varchar(32)',
-            'subject_type' => 'varchar(255)', 'subject_id' => $big, 'before' => 'json?', 'after' => 'json?',
+            'subject_type' => 'varchar(255)', 'subject_id' => $bigN, 'before' => 'json?', 'after' => 'json?',
             'amount' => 'int?', 'reason' => 'varchar(500)', 'approved_by' => $bigN, 'ip' => 'varchar(45)',
             'created_at' => $ts,
         ], index: [['subject_type', 'subject_id', 'created_at']]),
