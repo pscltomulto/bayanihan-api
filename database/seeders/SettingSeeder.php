@@ -1,0 +1,29 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Setting;
+use Illuminate\Database\Seeder;
+
+/**
+ * Starting values for the five settings groups (database.md; fees use
+ * rate_percent per decision 0001 #2). Existing rows are left alone, so
+ * re-seeding never overwrites values the owner changed.
+ */
+class SettingSeeder extends Seeder
+{
+    private const SETTINGS = [
+        'fees' => ['rate_percent' => 5, 'min' => 10, 'cash_out_fee' => 15, 'cash_out_min' => 100, 'cash_in_min' => 50, 'cash_outs_per_day' => 1],
+        'limits' => ['tier1_max_task' => 1000, 'tier2_max_task' => 5000, 'task_min' => 50, 'max_applicants' => 30, 'max_shortlist' => 5, 'max_questions' => 3, 'max_reopens' => 2, 'max_open_tasks_per_user' => 5],
+        'timers' => ['auto_release_hours' => 24, 'dispute_hours' => 72, 'pick_reminder_hours' => 24, 'chat_lock_days' => 7, 'pin_hide_days' => 7],
+        'location' => ['approx_offset_min_m' => 100, 'approx_offset_max_m' => 300, 'checkin_flag_m' => 500],
+        'app' => ['min_app_version' => '1.0.0', 'maintenance_mode' => false],
+    ];
+
+    public function run(): void
+    {
+        foreach (self::SETTINGS as $key => $value) {
+            Setting::query()->firstOrCreate(['key' => $key], ['value' => $value]);
+        }
+    }
+}
