@@ -2,6 +2,10 @@
 
 use App\Models\Setting;
 use App\Support\Settings;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\WalletFixtures as W;
 
 /*
@@ -85,15 +89,90 @@ it('returns the default for a missing setting', function () {
         ->and(Settings::get('nogroup.key'))->toBeNull();
 });
 
+/**
+ * Change a fees value behind the model's back (no model events, no version bump).
+ */
+function setFeeRaw(string $name, int $value): void
+{
+    $current = Setting::query()->findOrFail('fees')->value;
+    DB::table('settings')->where('key', 'fees')->update(['value' => json_encode([$name => $value] + $current)]);
+}
+
 it('serves cached values until the cache is flushed', function () {
     expect(Settings::get('fees.rate_percent'))->toBe(5);
 
-    $setting = Setting::query()->findOrFail('fees');
-    $setting->forceFill(['value' => ['rate_percent' => 10] + $setting->value])->save();
+    setFeeRaw('rate_percent', 10);
 
     expect(Settings::get('fees.rate_percent'))->toBe(5);
 
     Settings::flush();
 
     expect(Settings::get('fees.rate_percent'))->toBe(10);
+});
+
+it('reloads after a setting is saved or deleted through the model', function () {
+    expect(Settings::get('fees.rate_percent'))->toBe(5);
+
+    $setting = Setting::query()->findOrFail('fees');
+    $setting->forceFill(['value' => ['rate_percent' => 10] + $setting->value])->save();
+
+    expect(Settings::get('fees.rate_percent'))->toBe(10);
+
+    Setting::query()->findOrFail('limits')->delete();
+
+    expect(Settings::get('limits.task_min'))->toBeNull();
+});
+
+it('bumps the shared version stamp when a setting is saved', function () {
+    $before = Cache::get(Settings::VERSION_KEY);
+
+    $setting = Setting::query()->findOrFail('fees');
+    $setting->forceFill(['value' => ['min' => 11] + $setting->value])->save();
+
+    expect(Cache::get(Settings::VERSION_KEY))->toBeString()->not->toBe($before);
+});
+
+it('reloads in a long-lived worker when another process bumped the version, once per job', function () {
+    expect(Settings::get('fees.rate_percent'))->toBe(5);
+
+    // Another process saved a setting: the row changed and the version moved.
+    setFeeRaw('rate_percent', 10);
+    Cache::forever(Settings::VERSION_KEY, 'other-process');
+
+    expect(Settings::get('fees.rate_percent'))->toBe(5, 'the version is checked once per job, not per read');
+
+    $job = Mockery::mock(Job::class);
+    $job->shouldReceive('payload')->andReturn([]);
+    event(new JobProcessing('sync', $job));
+
+    expect(Settings::get('fees.rate_percent'))->toBe(10);
+
+    setFeeRaw('rate_percent', 20);
+    Settings::revalidate();
+
+    expect(Settings::get('fees.rate_percent'))->toBe(10, 'an unchanged version keeps the cache');
+});
+
+it('refuses a fee setting that is negative or not an integer', function (string $name, mixed $value) {
+    $current = Setting::query()->findOrFail('fees')->value;
+    DB::table('settings')->where('key', 'fees')->update(['value' => json_encode([$name => $value] + $current)]);
+    Settings::flush();
+
+    expect(fn () => [W::fees()->taskFee(200), W::fees()->cashOutFee()])->toThrow(LogicException::class);
+})->with([
+    'negative rate' => ['rate_percent', -1],
+    'negative min' => ['min', -10],
+    'negative cash-out fee' => ['cash_out_fee', -15],
+    'string min' => ['min', '10'],
+    'float rate' => ['rate_percent', 5.5],
+]);
+
+it('refuses a fee rate above 100 percent', function () {
+    setFee('rate_percent', 101);
+
+    expect(fn () => W::fees()->taskFee(200))->toThrow(LogicException::class);
+
+    setFee('rate_percent', 100);
+
+    expect(W::fees()->taskFee(200))->toBe(200);
 });

@@ -28,8 +28,12 @@ use App\Models\TaskPhoto;
 use App\Models\User;
 use App\Models\Verification;
 use App\Models\Wallet;
+use App\Services\WalletService;
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use MatanYadaev\EloquentSpatial\EloquentSpatial;
 use MatanYadaev\EloquentSpatial\Enums\Srid;
@@ -42,7 +46,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One instance per request or job, so the platform user id is looked up once.
+        $this->app->scoped(WalletService::class);
     }
 
     /**
@@ -53,6 +58,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction() && config('app.debug')) {
             throw new RuntimeException('APP_DEBUG must be false in production.');
         }
+
+        // Long-lived queue workers re-check the settings version stamp once per job.
+        Event::listen(JobProcessing::class, fn () => Settings::revalidate());
 
         // Every geometry column is POINT SRID 4326; a Point built without an SRID gets it too.
         EloquentSpatial::setDefaultSrid(Srid::WGS84);

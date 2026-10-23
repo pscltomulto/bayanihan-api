@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Settings;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,15 @@ class Setting extends Model
     protected $keyType = 'string';
 
     protected $guarded = ['*'];
+
+    /**
+     * Any saved or deleted setting invalidates the cached settings in every process.
+     */
+    protected static function booted(): void
+    {
+        static::saved(fn () => Settings::bumpVersion());
+        static::deleted(fn () => Settings::bumpVersion());
+    }
 
     /**
      * @return array<string, string>

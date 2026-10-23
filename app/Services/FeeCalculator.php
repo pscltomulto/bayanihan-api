@@ -7,7 +7,7 @@ use LogicException;
 
 /**
  * The one place fees are computed. Integers only; values come from the
- * `fees` setting (rate_percent, min, cash_out_fee).
+ * `fees` setting (rate_percent 0..100, min >= 0, cash_out_fee >= 0).
  */
 class FeeCalculator
 {
@@ -37,8 +37,8 @@ class FeeCalculator
     {
         $value = Settings::get("fees.{$name}");
 
-        if (! is_int($value)) {
-            throw new LogicException("The fees.{$name} setting is missing or not an integer.");
+        if (! is_int($value) || $value < 0 || ($name === 'rate_percent' && $value > 100)) {
+            throw new LogicException("The fees.{$name} setting is missing or out of range.");
         }
 
         return $value;
