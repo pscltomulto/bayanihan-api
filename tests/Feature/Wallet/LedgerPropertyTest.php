@@ -175,15 +175,26 @@ it('keeps the books balanced through 200 random wallet operations', function () 
 
         if ($call !== null) {
             try {
+                $before = W::state();
                 $group = $call();
-                expect($group->replayed)->toBeFalse("op #{$i} ({$op}) was a first call");
+
+                // Task ops reuse natural keys, so hitting an already-settled task is a replay.
+                if ($group->replayed) {
+                    expect(W::state())->toBe($before, "op #{$i} ({$op}): a replay must not write");
+                    $outcomes['replayed']++;
+                    $call = null;
+                }
+            } catch (DomainException) {
+                $outcomes['domain']++;
+                $call = null;
+            }
+
+            if ($call !== null) {
                 $done[] = $call;
                 $outcomes['ok']++;
                 if ($after !== null) {
                     $after();
                 }
-            } catch (DomainException) {
-                $outcomes['domain']++;
             }
         }
 
