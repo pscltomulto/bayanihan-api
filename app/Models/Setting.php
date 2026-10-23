@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A JSON settings group (fees, limits, timers, location, app), keyed by name.
@@ -33,12 +34,14 @@ class Setting extends Model
     protected $guarded = ['*'];
 
     /**
-     * Any saved or deleted setting invalidates the cached settings in every process.
+     * Any saved or deleted setting invalidates the cached settings in every process, once committed.
      */
     protected static function booted(): void
     {
-        static::saved(fn () => Settings::bumpVersion());
-        static::deleted(fn () => Settings::bumpVersion());
+        // After commit: a rolled-back change never bumps, and other processes only
+        // reload once the new value is visible to them.
+        static::saved(fn () => DB::afterCommit(fn () => Settings::bumpVersion()));
+        static::deleted(fn () => DB::afterCommit(fn () => Settings::bumpVersion()));
     }
 
     /**

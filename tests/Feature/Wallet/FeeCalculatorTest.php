@@ -176,3 +176,48 @@ it('refuses a fee rate above 100 percent', function () {
 
     expect(W::fees()->taskFee(200))->toBe(200);
 });
+
+it('bumps the version only after the saving transaction commits', function () {
+    $before = Cache::get(Settings::VERSION_KEY);
+
+    DB::transaction(function () use ($before) {
+        $setting = Setting::query()->findOrFail('fees');
+        $setting->forceFill(['value' => ['min' => 12] + $setting->value])->save();
+
+        expect(Cache::get(Settings::VERSION_KEY))->toBe($before, 'not visible before commit');
+    });
+
+    expect(Cache::get(Settings::VERSION_KEY))->toBeString()->not->toBe($before)
+        ->and(W::fees()->taskFee(100))->toBe(12);
+});
+
+it('never bumps the version when the saving transaction rolls back', function () {
+    Cache::forever(Settings::VERSION_KEY, 'stable');
+    expect(Settings::get('fees.min'))->toBe(10);
+
+    try {
+        DB::transaction(function () {
+            $setting = Setting::query()->findOrFail('fees');
+            $setting->forceFill(['value' => ['min' => 12] + $setting->value])->save();
+
+            throw new RuntimeException('roll back');
+        });
+    } catch (RuntimeException) {
+    }
+
+    Settings::revalidate();
+
+    expect(Cache::get(Settings::VERSION_KEY))->toBe('stable')
+        ->and(Settings::get('fees.min'))->toBe(10);
+});
+
+it('reloads when the version stamp is missing from the cache store', function () {
+    Cache::forever(Settings::VERSION_KEY, 'v1');
+    expect(Settings::get('fees.rate_percent'))->toBe(5);
+
+    setFeeRaw('rate_percent', 10);
+    Cache::forget(Settings::VERSION_KEY);
+    Settings::revalidate();
+
+    expect(Settings::get('fees.rate_percent'))->toBe(10);
+});

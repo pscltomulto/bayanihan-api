@@ -10,8 +10,9 @@ use Illuminate\Support\Str;
  * Cached reader for the JSON settings groups (fees, limits, timers, ...).
  *
  * Every group is loaded once per process and served from memory until
- * flush(). Saving or deleting a Setting model flushes the local cache and bumps
- * a version stamp in the shared cache store; other long-lived processes (queue
+ * flush(). Saving or deleting a Setting model, once committed, flushes the
+ * local cache and bumps a version stamp in the shared cache store (a missing
+ * stamp also forces a reload); other long-lived processes (queue
  * workers) compare that stamp once per job (revalidate() runs before each job)
  * and reload when it changed. A write that bypasses the model (DB::table) is
  * not seen until flush() or the next version bump.
@@ -38,7 +39,8 @@ final class Settings
             self::$versionChecked = true;
             $version = Cache::get(self::VERSION_KEY);
 
-            if ($version !== self::$version) {
+            // A missing stamp (cache cleared or never set) means "unknown": reload.
+            if ($version === null || $version !== self::$version) {
                 self::$cache = null;
                 self::$version = $version;
             }
