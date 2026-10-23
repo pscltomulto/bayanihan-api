@@ -23,7 +23,7 @@ If code and docs disagree, stop and ask which one is right. Do not silently "fix
 
 - Latest stable Laravel, PHP 8.3+, MySQL 8 (InnoDB, utf8mb4), Redis.
 - Auth: Laravel Sanctum personal access tokens for the app; session + 2FA for admins.
-- Admin: Vue 3 + Inertia 2 (`inertiajs/inertia-laravel`, `@inertiajs/vue3`), built with Vite.
+- Admin: Vue 3 + Inertia 3 (`inertiajs/inertia-laravel`, `@inertiajs/vue3`), built with Vite.
 - Queue: Redis + Horizon. Scheduler: `schedule:run` every minute.
 - Real-time chat: Laravel Reverb (private channel `task.{ulid}`).
 - Push: FCM via a Laravel notification channel.
