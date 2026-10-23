@@ -1,5 +1,10 @@
 <?php
 
+// Scribe is a dev dependency; skip this file when it is not installed (composer install --no-dev).
+if (! class_exists(Defaults::class)) {
+    return [];
+}
+
 use Knuckles\Scribe\Config\AuthIn;
 use Knuckles\Scribe\Config\Defaults;
 use Knuckles\Scribe\Extracting\Strategies;
