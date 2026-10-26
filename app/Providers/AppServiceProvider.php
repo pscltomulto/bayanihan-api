@@ -34,11 +34,14 @@ use App\Services\Otp\FakeOtpSender;
 use App\Services\Otp\LogOtpSender;
 use App\Services\WalletService;
 use App\Support\Settings;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 use Laravel\Sanctum\Sanctum;
@@ -88,6 +91,8 @@ class AppServiceProvider extends ServiceProvider
         if (($proxies = config('bayanihan.trusted_proxies')) !== []) {
             TrustProxies::at($proxies);
         }
+
+        RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 

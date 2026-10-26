@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AdminAction;
 use App\Enums\IdType;
 use App\Enums\Tier;
+use App\Enums\UserStatus;
 use App\Enums\VerificationRejectReason;
 use App\Enums\VerificationStatus;
 use App\Exceptions\Domain\AlreadyVerified;
@@ -22,6 +23,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
@@ -77,17 +79,27 @@ class VerificationService
     }
 
     /**
-     * Approve with the legal name and birth date read from the ID. A user under
-     * 18 on the review date is rejected as underage instead (no exception).
+     * Approve with the legal name and birth date (Y-m-d) read from the ID. The
+     * check is rejected instead, without an exception, when the user is under 18
+     * on the review date in Manila (underage) or the account is closed or
+     * deleted (other).
      *
-     * @throws VerificationNotPending
+     * @throws VerificationNotPending|InvalidArgumentException
      */
     public function approve(Verification $verification, AdminUser $admin, string $legalName, string $birthDate): Verification
     {
-        return $this->review($verification, function (Verification $verification, User $user) use ($admin, $legalName, $birthDate): void {
-            $birth = CarbonImmutable::parse($birthDate)->startOfDay();
+        $birth = self::parseBirthDate($birthDate);
 
-            if ($birth->addYears(self::MIN_AGE)->greaterThan(CarbonImmutable::today())) {
+        return $this->review($verification, function (Verification $verification, User $user) use ($admin, $legalName, $birth): void {
+            if ($user->trashed() || $user->status === UserStatus::Closed) {
+                $this->markRejected($verification, $admin, VerificationRejectReason::Other, 'account closed');
+
+                return;
+            }
+
+            $today = CarbonImmutable::today((string) config('app.display_timezone'));
+
+            if ($birth->addYears(self::MIN_AGE)->greaterThan($today)) {
                 $this->markRejected($verification, $admin, VerificationRejectReason::Underage);
 
                 return;
@@ -139,7 +151,7 @@ class VerificationService
         });
     }
 
-    private function markRejected(Verification $verification, AdminUser $admin, VerificationRejectReason $reason): void
+    private function markRejected(Verification $verification, AdminUser $admin, VerificationRejectReason $reason, ?string $note = null): void
     {
         $verification->forceFill([
             'status' => VerificationStatus::Rejected,
@@ -148,7 +160,7 @@ class VerificationService
             'reviewed_at' => now(),
         ])->save();
 
-        $this->log($admin, AdminAction::VerifyReject, $verification, "ID rejected: {$reason->value}");
+        $this->log($admin, AdminAction::VerifyReject, $verification, "ID rejected: {$reason->value}".($note === null ? '' : " ({$note})"));
     }
 
     /**
@@ -170,6 +182,24 @@ class VerificationService
             'reason' => $reason,
             'ip' => request()->ip() ?? '127.0.0.1',
         ])->save();
+    }
+
+    /**
+     * A calendar date in Manila; overflowing dates such as 1995-02-30 are refused.
+     */
+    private static function parseBirthDate(string $birthDate): CarbonImmutable
+    {
+        try {
+            $birth = CarbonImmutable::createFromFormat('!Y-m-d', $birthDate, (string) config('app.display_timezone'));
+        } catch (Throwable) {
+            $birth = null;
+        }
+
+        if (! $birth instanceof CarbonImmutable || $birth->format('Y-m-d') !== $birthDate) {
+            throw new InvalidArgumentException("The birth date [{$birthDate}] is not a valid Y-m-d date.");
+        }
+
+        return $birth;
     }
 
     private function assertCanSubmit(User $user): void

@@ -31,7 +31,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::patch('me', [MeController::class, 'update'])->name('me.update');
             Route::post('me/photo', [MeController::class, 'updatePhoto'])->name('me.photo.store');
             Route::put('me/skills', [MeController::class, 'updateSkills'])->name('me.skills.update');
-            Route::post('me/verification', [VerificationController::class, 'store'])->name('me.verification.store');
+            Route::post('me/verification', [VerificationController::class, 'store'])
+                ->middleware('throttle:verification-submissions')
+                ->name('me.verification.store');
         });
     });
 });
