@@ -6,6 +6,7 @@ use App\Enums\Tier;
 use App\Models\Barangay;
 use App\Models\Category;
 use App\Models\User;
+use App\Support\JpegImage;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,8 @@ use Throwable;
 class ProfileService
 {
     public const PHOTO_DISK = 'public';
+
+    public const PHOTO_MAX_SIDE = 1024;
 
     /**
      * @param  array{display_name?: string|null, bio?: string|null, language?: string, barangay?: string|null}  $data  validated fields; barangay is a barangay key
@@ -45,13 +48,15 @@ class ProfileService
     }
 
     /**
-     * Store the photo under users/{ulid}/ with a random name and delete the old one.
+     * Store the photo, re-encoded as JPEG, under users/{ulid}/ with a random name
+     * and delete the old one.
      */
     public function updatePhoto(User $user, UploadedFile $photo): User
     {
-        $path = $photo->storeAs("users/{$user->ulid}", Str::random(40).'.'.$photo->extension(), self::PHOTO_DISK);
+        $jpeg = JpegImage::reencode($photo, 'photo', self::PHOTO_MAX_SIDE);
+        $path = "users/{$user->ulid}/".Str::random(40).'.jpg';
 
-        if ($path === false) {
+        if (! Storage::disk(self::PHOTO_DISK)->put($path, $jpeg)) {
             throw new RuntimeException('The photo could not be stored.');
         }
 

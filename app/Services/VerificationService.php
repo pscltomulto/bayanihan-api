@@ -15,6 +15,7 @@ use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\Verification;
+use App\Support\JpegImage;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\UploadedFile;
@@ -35,6 +36,8 @@ class VerificationService
 
     public const MIN_AGE = 18;
 
+    public const IMAGE_MAX_SIDE = 2048;
+
     /**
      * Store both images on the private disk and open a pending verification.
      *
@@ -48,8 +51,8 @@ class VerificationService
         $paths = [];
 
         try {
-            $paths[] = $idPath = $this->store($user, $idImage);
-            $paths[] = $selfiePath = $this->store($user, $selfie);
+            $paths[] = $idPath = $this->store($user, $idImage, 'id_image');
+            $paths[] = $selfiePath = $this->store($user, $selfie, 'selfie');
 
             return DB::transaction(function () use ($user, $idType, $idPath, $selfiePath): Verification {
                 $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
@@ -186,11 +189,12 @@ class VerificationService
         }
     }
 
-    private function store(User $user, UploadedFile $image): string
+    private function store(User $user, UploadedFile $image, string $field): string
     {
-        $path = $image->storeAs("verifications/{$user->ulid}", Str::random(40).'.'.$image->extension(), self::DISK);
+        $jpeg = JpegImage::reencode($image, $field, self::IMAGE_MAX_SIDE);
+        $path = "verifications/{$user->ulid}/".Str::random(40).'.jpg';
 
-        if ($path === false) {
+        if (! Storage::disk(self::DISK)->put($path, $jpeg)) {
             throw new RuntimeException('The ID image could not be stored.');
         }
 

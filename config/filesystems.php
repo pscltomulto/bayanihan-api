@@ -48,10 +48,11 @@ return [
         ],
 
         // ID and selfie images: never public, no URL. Admins see them only through
-        // short-lived signed URLs (Phase 8). Local now, an S3 bucket later.
+        // short-lived signed URLs (Phase 8). Local now, an S3 bucket later. Its own
+        // root, outside the served "local" disk.
         'private' => [
             'driver' => 'local',
-            'root' => storage_path('app/private'),
+            'root' => storage_path('app/verifications'),
             'visibility' => 'private',
             'throw' => false,
             'report' => false,
