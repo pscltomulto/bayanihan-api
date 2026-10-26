@@ -192,6 +192,165 @@ endpoints:
   -
     custom: []
     httpMethods:
+      - GET
+    uri: api/v1/me/tasks
+    metadata:
+      custom: []
+      groupName: Me
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'List my posted tasks'
+      description: |-
+        Every task I posted, newest first, in any status and moderation state
+        (held and hidden included), with status and moderation on each card.
+        status filters by group: open, active (assigned, in progress, proof
+        submitted or disputed), completed or cancelled.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters:
+      status:
+        custom: []
+        name: status
+        description: 'open, active, completed or cancelled.'
+        required: false
+        example: open
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      per_page:
+        custom: []
+        name: per_page
+        description: '1 to 50, default 20.'
+        required: false
+        example: 20
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      cursor:
+        custom: []
+        name: cursor
+        description: 'The next_cursor of the previous page.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanQueryParameters:
+      status: open
+      per_page: 20
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": true, "created_at": "2026-10-26T03:14:00Z", "status": "open", "moderation": "clean"}], "meta": {"next_cursor": null, "per_page": 20}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: api/v1/me/jobs
+    metadata:
+      custom: []
+      groupName: Me
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'List my jobs'
+      description: |-
+        Tasks where I am the accepted worker, newest first, with status on each
+        card. Tasks I only applied to are not listed. status filters by group:
+        active, completed or cancelled.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters:
+      status:
+        custom: []
+        name: status
+        description: 'active, completed or cancelled.'
+        required: false
+        example: active
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      per_page:
+        custom: []
+        name: per_page
+        description: '1 to 50, default 20.'
+        required: false
+        example: 20
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      cursor:
+        custom: []
+        name: cursor
+        description: 'The next_cursor of the previous page.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanQueryParameters:
+      status: active
+      per_page: 20
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 3, "applications_open": false, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z", "status": "assigned"}], "meta": {"next_cursor": null, "per_page": 20}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
       - PATCH
     uri: api/v1/me
     metadata:

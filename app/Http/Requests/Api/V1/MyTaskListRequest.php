@@ -53,4 +53,15 @@ class MyTaskListRequest extends FormRequest
     {
         return (int) ($this->validated('per_page') ?? 20);
     }
+
+    /**
+     * Tells Scribe these rules are query parameters; the controller docblock
+     * describes them.
+     *
+     * @return array<string, mixed>
+     */
+    public function queryParameters(): array
+    {
+        return [];
+    }
 }

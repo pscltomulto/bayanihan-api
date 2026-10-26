@@ -39,4 +39,15 @@ class ShowTaskRequest extends FormRequest
 
         return $lat === null || $lng === null ? null : new Point((float) $lat, (float) $lng, 4326);
     }
+
+    /**
+     * Tells Scribe these rules are query parameters; the controller docblock
+     * describes them.
+     *
+     * @return array<string, mixed>
+     */
+    public function queryParameters(): array
+    {
+        return [];
+    }
 }

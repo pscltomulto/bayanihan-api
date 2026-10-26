@@ -59,4 +59,15 @@ class TaskFeedRequest extends FormRequest
     {
         return (int) ($this->validated('per_page') ?? self::DEFAULT_PER_PAGE);
     }
+
+    /**
+     * Tells Scribe these rules are query parameters; the controller docblock
+     * describes them.
+     *
+     * @return array<string, mixed>
+     */
+    public function queryParameters(): array
+    {
+        return [];
+    }
 }

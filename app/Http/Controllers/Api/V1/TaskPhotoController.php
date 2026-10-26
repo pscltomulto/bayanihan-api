@@ -25,7 +25,7 @@ class TaskPhotoController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @bodyParam photo file required jpg, png or webp, at most 5 MB. No-example
      *

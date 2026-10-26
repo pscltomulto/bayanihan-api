@@ -85,7 +85,10 @@ class TaskController extends Controller
      *
      * @authenticated
      *
-     * @header Idempotency-Key required 8 to 64 letters, digits, dashes or underscores, new for each task. Example: 6f1c2a9e-3b7d-4e0a-9c51-2d8f4b7a1e03
+     * The Idempotency-Key header is required: 8 to 64 letters, digits, dashes or
+     * underscores, new for each task.
+     *
+     * @header Idempotency-Key 6f1c2a9e-3b7d-4e0a-9c51-2d8f4b7a1e03
      *
      * @bodyParam title string required 5 to 60 characters. Example: Hugas ng kotse sa Rizal Boulevard
      * @bodyParam description string required 20 to 1,000 characters. Example: Isang sedan, labas lang. May tubig at sabon dito.
@@ -111,9 +114,7 @@ class TaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $data = $request->safe()->except('idempotency_key');
-
-        [$task, $created] = $tasks->create($user, $data, $request->validated('idempotency_key'));
+        [$task, $created] = $tasks->create($user, $request->validated(), $request->idempotencyKey());
 
         return (new TaskResource($task))->response()->setStatusCode($created ? 201 : 200);
     }
@@ -151,7 +152,7 @@ class TaskController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @queryParam lat number Your latitude, for distance_km. Never stored. Example: 9.3068
      * @queryParam lng number Your longitude, sent together with lat. Example: 123.3054
@@ -174,7 +175,7 @@ class TaskController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "cancelled", "moderation": "clean", "applicant_count": 0, "applications_open": false, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": "poster_cancelled", "cancelled_at": "2026-10-26T04:20:00Z", "created_at": "2026-10-26T03:14:00Z"}}
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}

@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\LocationSource;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Shape only. The points range, deadline window, tier and limits are checked
@@ -13,20 +15,11 @@ use Illuminate\Validation\Rule;
 class StoreTaskRequest extends FormRequest
 {
     /**
-     * The Idempotency-Key header is validated as idempotency_key.
-     */
-    protected function prepareForValidation(): void
-    {
-        $this->merge(['idempotency_key' => $this->header('Idempotency-Key')]);
-    }
-
-    /**
      * @return array<string, mixed>
      */
     public function rules(): array
     {
         return [
-            'idempotency_key' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{8,64}$/'],
             'title' => ['required', 'string', 'min:5', 'max:60'],
             'description' => ['required', 'string', 'min:20', 'max:1000'],
             'category' => ['required', 'string', Rule::exists('categories', 'key')->where('active', true)],
@@ -47,9 +40,29 @@ class StoreTaskRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'idempotency_key.required' => 'Send an Idempotency-Key header.',
-            'idempotency_key.regex' => 'The Idempotency-Key header must be 8 to 64 letters, digits, dashes or underscores.',
             'deadline_at.date_format' => 'The deadline must be an ISO 8601 date and time, e.g. 2026-10-28T09:00:00Z.',
         ];
+    }
+
+    /**
+     * The Idempotency-Key header is checked here rather than in rules() so it is
+     * never mistaken for a body field (errors go under idempotency_key).
+     *
+     * @return list<Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $key = $this->header('Idempotency-Key');
+
+            if (! is_string($key) || preg_match('/^[A-Za-z0-9_-]{8,64}$/', $key) !== 1) {
+                $validator->errors()->add('idempotency_key', 'Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores.');
+            }
+        }];
+    }
+
+    public function idempotencyKey(): string
+    {
+        return (string) $this->header('Idempotency-Key');
     }
 }
