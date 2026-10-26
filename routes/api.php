@@ -27,6 +27,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('me/devices', [DeviceController::class, 'store'])->name('me.devices.store');
         Route::get('me/verification', [VerificationController::class, 'show'])->name('me.verification.show');
         Route::get('users/{ulid}', [UserController::class, 'show'])->whereUlid('ulid')->name('users.show');
+        Route::get('tasks', [TaskController::class, 'index'])->middleware('throttle:feed')->name('tasks.index');
         Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->name('tasks.show');
 
         // Suspended users are read-only (decision 0003 #2).

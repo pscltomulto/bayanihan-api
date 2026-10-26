@@ -3,14 +3,11 @@
 namespace App\Http\Resources\V1;
 
 use App\Enums\TaskPhotoKind;
-use App\Enums\Tier;
+use App\Http\Resources\V1\Concerns\TaskBlocks;
 use App\Models\Task;
 use App\Models\User;
-use App\Support\Geo;
-use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
 /**
@@ -23,6 +20,8 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
  */
 class TaskResource extends JsonResource
 {
+    use TaskBlocks;
+
     public function __construct(Task $task, private readonly ?Point $origin = null)
     {
         parent::__construct($task);
@@ -38,37 +37,25 @@ class TaskResource extends JsonResource
         $viewer = $request->user();
         $isPoster = $viewer !== null && $viewer->id === $task->poster_id;
         $isWorker = $viewer !== null && $task->worker_id !== null && $viewer->id === $task->worker_id;
-        $poster = $task->poster;
 
         return [
             'ulid' => $task->ulid,
             'title' => $task->title,
             'description' => $task->description,
-            'category' => ['key' => $task->category->key, 'label' => $task->category->label_en, 'icon' => $task->category->icon],
+            'category' => $this->categoryBlock($task),
             'points' => $task->points,
             'fee' => $task->fee,
             'worker_receives' => $task->points - $task->fee,
-            'barangay' => ['key' => $task->barangay->key, 'name' => $task->barangay->name],
-            'approx_location' => [
-                'lat' => round($task->approx_location->latitude, 5),
-                'lng' => round($task->approx_location->longitude, 5),
-                'radius_m' => (int) Settings::get('location.approx_offset_max_m'),
-            ],
-            'distance_km' => $this->origin === null ? null : Geo::km((int) round(Geo::distance($this->origin, $task->approx_location))),
+            'barangay' => $this->barangayBlock($task),
+            'approx_location' => $this->approxBlock($task),
+            'distance_km' => $this->distanceKm($task, $this->origin),
             'deadline_at' => $task->deadline_at->toIso8601ZuluString(),
             'status' => $task->status->value,
             'moderation' => $this->when($isPoster, fn () => $task->moderation->value),
             'applicant_count' => $task->applicant_count,
             'applications_open' => $task->applications_open,
             'photos' => TaskPhotoResource::collection($task->photos()->where('kind', TaskPhotoKind::Task)->orderBy('sort')->get())->resolve($request),
-            'poster' => [
-                'ulid' => $poster->ulid,
-                'display_name' => $poster->display_name,
-                'photo_url' => $poster->photo_path === null ? null : Storage::disk('public')->url($poster->photo_path),
-                'verified' => $poster->tier === Tier::IdVerified,
-                'rating_avg' => $poster->stats->rating_avg ?? '0.0',
-                'rating_count' => $poster->stats->rating_count ?? 0,
-            ],
+            'poster' => $this->posterBlock($task),
             'my_role' => $isPoster ? 'poster' : ($isWorker ? 'worker' : null),
             'location' => $this->when($viewer?->can('viewExactLocation', $task) ?? false, function () use ($task) {
                 $location = $task->location ?? $task->location()->firstOrFail();

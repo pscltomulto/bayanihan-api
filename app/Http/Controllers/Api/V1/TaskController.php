@@ -5,9 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ShowTaskRequest;
 use App\Http\Requests\Api\V1\StoreTaskRequest;
+use App\Http\Requests\Api\V1\TaskFeedRequest;
+use App\Http\Resources\V1\TaskCardResource;
 use App\Http\Resources\V1\TaskResource;
+use App\Models\Barangay;
+use App\Models\Category;
 use App\Models\Task;
 use App\Models\User;
+use App\Queries\TaskFeedQuery;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -19,6 +24,55 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 class TaskController extends Controller
 {
+    /**
+     * Browse the feed
+     *
+     * Open tasks near you or newest first. Only open, clean tasks before their
+     * deadline are listed, your own included (is_mine). With lat and lng the
+     * feed is limited to radius_km (default 5) and sorted nearest first unless
+     * sort=newest; distance_km is measured to each task's approximate point.
+     * Without a location the sort is newest and distance_km is null. Your
+     * location is never stored. 120 requests per user per minute.
+     *
+     * @authenticated
+     *
+     * @queryParam lat number Your latitude; required with lng, radius_km or sort=nearest. Example: 9.3068
+     * @queryParam lng number Your longitude, sent together with lat. Example: 123.3054
+     * @queryParam radius_km integer 1, 3, 5 or 10; needs a location. Example: 3
+     * @queryParam sort string nearest (needs a location) or newest. Example: nearest
+     * @queryParam category string A category key. Example: car_wash
+     * @queryParam barangay string A barangay key. Example: daro
+     * @queryParam min_points integer Lowest offer, inclusive. Example: 100
+     * @queryParam per_page integer 1 to 50, default 20. Example: 20
+     * @queryParam cursor string The next_cursor of the previous page. No-example
+     *
+     * @response 200 {"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z"}], "meta": {"next_cursor": "eyJkIjoyOTguNCwiaWQiOjQxfQ", "per_page": 20}}
+     * @response 422 {"message": "The lat field is required when sort is nearest.", "code": "VALIDATION_FAILED", "errors": {"lat": ["The lat field is required when sort is nearest."]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function index(TaskFeedRequest $request): JsonResponse
+    {
+        $category = $request->validated('category');
+        $barangay = $request->validated('barangay');
+        $minPoints = $request->validated('min_points');
+
+        $feed = new TaskFeedQuery(
+            $request->origin(),
+            $request->radiusMeters(),
+            $request->sort(),
+            $category === null ? null : Category::query()->where('key', $category)->value('id'),
+            $barangay === null ? null : Barangay::query()->where('key', $barangay)->value('id'),
+            $minPoints === null ? null : (int) $minPoints,
+        );
+
+        [$tasks, $next] = $feed->page($request->perPage(), $request->validated('cursor'));
+
+        return new JsonResponse([
+            'data' => TaskCardResource::collection($tasks)->resolve($request),
+            'meta' => ['next_cursor' => $next, 'per_page' => $request->perPage()],
+        ]);
+    }
+
     /**
      * Post a task
      *

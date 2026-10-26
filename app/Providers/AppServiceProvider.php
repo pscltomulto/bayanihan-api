@@ -93,6 +93,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         RateLimiter::for('photo-uploads', fn (Request $request) => Limit::perHour(10)->by('photo:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('feed', fn (Request $request) => Limit::perMinute(120)->by('feed:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('task-photo-uploads', fn (Request $request) => Limit::perHour(30)->by('task-photo:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
