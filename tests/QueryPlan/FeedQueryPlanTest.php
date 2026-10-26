@@ -1,0 +1,90 @@
+<?php
+
+use App\Enums\TaskModeration;
+use App\Enums\TaskStatus;
+use App\Models\Task;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use MatanYadaev\EloquentSpatial\Objects\Point;
+use Tests\Support\TaskFixtures as T;
+
+/*
+| The feed's bounding-box query must use the SPATIAL index on
+| tasks.approx_location. ANALYZE TABLE commits the open transaction, so this
+| suite uses DatabaseTruncation (tests/Pest.php) instead of RefreshDatabase.
+| The SQL is captured from a real GET /tasks, then EXPLAINed with its own bindings.
+*/
+
+beforeEach(fn () => T::bootApi('tasks.index'));
+
+/**
+ * About 600 tasks spread over roughly 40 km around the city, most of them not open.
+ */
+function seedSpreadTasks(int $count = 600): void
+{
+    mt_srand(4326);
+    $poster = T::viewer();
+    $worker = T::viewer();
+    $statuses = [TaskStatus::Open, TaskStatus::Assigned, TaskStatus::Completed, TaskStatus::Cancelled, TaskStatus::Completed, TaskStatus::Cancelled];
+
+    foreach (range(1, $count) as $i) {
+        $status = $statuses[$i % count($statuses)];
+        Task::factory()->create([
+            'poster_id' => $poster->id,
+            'worker_id' => in_array($status, [TaskStatus::Assigned, TaskStatus::Completed], true) ? $worker->id : null,
+            'barangay_id' => T::barangay()->id,
+            'category_id' => T::category()->id,
+            'status' => $status,
+            'moderation' => $i % 17 === 0 ? TaskModeration::Held : TaskModeration::Clean,
+            'approx_location' => new Point(
+                T::SEARCH_LAT + mt_rand(-180, 180) / 1000,
+                T::SEARCH_LNG + mt_rand(-190, 190) / 1000,
+                4326,
+            ),
+        ]);
+    }
+
+    DB::statement('ANALYZE TABLE tasks');
+}
+
+/**
+ * The first statement of a GET /tasks that holds the bounding-box test.
+ *
+ * @param  array<string, mixed>  $query
+ * @return array{sql: string, bindings: array<int, mixed>}|null
+ */
+function captureFeedQuery(array $query): ?array
+{
+    $captured = null;
+    DB::listen(function (QueryExecuted $executed) use (&$captured) {
+        if ($captured === null && str_contains(strtolower($executed->sql), 'mbrcontains')) {
+            $captured = ['sql' => $executed->sql, 'bindings' => $executed->bindings];
+        }
+    });
+
+    T::get(T::viewer(), '/api/v1/tasks', $query)->assertOk();
+
+    return $captured;
+}
+
+it('uses the spatial index on tasks.approx_location for a 3 km radius query', function () {
+    seedSpreadTasks();
+
+    $feed = captureFeedQuery(['lat' => T::SEARCH_LAT, 'lng' => T::SEARCH_LNG, 'radius_km' => 3]);
+
+    expect($feed)->not->toBeNull('The feed ran no MBRContains query');
+    $plan = collect(DB::select('EXPLAIN '.$feed['sql'], $feed['bindings']));
+    $tasks = $plan->first(fn (object $row) => $row->table === 'tasks');
+    expect($tasks)->not->toBeNull()
+        ->and($tasks->key)->toBe('tasks_approx_location_spatialindex');
+});
+
+it('uses the spatial index for a 1 km radius query with a category filter', function () {
+    seedSpreadTasks();
+
+    $feed = captureFeedQuery(['lat' => T::SEARCH_LAT, 'lng' => T::SEARCH_LNG, 'radius_km' => 1, 'category' => 'car_wash']);
+
+    expect($feed)->not->toBeNull('The feed ran no MBRContains query');
+    $tasks = collect(DB::select('EXPLAIN '.$feed['sql'], $feed['bindings']))->first(fn (object $row) => $row->table === 'tasks');
+    expect($tasks->key)->toBe('tasks_approx_location_spatialindex');
+});

@@ -27,6 +27,12 @@ pest()->extend(TestCase::class)
     ->use(DatabaseTruncation::class)
     ->in('Concurrency');
 
+// EXPLAIN tests seed hundreds of rows and run ANALYZE TABLE, which commits the
+// open transaction, so they truncate between tests like Concurrency.
+pest()->extend(TestCase::class)
+    ->use(DatabaseTruncation::class)
+    ->in('QueryPlan');
+
 /*
 |--------------------------------------------------------------------------
 | Functions
