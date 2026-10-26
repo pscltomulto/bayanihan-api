@@ -66,7 +66,7 @@ class TaskController extends Controller
             $minPoints === null ? null : (int) $minPoints,
         );
 
-        [$tasks, $next] = $feed->page($request->perPage(), $request->validated('cursor'));
+        [$tasks, $next] = $feed->page($request->perPage(), $request->cursor());
 
         return new JsonResponse([
             'data' => TaskCardResource::collection($tasks)->resolve($request),

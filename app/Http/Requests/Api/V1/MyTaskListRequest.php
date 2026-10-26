@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\TaskStatus;
+use App\Http\Requests\Api\V1\Concerns\HasQueryParameters;
+use App\Http\Requests\Api\V1\Concerns\PagesTaskLists;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,6 +13,9 @@ use Illuminate\Validation\Rule;
  */
 class MyTaskListRequest extends FormRequest
 {
+    use HasQueryParameters;
+    use PagesTaskLists;
+
     /**
      * @var array<string, list<TaskStatus>>
      */
@@ -34,9 +39,7 @@ class MyTaskListRequest extends FormRequest
 
         return [
             'status' => ['nullable', Rule::in($groups)],
-            'per_page' => ['nullable', 'integer', 'between:1,50'],
-            'cursor' => ['nullable', 'string', 'max:512'],
-        ];
+        ] + $this->pagingRules();
     }
 
     /**
@@ -47,21 +50,5 @@ class MyTaskListRequest extends FormRequest
         $group = $this->validated('status');
 
         return $group === null ? null : self::GROUPS[$group];
-    }
-
-    public function perPage(): int
-    {
-        return (int) ($this->validated('per_page') ?? 20);
-    }
-
-    /**
-     * Tells Scribe these rules are query parameters; the controller docblock
-     * describes them.
-     *
-     * @return array<string, mixed>
-     */
-    public function queryParameters(): array
-    {
-        return [];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\HasQueryParameters;
+use App\Http\Requests\Api\V1\Concerns\PagesTaskLists;
 use App\Http\Requests\Api\V1\Concerns\ReadsViewerLocation;
 use App\Queries\TaskFeedQuery;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,13 +15,13 @@ use Illuminate\Validation\Rule;
  */
 class TaskFeedRequest extends FormRequest
 {
+    use HasQueryParameters;
+    use PagesTaskLists;
     use ReadsViewerLocation;
 
     public const RADII_KM = [1, 3, 5, 10];
 
     public const DEFAULT_RADIUS_KM = 5;
-
-    public const DEFAULT_PER_PAGE = 20;
 
     /**
      * @return array<string, mixed>
@@ -34,9 +36,7 @@ class TaskFeedRequest extends FormRequest
             'category' => ['nullable', 'string', Rule::exists('categories', 'key')->where('active', true)],
             'barangay' => ['nullable', 'string', Rule::exists('barangays', 'key')],
             'min_points' => ['nullable', 'integer', 'min:0'],
-            'per_page' => ['nullable', 'integer', 'between:1,50'],
-            'cursor' => ['nullable', 'string', 'max:512'],
-        ];
+        ] + $this->pagingRules();
     }
 
     public function radiusMeters(): ?int
@@ -47,21 +47,5 @@ class TaskFeedRequest extends FormRequest
     public function sort(): string
     {
         return $this->validated('sort') ?? ($this->origin() === null ? TaskFeedQuery::SORT_NEWEST : TaskFeedQuery::SORT_NEAREST);
-    }
-
-    public function perPage(): int
-    {
-        return (int) ($this->validated('per_page') ?? self::DEFAULT_PER_PAGE);
-    }
-
-    /**
-     * Tells Scribe these rules are query parameters; the controller docblock
-     * describes them.
-     *
-     * @return array<string, mixed>
-     */
-    public function queryParameters(): array
-    {
-        return [];
     }
 }

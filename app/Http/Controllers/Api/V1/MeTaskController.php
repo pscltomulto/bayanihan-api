@@ -64,7 +64,7 @@ class MeTaskController extends Controller
 
     private function respond(MyTaskListRequest $request, MyTasksQuery $list, bool $withModeration): JsonResponse
     {
-        [$tasks, $next] = $list->page($request->perPage(), $request->validated('cursor'));
+        [$tasks, $next] = $list->page($request->perPage(), $request->cursor());
 
         return new JsonResponse([
             'data' => $tasks->map(fn (Task $task) => (new TaskCardResource($task, withStatus: true, withModeration: $withModeration))->resolve($request))->all(),

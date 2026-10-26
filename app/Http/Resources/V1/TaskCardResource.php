@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\Storage;
 /**
  * A task in a list (feed, my tasks, my jobs). An allowlist: never the exact
  * pin, landmark, address, create_key or internal ids; moderation only in the
- * poster's own list. distance_km
- * comes from the feed query's distance_m (null without a location).
+ * poster's own list. distance_km comes from the distance_m column that the
+ * feed query selects when a location is sent; it is null otherwise.
  *
  * @property Task $resource
  */
