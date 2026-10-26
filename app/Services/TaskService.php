@@ -126,6 +126,38 @@ class TaskService
     }
 
     /**
+     * What posting $points would cost, read-only (decision 0004 #15): the fee
+     * the server will charge, the worker's share, the available balance and the
+     * tier's maximum offer.
+     *
+     * @return array{points: int, fee: int, worker_receives: int, available: int, max_points: int}
+     */
+    public function quote(User $user, int $points): array
+    {
+        $fee = $this->fees->taskFee($points);
+
+        return [
+            'points' => $points,
+            'fee' => $fee,
+            'worker_receives' => $points - $fee,
+            'available' => (int) $user->wallet()->value('available'),
+            'max_points' => $this->maxPoints($user),
+        ];
+    }
+
+    /**
+     * The highest offer the user's tier allows; tier 0 can't post.
+     */
+    public function maxPoints(User $user): int
+    {
+        return match ($user->tier) {
+            Tier::PhoneVerified => 0,
+            Tier::ProfileComplete => (int) Settings::get('limits.tier1_max_task'),
+            Tier::IdVerified => (int) Settings::get('limits.tier2_max_task'),
+        };
+    }
+
+    /**
      * The poster cancels an open task (held included) and gets the whole escrow
      * back. A repeat of a cancel that already went through writes nothing
      * (decision 0004 #2); any other status is an invalid transition.
@@ -247,7 +279,7 @@ class TaskService
             throw ValidationException::withMessages(['points' => "Offer at least {$min} points."]);
         }
 
-        $max = (int) Settings::get($poster->tier === Tier::IdVerified ? 'limits.tier2_max_task' : 'limits.tier1_max_task');
+        $max = $this->maxPoints($poster);
 
         if ($points > $max) {
             throw new PointsOverTierLimit($max);

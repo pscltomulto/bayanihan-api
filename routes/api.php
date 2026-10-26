@@ -30,6 +30,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me/tasks', [MeTaskController::class, 'tasks'])->name('me.tasks.index');
         Route::get('me/jobs', [MeTaskController::class, 'jobs'])->name('me.jobs.index');
         Route::get('users/{ulid}', [UserController::class, 'show'])->whereUlid('ulid')->name('users.show');
+        Route::get('tasks/quote', [TaskController::class, 'quote'])->name('tasks.quote');
         Route::get('tasks', [TaskController::class, 'index'])->middleware('throttle:feed')->name('tasks.index');
         Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->name('tasks.show');
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ShowTaskRequest;
 use App\Http\Requests\Api\V1\StoreTaskRequest;
 use App\Http\Requests\Api\V1\TaskFeedRequest;
+use App\Http\Requests\Api\V1\TaskQuoteRequest;
 use App\Http\Resources\V1\TaskCardResource;
 use App\Http\Resources\V1\TaskResource;
 use App\Models\Barangay;
@@ -115,6 +116,28 @@ class TaskController extends Controller
         [$task, $created] = $tasks->create($user, $data, $request->validated('idempotency_key'));
 
         return (new TaskResource($task))->response()->setStatusCode($created ? 201 : 200);
+    }
+
+    /**
+     * Quote a task
+     *
+     * The fee the server will charge for an offer, what the worker would get,
+     * your available points and the highest offer your tier allows (0 for
+     * tier 0). Moves no points. Show it before posting.
+     *
+     * @authenticated
+     *
+     * @queryParam points integer required The offer, a positive whole number. Example: 300
+     *
+     * @response 200 {"data": {"points": 300, "fee": 15, "worker_receives": 285, "available": 1200, "max_points": 1000}}
+     * @response 422 {"message": "The points field is required.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field is required."]}}
+     */
+    public function quote(TaskQuoteRequest $request, TaskService $tasks): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return new JsonResponse(['data' => $tasks->quote($user, (int) $request->validated('points'))]);
     }
 
     /**
