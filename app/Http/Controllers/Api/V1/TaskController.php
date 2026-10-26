@@ -15,7 +15,7 @@ use App\Models\User;
 use App\Queries\TaskFeedQuery;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Tasks
@@ -144,14 +144,24 @@ class TaskController extends Controller
     /**
      * Cancel a task
      *
-     * Not available yet: cancelling arrives with the rest of Phase 4 (plan task 11).
+     * The poster cancels an open task (held included) and gets every locked
+     * point back. A task with a worker can't be cancelled here (409). Sending
+     * the cancel again after it went through returns the cancelled task and
+     * changes nothing.
      *
      * @authenticated
      *
-     * @response 501 {"message": "Server error.", "code": "SERVER_ERROR", "errors": {}}
+     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "cancelled", "moderation": "clean", "applicant_count": 0, "applications_open": false, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": "poster_cancelled", "cancelled_at": "2026-10-26T04:20:00Z", "created_at": "2026-10-26T03:14:00Z"}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "Only an open task can be cancelled.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
      */
-    public function cancel(): never
+    public function cancel(Task $task, TaskService $tasks): TaskResource
     {
-        throw new HttpException(501);
+        Gate::authorize('cancel', $task);
+
+        return new TaskResource($tasks->cancel($task));
     }
 }

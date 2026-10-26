@@ -41,6 +41,11 @@ class TaskPolicy
         return $hiddenAt === null || $hiddenAt->isFuture();
     }
 
+    public function cancel(User $user, Task $task): Response
+    {
+        return $this->posterOnly($user, $task);
+    }
+
     public function addPhoto(User $user, Task $task): Response
     {
         return $this->posterOnly($user, $task);

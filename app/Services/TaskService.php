@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\LocationSource;
+use App\Enums\TaskCancelReason;
 use App\Enums\TaskModeration;
 use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
@@ -121,6 +122,48 @@ class TaskService
             $this->wallets->lockForTask($task);
 
             return [$task->refresh(), true];
+        }, 3);
+    }
+
+    /**
+     * The poster cancels an open task (held included) and gets the whole escrow
+     * back. A repeat of a cancel that already went through writes nothing
+     * (decision 0004 #2); any other status is an invalid transition.
+     */
+    public function cancel(Task $task): Task
+    {
+        return DB::transaction(function () use ($task): Task {
+            User::query()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status === TaskStatus::Cancelled && $task->cancel_reason === TaskCancelReason::PosterCancelled) {
+                return $task;
+            }
+
+            if ($task->status !== TaskStatus::Open) {
+                throw new InvalidTransition($task->status->value, 'Only an open task can be cancelled.');
+            }
+
+            $updated = Task::query()
+                ->whereKey($task->id)
+                ->where('status', TaskStatus::Open)
+                ->where('version', $task->version)
+                ->update([
+                    'status' => TaskStatus::Cancelled,
+                    'cancel_reason' => TaskCancelReason::PosterCancelled,
+                    'cancelled_at' => now(),
+                    'applications_open' => false,
+                    'version' => $task->version + 1,
+                    'updated_at' => now(),
+                ]);
+
+            if ($updated !== 1) {
+                throw new InvalidTransition($task->status->value, 'Only an open task can be cancelled.');
+            }
+
+            $this->wallets->refundPoster($task);
+
+            return $task->refresh();
         }, 3);
     }
 
