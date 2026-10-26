@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $user_id
+ * @property int|null $personal_access_token_id
  * @property string $fcm_token
  * @property DevicePlatform $platform
  * @property string|null $app_version

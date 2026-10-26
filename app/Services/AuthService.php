@@ -6,6 +6,7 @@ use App\Enums\Language;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountClosed;
+use App\Models\Device;
 use App\Models\User;
 use App\Models\UserStats;
 use App\Notifications\NewSignIn;
@@ -67,20 +68,29 @@ class AuthService
     }
 
     /**
-     * Delete only the token this request was made with.
+     * Delete the token this request was made with and the device registered with it.
      */
     public function signOut(User $user): void
     {
         // The API authenticates by bearer token only (no stateful SPA sessions).
-        $user->currentAccessToken()->delete();
+        $token = $user->currentAccessToken();
+
+        DB::transaction(function () use ($token): void {
+            Device::query()->where('personal_access_token_id', $token->getKey())->delete();
+            $token->delete();
+        });
     }
 
     /**
-     * Sign out every device, including the one making the request.
+     * Sign out every device, including the one making the request, and forget
+     * every push device so no notice reaches a phone that is no longer theirs.
      */
     public function revokeAll(User $user): void
     {
-        $user->tokens()->delete();
+        DB::transaction(function () use ($user): void {
+            $user->devices()->delete();
+            $user->tokens()->delete();
+        });
     }
 
     /**

@@ -112,3 +112,56 @@ it('lets a suspended user register a device so they still get notices', function
 it('requires a token', function () {
     assertErrorShape($this->postJson('/api/v1/me/devices', ['fcm_token' => fcmToken(), 'platform' => 'android']), 401, 'UNAUTHENTICATED');
 });
+
+// --- Devices and sign-out ---------------------------------------------------------------
+
+function signedInDevice(User $user, string $tokenName, string $seed): array
+{
+    $token = AuthFixtures::token($user, $tokenName);
+    app('auth')->forgetGuards();
+    test()->withToken($token)->postJson('/api/v1/me/devices', ['fcm_token' => fcmToken($seed), 'platform' => 'android'])->assertCreated();
+
+    return [$token, Device::query()->where('fcm_token', fcmToken($seed))->sole()];
+}
+
+it('ties a registered device to the access token used', function () {
+    $user = User::factory()->create();
+
+    [, $device] = signedInDevice($user, 'phone', 'a');
+
+    expect($device->personal_access_token_id)->toBe($user->tokens()->where('name', 'phone')->sole()->id);
+});
+
+it('removes the device registered with the token on sign-out, and only that one', function () {
+    $user = User::factory()->create();
+    [$phone] = signedInDevice($user, 'phone', 'a');
+    signedInDevice($user, 'tablet', 'b');
+
+    app('auth')->forgetGuards();
+    $this->withToken($phone)->deleteJson('/api/v1/auth/token')->assertNoContent();
+
+    expect($user->devices()->pluck('fcm_token')->all())->toBe([fcmToken('b')]);
+});
+
+it('removes every device of the user on revoke-all', function () {
+    $user = User::factory()->create();
+    [$phone] = signedInDevice($user, 'phone', 'a');
+    signedInDevice($user, 'tablet', 'b');
+    Device::factory()->for($user)->create();
+    $other = Device::factory()->create();
+
+    app('auth')->forgetGuards();
+    $this->withToken($phone)->postJson('/api/v1/auth/tokens/revoke-all')->assertNoContent();
+
+    expect($user->devices()->count())->toBe(0)
+        ->and(Device::query()->pluck('id')->all())->toBe([$other->id]);
+});
+
+it('keeps the device but clears its token when the token is deleted otherwise', function () {
+    $user = User::factory()->create();
+    [, $device] = signedInDevice($user, 'phone', 'a');
+
+    $user->tokens()->delete();
+
+    expect($device->fresh()->personal_access_token_id)->toBeNull();
+});

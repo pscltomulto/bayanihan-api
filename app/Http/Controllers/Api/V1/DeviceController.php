@@ -20,7 +20,8 @@ class DeviceController extends Controller
      *
      * Registers or refreshes the FCM token for push notices. At most 5 devices
      * per user; a sixth replaces the one seen least recently. A token registered
-     * to another account moves to this one. Suspended users may register.
+     * to another account moves to this one. Signing out removes the device registered
+     * with that token. Suspended users may register.
      *
      * @authenticated
      *
@@ -41,6 +42,7 @@ class DeviceController extends Controller
             $request->validated('fcm_token'),
             DevicePlatform::from($request->validated('platform')),
             $request->validated('app_version'),
+            (int) $user->currentAccessToken()->getKey(),
         );
 
         return (new DeviceResource($device))->response()->setStatusCode(201);

@@ -73,7 +73,7 @@ function expectedSchema(): array
         ], pk: ['user_id', 'category_id']),
 
         'devices' => $table([
-            'id' => $big, 'user_id' => $big, 'fcm_token' => 'varchar(255)', 'platform' => 'varchar(16)',
+            'id' => $big, 'user_id' => $big, 'personal_access_token_id' => $bigN, 'fcm_token' => 'varchar(255)', 'platform' => 'varchar(16)',
             'app_version' => 'varchar(16)?', 'last_seen_at' => $ts,
         ], unique: [['fcm_token']]),
 
@@ -282,6 +282,7 @@ function expectedForeignKeys(): array
         ['user_category_stats', 'user_id', 'users', 'id'],
         ['user_category_stats', 'category_id', 'categories', 'id'],
         ['devices', 'user_id', 'users', 'id'],
+        ['devices', 'personal_access_token_id', 'personal_access_tokens', 'id'],
         ['payout_accounts', 'user_id', 'users', 'id'],
         ['verifications', 'user_id', 'users', 'id'],
         ['verifications', 'reviewed_by', 'admin_users', 'id'],
@@ -702,14 +703,29 @@ it('has the foreign key :table.:column -> :refTable.:refColumn', function (strin
     expect((int) $found)->toBe(1);
 })->with('foreign keys');
 
-it('declares every foreign key with ON DELETE RESTRICT', function () {
+it('declares every foreign key with ON DELETE RESTRICT, except devices.personal_access_token_id', function () {
     $rules = DB::select(
-        'SELECT DISTINCT DELETE_RULE AS delete_rule FROM information_schema.REFERENTIAL_CONSTRAINTS
-         WHERE CONSTRAINT_SCHEMA = ? AND TABLE_NAME IN ('.implode(',', array_fill(0, count(expectedSchema()), '?')).')',
+        'SELECT DISTINCT rc.DELETE_RULE AS delete_rule FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+         JOIN information_schema.KEY_COLUMN_USAGE k
+           ON k.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = rc.CONSTRAINT_NAME AND k.TABLE_NAME = rc.TABLE_NAME
+         WHERE rc.CONSTRAINT_SCHEMA = ? AND rc.TABLE_NAME IN ('.implode(',', array_fill(0, count(expectedSchema()), '?')).')
+           AND NOT (k.TABLE_NAME = \'devices\' AND k.COLUMN_NAME = \'personal_access_token_id\')',
         [schemaName(), ...array_keys(expectedSchema())],
     );
 
     expect(array_column($rules, 'delete_rule'))->toBe(['RESTRICT']);
+});
+
+it('sets a device token reference to null when its access token is deleted (decision 0003)', function () {
+    $rule = DB::selectOne(
+        'SELECT rc.DELETE_RULE AS delete_rule FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+         JOIN information_schema.KEY_COLUMN_USAGE k
+           ON k.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = rc.CONSTRAINT_NAME AND k.TABLE_NAME = rc.TABLE_NAME
+         WHERE rc.CONSTRAINT_SCHEMA = ? AND k.TABLE_NAME = \'devices\' AND k.COLUMN_NAME = \'personal_access_token_id\'',
+        [schemaName()],
+    );
+
+    expect($rule?->delete_rule)->toBe('SET NULL');
 });
 
 it('does not add foreign keys beyond the documented ones', function () {

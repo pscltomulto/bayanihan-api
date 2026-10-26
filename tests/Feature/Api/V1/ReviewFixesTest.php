@@ -40,7 +40,7 @@ it('retries a device registration that lost a race on the same token', function 
         }
     });
 
-    $device = app(DeviceService::class)->register($user, 'raced-token:APA91x', DevicePlatform::Android, '1.0.0');
+    $device = app(DeviceService::class)->register($user, 'raced-token:APA91x', DevicePlatform::Android, '1.0.0', null);
 
     expect($raced)->toBeTrue()
         ->and($device->user_id)->toBe($user->id)

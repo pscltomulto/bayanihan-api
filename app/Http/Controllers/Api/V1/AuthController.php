@@ -83,7 +83,8 @@ class AuthController extends Controller
     /**
      * Sign out
      *
-     * Deletes the token this request was made with. Other devices stay signed in.
+     * Deletes the token this request was made with and the push device registered
+     * with it. Other devices stay signed in.
      *
      * @authenticated
      *
@@ -102,8 +103,8 @@ class AuthController extends Controller
     /**
      * Sign out everywhere
      *
-     * Deletes every token of the account, including this one. Use it when a
-     * "New sign-in" notice wasn't you.
+     * Deletes every token and every push device of the account, including this
+     * one. Use it when a "New sign-in" notice wasn't you.
      *
      * @authenticated
      *

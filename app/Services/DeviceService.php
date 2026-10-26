@@ -18,26 +18,29 @@ class DeviceService
     /**
      * Register or refresh the token for the user. A token registered to another
      * user moves to this one; past the cap, the device seen least recently goes.
+     * The device is tied to the access token it was registered with, so signing
+     * that token out removes it.
      */
-    public function register(User $user, string $fcmToken, DevicePlatform $platform, ?string $appVersion): Device
+    public function register(User $user, string $fcmToken, DevicePlatform $platform, ?string $appVersion, ?int $accessTokenId): Device
     {
         try {
-            return $this->upsert($user, $fcmToken, $platform, $appVersion);
+            return $this->upsert($user, $fcmToken, $platform, $appVersion, $accessTokenId);
         } catch (UniqueConstraintViolationException) {
             // The same token was registered concurrently; the retry finds and moves it.
-            return $this->upsert($user, $fcmToken, $platform, $appVersion);
+            return $this->upsert($user, $fcmToken, $platform, $appVersion, $accessTokenId);
         }
     }
 
-    private function upsert(User $user, string $fcmToken, DevicePlatform $platform, ?string $appVersion): Device
+    private function upsert(User $user, string $fcmToken, DevicePlatform $platform, ?string $appVersion, ?int $accessTokenId): Device
     {
-        return DB::transaction(function () use ($user, $fcmToken, $platform, $appVersion): Device {
+        return DB::transaction(function () use ($user, $fcmToken, $platform, $appVersion, $accessTokenId): Device {
             // Serialises registrations per user, so the cap holds.
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             $device = Device::query()->where('fcm_token', $fcmToken)->lockForUpdate()->first() ?? new Device;
             $device->forceFill([
                 'user_id' => $user->id,
+                'personal_access_token_id' => $accessTokenId,
                 'fcm_token' => $fcmToken,
                 'platform' => $platform,
                 'app_version' => $appVersion,
