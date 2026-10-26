@@ -81,7 +81,9 @@ it('seeds the global caps and the daily verify failure cap', function () {
         ->and(Settings::get('limits.otp_verify_fail_per_phone_day'))->toBe(20);
 });
 
-// --- Refused requests don't count -------------------------------------------------------
+// --- Refused requests --------------------------------------------------------------------
+// Decision 0003 (fix round 2): a refused request keeps the hits it made on the
+// limits it passed; only the limits after the one that refused it are untouched.
 
 it('does not count requests refused by the cooldown toward the hourly phone limit', function () {
     foreach (range(1, 3) as $i) {
@@ -95,24 +97,41 @@ it('does not count requests refused by the cooldown toward the hourly phone limi
     expect($this->otp->sentTo('+639171234567'))->toHaveCount(3);
 });
 
-it('takes back the phone hits of a request refused by the device limit', function () {
+it('counts a request refused by the device limit toward the phone limits it passed', function () {
     foreach (range(1, 5) as $i) {
         askCode(AuthFixtures::phone($i), 'shared-device-1')->assertStatus(202);
     }
 
     AuthFixtures::assertThrottled(askCode(AuthFixtures::phone(6), 'shared-device-1'));
 
-    // Within the 60 second cooldown: it only passes if the refused request was not counted.
+    // The refused request started phone 6's 60 second cooldown.
+    AuthFixtures::assertThrottled(askCode(AuthFixtures::phone(6), 'other-device-1'));
+    $this->travel(61)->seconds();
     askCode(AuthFixtures::phone(6), 'other-device-1')->assertStatus(202);
 });
 
-it('takes back the phone and device hits of a request refused by the ip limit', function () {
+it('counts a request refused by the ip limit toward the phone and device limits it passed', function () {
     setLimits(['otp_per_ip_hour' => 1, 'otp_per_device_hour' => 1]);
     askCode(AuthFixtures::phone(1), AuthFixtures::device(1), '198.51.100.7')->assertStatus(202);
 
     AuthFixtures::assertThrottled(askCode(AuthFixtures::phone(2), AuthFixtures::device(2), '198.51.100.7'));
 
-    askCode(AuthFixtures::phone(2), AuthFixtures::device(2), '198.51.100.8')->assertStatus(202);
+    $this->travel(61)->seconds();
+    AuthFixtures::assertThrottled(askCode(AuthFixtures::phone(2), AuthFixtures::device(2), '198.51.100.8'));
+    $this->travel(61)->seconds();
+    askCode(AuthFixtures::phone(2), AuthFixtures::device(3), '198.51.100.8')->assertStatus(202);
+});
+
+it('does not count a refused request toward the limits after the one that refused it', function () {
+    setLimits(['otp_per_device_hour' => 1]);
+    askCode(AuthFixtures::phone(1), 'shared-device-1', '198.51.100.7')->assertStatus(202);
+
+    foreach (range(2, 25) as $i) {
+        AuthFixtures::assertThrottled(askCode(AuthFixtures::phone($i), 'shared-device-1', '198.51.100.7'));
+    }
+
+    // 24 refusals stopped at the device limit, so the IP still has 19 of its 20 codes.
+    askCode(AuthFixtures::phone(30), AuthFixtures::device(30), '198.51.100.7')->assertStatus(202);
 });
 
 // --- IP keys -------------------------------------------------------------------------------
@@ -122,6 +141,21 @@ it('buckets IPv6 addresses by their /64', function () {
         ->and(OtpService::ipBucket('2001:db8:1:2::1'))->toBe('2001:db8:1:2::/64')
         ->and(OtpService::ipBucket('2001:db8:1:3::1'))->not->toBe(OtpService::ipBucket('2001:db8:1:2::1'))
         ->and(OtpService::ipBucket('198.51.100.7'))->toBe('198.51.100.7');
+});
+
+it('buckets an IPv4-mapped IPv6 address as its IPv4 address', function () {
+    expect(OtpService::ipBucket('::ffff:198.51.100.7'))->toBe('198.51.100.7')
+        ->and(OtpService::ipBucket('::ffff:c633:6407'))->toBe('198.51.100.7')
+        ->and(OtpService::ipBucket('::ffff:198.51.100.8'))->not->toBe(OtpService::ipBucket('::ffff:198.51.100.7'));
+});
+
+it('shares the per ip limit between an IPv4 address and its mapped form', function () {
+    setLimits(['otp_per_ip_hour' => 1]);
+
+    askCode(AuthFixtures::phone(1), AuthFixtures::device(1), '198.51.100.7')->assertStatus(202);
+
+    AuthFixtures::assertThrottled(askCode(AuthFixtures::phone(2), AuthFixtures::device(2), '::ffff:198.51.100.7'));
+    askCode(AuthFixtures::phone(3), AuthFixtures::device(3), '::ffff:198.51.100.8')->assertStatus(202);
 });
 
 it('applies the per ip limit to a whole IPv6 /64', function () {
@@ -158,16 +192,71 @@ it('counts only failed verifies toward the per phone limit', function () {
 
 it('caps failed verifies per phone per day across hourly windows', function () {
     foreach (range(1, 2) as $window) {
-        foreach (range(1, 10) as $i) {
-            tryCode('+639171234567', '123456', "198.51.100.{$window}")->assertStatus(422);
+        foreach (range(1, 2) as $code) {
+            AuthFixtures::issueCode('+639171234567', '111111');
+            foreach (range(1, 5) as $i) {
+                tryCode('+639171234567', '000000', "198.51.100.{$window}")->assertStatus(422);
+            }
         }
         $this->travel(61)->minutes();
     }
 
-    AuthFixtures::assertThrottled(tryCode('+639171234567', '123456', '198.51.100.3'));
+    AuthFixtures::issueCode('+639171234567', '111111');
+    AuthFixtures::assertThrottled(tryCode('+639171234567', '111111', '198.51.100.3'));
 
     $this->travel(1)->days();
-    tryCode('+639171234567', '123456', '198.51.100.4')->assertStatus(422);
+    AuthFixtures::issueCode('+639171234567', '111111');
+    tryCode('+639171234567', '111111', '198.51.100.4')->assertOk();
+});
+
+it('does not count attempts without a live code toward the per phone limit', function () {
+    setLimits(['otp_verify_per_phone_hour' => 1]);
+
+    foreach (range(1, 3) as $i) {
+        assertErrorShape(tryCode('+639171234567', '123456'), 422, 'OTP_INVALID');
+    }
+
+    AuthFixtures::issueCode('+639171234567', '111111');
+    tryCode('+639171234567', '111111')->assertOk();
+    foreach (range(1, 3) as $i) {
+        assertErrorShape(tryCode('+639171234567', '111111'), 422, 'OTP_INVALID');
+    }
+
+    AuthFixtures::issueCode('+639171234567', '222222');
+    $this->travel(301)->seconds();
+    foreach (range(1, 3) as $i) {
+        assertErrorShape(tryCode('+639171234567', '222222'), 422, 'OTP_EXPIRED');
+    }
+
+    AuthFixtures::issueCode('+639171234567', '333333');
+    tryCode('+639171234567', '000000')->assertStatus(422);
+    AuthFixtures::assertThrottled(tryCode('+639171234567', '333333'));
+});
+
+it('does not count attempts on a locked code toward the per phone limit', function () {
+    AuthFixtures::issueCode('+639171234567', '111111');
+    foreach (range(1, 5) as $i) {
+        tryCode('+639171234567', '000000')->assertStatus(422);
+    }
+    foreach (range(1, 10) as $i) {
+        assertErrorShape(tryCode('+639171234567', '111111', "198.51.100.{$i}"), 429, 'OTP_LOCKED');
+    }
+
+    AuthFixtures::issueCode('+639171234567', '222222');
+    foreach (range(1, 5) as $i) {
+        tryCode('+639171234567', '000000', '198.51.100.20')->assertStatus(422);
+    }
+    AuthFixtures::assertThrottled(tryCode('+639171234567', '222222', '198.51.100.20'));
+});
+
+it('still counts attempts without a live code toward the per ip limit', function () {
+    setLimits(['otp_verify_per_ip_hour' => 3]);
+
+    foreach (range(1, 3) as $i) {
+        tryCode(AuthFixtures::phone($i), '123456', '198.51.100.7')->assertStatus(422);
+    }
+
+    AuthFixtures::assertThrottled(tryCode(AuthFixtures::phone(4), '123456', '198.51.100.7'));
 });
 
 it('counts every verify, successful or not, toward the per ip limit', function () {

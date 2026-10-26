@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
 | atomic increment-then-compare lets exactly one through the 60 second cooldown.
 */
 
-const OTP_RACERS = 6;
+const OTP_RACERS = 12;
 
 beforeEach(fn () => (new SettingSeeder)->run());
 

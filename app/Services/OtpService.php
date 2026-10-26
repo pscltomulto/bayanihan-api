@@ -80,7 +80,9 @@ class OtpService
 
     /**
      * Check the latest code for the phone and mark it used. Every attempt counts
-     * toward the per-IP limit; only failures count toward the per-phone limits.
+     * toward the per-IP limit; only a wrong guess against a live code counts
+     * toward the per-phone limits, so nobody can lock a phone out by sending
+     * codes for it while it has none.
      *
      * @throws ThrottleRequestsException|OtpInvalid|OtpExpired|OtpLocked
      */
@@ -128,11 +130,13 @@ class OtpService
             return null;
         });
 
-        if ($failure !== null) {
+        if ($failure instanceof OtpInvalid && $failure->attemptsLeft !== null) {
             foreach ($phoneLimits as [$key, , $decay]) {
                 RateLimiter::increment($key, $decay);
             }
+        }
 
+        if ($failure !== null) {
             throw $failure;
         }
     }
@@ -152,7 +156,8 @@ class OtpService
     }
 
     /**
-     * The rate-limit key for an IP: IPv4 as is, IPv6 by its /64 (one subscriber's block).
+     * The rate-limit key for an IP: IPv4 as is (also when written as an
+     * IPv4-mapped IPv6 address), IPv6 by its /64 (one subscriber's block).
      */
     public static function ipBucket(string $ip): string
     {
@@ -160,30 +165,29 @@ class OtpService
             return $ip;
         }
 
-        $prefix = substr((string) inet_pton($ip), 0, 8).str_repeat("\0", 8);
+        $bytes = (string) inet_pton($ip);
+
+        if (str_starts_with($bytes, str_repeat("\0", 10)."\xFF\xFF")) {
+            return (string) inet_ntop(substr($bytes, 12));
+        }
+
+        $prefix = substr($bytes, 0, 8).str_repeat("\0", 8);
 
         return inet_ntop($prefix).'/64';
     }
 
     /**
-     * Count one hit on each limit, in order. Increment-then-compare is atomic in
-     * the cache store, so parallel requests can't all pass the same check. A
-     * refused request takes back the hits it already made, so it doesn't count.
+     * Count one hit on each limit, in order, and stop at the first one over its
+     * maximum. Increment-then-compare is atomic in the cache store, so parallel
+     * requests can't all pass the same check. A refused request keeps the hits it
+     * made (decision 0003): taking them back raced with other requests' hits.
      *
      * @param  list<array{0: string, 1: int, 2: int}>  $limits  [key, max attempts, decay seconds]
      */
     private function throttle(array $limits): void
     {
-        $counted = [];
-
         foreach ($limits as [$key, $max, $decay]) {
-            $counted[$key] = $decay;
-
             if (RateLimiter::increment($key, $decay) > $max) {
-                foreach ($counted as $hit => $hitDecay) {
-                    RateLimiter::decrement($hit, $hitDecay);
-                }
-
                 if (str_starts_with($key, self::GLOBAL_PREFIX)) {
                     $this->warnGlobalCap($key, $max);
                 }
