@@ -1,0 +1,237 @@
+name: Auth
+description: |-
+
+  Phone sign-in with a six-digit SMS code, and signing out.
+endpoints:
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/otp/request
+    metadata:
+      custom: []
+      groupName: Auth
+      groupDescription: |-
+
+        Phone sign-in with a six-digit SMS code, and signing out.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Request a sign-in code'
+      description: |-
+        Sends a six-digit code to the phone. Always answers 202 with the same body,
+        whether or not the phone has an account. Limits: 3 codes per phone, 5 per
+        device and 20 per IP each hour, and 60 seconds between codes for one phone.
+      authenticated: false
+      deprecated: false
+    headers:
+      X-Device-Id: 'A stable id for the install, 8 to 100 characters. Example: 3f9c2a7e-device-01'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      phone:
+        custom: []
+        name: phone
+        description: 'A Philippine mobile number: 09171234567, 9171234567, 639171234567 or +639171234567.'
+        required: true
+        example: '09171234567'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      device_id:
+        custom: []
+        name: device_id
+        description: 'Must be at least 8 characters. Must not be greater than 100 characters.'
+        required: true
+        example: h
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      phone: '09171234567'
+      device_id: h
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 202
+        content: '{"data": {"expires_in": 300, "resend_in": 60}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "Enter a Philippine mobile number, e.g. 09171234567.", "code": "VALIDATION_FAILED", "errors": {"phone": ["Enter a Philippine mobile number, e.g. 09171234567."]}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/otp/verify
+    metadata:
+      custom: []
+      groupName: Auth
+      groupDescription: |-
+
+        Phone sign-in with a six-digit SMS code, and signing out.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Sign in with the code'
+      description: |-
+        Checks the latest code for the phone and returns an app token with the
+        signed-in user's profile. A new phone creates the account at tier 0.
+        A wrong code counts as an attempt; the code locks after 5. Limits: 10
+        attempts per phone and 30 per IP each hour. The token expires 90 days
+        after it was last used.
+      authenticated: false
+      deprecated: false
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      phone:
+        custom: []
+        name: phone
+        description: 'The same phone the code was sent to, in any supported format.'
+        required: true
+        example: '09171234567'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      code:
+        custom: []
+        name: code
+        description: 'The 6-digit code.'
+        required: true
+        example: '482913'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      device_name:
+        custom: []
+        name: device_name
+        description: 'Names the token, e.g. the phone model. At most 100 characters.'
+        required: false
+        example: 'Redmi Note 12'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+    cleanBodyParameters:
+      phone: '09171234567'
+      code: '482913'
+      device_name: 'Redmi Note 12'
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "That code is not right.", "code": "OTP_INVALID", "errors": {"attempts_left": 3}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "That code has expired. Request a new one.", "code": "OTP_EXPIRED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many wrong codes. Request a new one.", "code": "OTP_LOCKED", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - DELETE
+    uri: api/v1/auth/token
+    metadata:
+      custom: []
+      groupName: Auth
+      groupDescription: |-
+
+        Phone sign-in with a six-digit SMS code, and signing out.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Sign out'
+      description: 'Deletes the token this request was made with. Other devices stay signed in.'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 204
+        content: ''
+        headers: []
+        description: 'Signed out'
+      -
+        custom: []
+        status: 401
+        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null

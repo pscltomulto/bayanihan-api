@@ -17,15 +17,15 @@ class UpdateProfileRequest extends FormRequest
      */
     public function rules(): array
     {
-        /** @var User $user */
+        /** @var User|null $user (null only when Scribe reads the rules) */
         $user = $this->user();
         $keep = fn (mixed $current) => $current === null ? 'nullable' : 'required';
 
         return [
-            'display_name' => ['sometimes', $keep($user->display_name), 'string', 'min:2', 'max:40'],
-            'bio' => ['sometimes', $keep($user->bio), 'string', 'max:300'],
+            'display_name' => ['sometimes', $keep($user?->display_name), 'string', 'min:2', 'max:40'],
+            'bio' => ['sometimes', $keep($user?->bio), 'string', 'max:300'],
             'language' => ['sometimes', 'required', Rule::enum(Language::class)],
-            'barangay' => ['sometimes', $keep($user->barangay_id), 'string', Rule::exists('barangays', 'key')->where('active', true)],
+            'barangay' => ['sometimes', $keep($user?->barangay_id), 'string', Rule::exists('barangays', 'key')->where('active', true)],
         ];
     }
 }

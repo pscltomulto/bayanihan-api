@@ -54,6 +54,10 @@ The owner approved the plan ("all goods") with its recommended defaults:
 
 - New domain exceptions: `OtpInvalid` (422, `errors.attempts_left`), `OtpExpired` (422), `OtpLocked` (429), `AccountClosed`, `AccountSuspended`, `TierTooLow` (403), `VerificationPending`, `AlreadyVerified`, `VerificationNotPending` (409). `DomainException::errors()` (default `[]`) is rendered as the envelope's `errors`, still `{}` when empty.
 
+### API docs
+
+- Every Phase 3 endpoint carries Scribe annotations (`@group`, `@bodyParam`, `@response`, `@authenticated` or `@unauthenticated`); Scribe auth is enabled as a bearer token. `.scribe/` (intro, auth and the extracted endpoint YAML) is committed so doc changes show up in review; `.scribe/endpoints.cache` and the rendered output (`resources/views/scribe/`, `public/vendor/scribe/`) are gitignored and rebuilt with `php artisan scribe:generate` (part of the deploy). The Postman and OpenAPI files land in `storage/app/private/scribe/`, which is already ignored.
+
 ## Spec doc updates the owner must make
 
 The exported files (`docs/spec.md`, `docs/database.md`) are not edited by hand. On the next edit of the spec doc, please change:

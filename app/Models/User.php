@@ -6,6 +6,7 @@ use App\Enums\Language;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -75,6 +76,18 @@ class User extends Authenticatable
     public function isPlatform(): bool
     {
         return $this->phone === config('bayanihan.platform_user_phone');
+    }
+
+    /**
+     * Users other users may see: not closed and not the platform account
+     * (soft-deleted users are already excluded).
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeVisibleToPublic(Builder $query): void
+    {
+        $query->where('status', '!=', UserStatus::Closed->value)
+            ->where('phone', '!=', config('bayanihan.platform_user_phone'));
     }
 
     /**

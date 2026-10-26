@@ -28,3 +28,9 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Scribe: commit .scribe/ (intro, auth and endpoint YAML); the rendered docs are
+# rebuilt with php artisan scribe:generate.
+/.scribe/endpoints.cache
+/resources/views/scribe
+/public/vendor/scribe
