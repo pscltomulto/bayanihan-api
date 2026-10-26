@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ModerationAction;
 use App\Models\ModerationWord;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 /**
  * Keyword filter over moderation_words (decision 0004 #8): whole words and
@@ -19,7 +20,9 @@ use Illuminate\Support\Facades\Cache;
  */
 class ModerationFilter
 {
-    public const CACHE_KEY = 'moderation.words';
+    public const VERSION_KEY = 'moderation.words.version';
+
+    public const CACHE_TTL_SECONDS = 3600;
 
     /**
      * Lowercase lookalikes of Latin letters, applied after lower-casing. An
@@ -65,19 +68,31 @@ class ModerationFilter
         return new ModerationResult(ModerationResult::CLEAN, []);
     }
 
+    /**
+     * Point readers at a new cache key. A reader that loaded the old list before
+     * the change stores it under the old key, which nobody reads again.
+     */
     public static function flush(): void
     {
-        Cache::forget(self::CACHE_KEY);
+        Cache::forever(self::VERSION_KEY, (string) Str::ulid());
     }
 
     /**
-     * Normalized words with their action, shared by every process through the cache store.
+     * Normalized words with their action, shared by every process through the
+     * cache store under the current version, kept at most CACHE_TTL_SECONDS.
      *
      * @return list<array{0: string, 1: string}>
      */
     private function words(): array
     {
-        return Cache::rememberForever(self::CACHE_KEY, fn () => ModerationWord::query()->get(['word', 'action'])
+        $version = Cache::get(self::VERSION_KEY);
+
+        if (! is_string($version)) {
+            self::flush();
+            $version = (string) Cache::get(self::VERSION_KEY);
+        }
+
+        return Cache::remember("moderation.words.{$version}", self::CACHE_TTL_SECONDS, fn () => ModerationWord::query()->get(['word', 'action'])
             ->map(fn (ModerationWord $word) => [self::normalize($word->word), $word->action->value])
             ->filter(fn (array $word) => trim($word[0]) !== '')
             ->values()

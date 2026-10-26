@@ -4,6 +4,8 @@ use App\Enums\ModerationAction;
 use App\Enums\ModerationLanguage;
 use App\Models\ModerationWord;
 use App\Services\ModerationFilter;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\TaskFixtures as T;
 
 beforeEach(fn () => T::flushModerationCache());
@@ -141,4 +143,19 @@ it('applies an action change on the next check', function () {
     $banned->update(['action' => ModerationAction::Block]);
 
     expect(check(['title' => 'flipword']))->toBe(['block', ['title']]);
+});
+
+it('does not keep a word list that a slow reader loaded before a word was added (cache race)', function () {
+    $raced = false;
+    DB::listen(function (QueryExecuted $query) use (&$raced) {
+        if (! $raced && str_contains($query->sql, 'from `moderation_words`') && str_starts_with(strtolower($query->sql), 'select')) {
+            $raced = true;
+            // A word is added and the cache flushed after this reader read the old list but before it stored it.
+            word('racedword', ModerationAction::Block);
+        }
+    });
+
+    expect(check(['title' => 'racedword']))->toBe(['clean', []])
+        ->and($raced)->toBeTrue()
+        ->and(check(['title' => 'racedword']))->toBe(['block', ['title']]);
 });
