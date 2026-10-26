@@ -1,6 +1,6 @@
 # 0003 — Phase 3 auth, profile and verification decisions
 
-- **Status:** accepted (owner, 2026-10-23; security review decisions 2026-10-26)
+- **Status:** accepted (owner, 2026-10-23; security review decisions 2026-10-26; lead decision on refused requests, fix round 2)
 - **Context:** Phase 3 builds phone sign-in, the `/me` profile endpoints, ID verification and the public profile, the first API surface for the Flutter app. The owner approved the plan in `design/phase-3-plan.html`. Where the decisions below differ from `docs/spec.md` or `docs/database.md`, the code follows this record until the spec doc is updated and re-exported.
 
 ## Owner decisions
@@ -33,11 +33,12 @@ The owner approved the plan ("all goods") with its recommended defaults:
 - Phones are Philippine mobile numbers only. `09171234567`, `9171234567`, `639171234567` and `+639171234567` all become `+639171234567` (`App\Support\PhoneNumber`, no package). Anything else is `422`.
 - The code is 6 digits, stored hashed (`otp_codes.code_hash`), valid for 5 minutes. Only the latest code for a phone is checked. A wrong code against a live code counts an attempt and returns `422 OTP_INVALID` with `errors.attempts_left`; no code or a used code is `OTP_INVALID` with `errors: {}`. After 5 wrong attempts the code is locked (`429 OTP_LOCKED`, `Retry-After` = seconds left on that code, at least 1), even for the right code. An expired code is `422 OTP_EXPIRED`.
 - Rate limits (Laravel `RateLimiter`, limits read through `Settings::get('limits.*')`). Every limit answers `429 TOO_MANY_REQUESTS` with `Retry-After`.
-  - Request: the 60-second cooldown, then per phone, per device and per IP each hour, then the global hourly and daily caps. Each key is incremented and then compared (atomic in the cache store, so parallel requests can't all slip past one check; `tests/Concurrency/OtpConcurrencyTest.php`). A refused request takes back the hits it already made, so it counts toward no limit.
-  - Verify: 30 per IP each hour counts every attempt. Per phone only failed attempts count: 10 per hour (`otp_verify_per_phone_hour`) and 20 per day (`otp_verify_fail_per_phone_day`), so nobody can guess codes across several issued codes.
-  - IP keys use the IPv4 address, or the /64 of an IPv6 address (one subscriber's block).
+  - Request: the 60-second cooldown, then per phone, per device and per IP each hour, then the global hourly and daily caps. Each key is incremented and then compared, stopping at the first key over its limit (atomic in the cache store, so parallel requests can't all slip past one check; `tests/Concurrency/OtpConcurrencyTest.php` races 12 processes).
+  - **A refused request counts (lead decision, fix round 2).** It keeps the hits it made on the limits it passed; the limits after the one that refused it are not touched. Taking the hits back raced with other requests' hits in Laravel's `RateLimiter::increment` (its non-atomic `put(1)` fix-up) and made the concurrency test flaky; the reviewer found no over-admission without it. This supersedes the round 1 rule that refused requests count toward no limit.
+  - Verify: 30 per IP each hour counts every attempt. Per phone only a wrong guess against a live code counts: 10 per hour (`otp_verify_per_phone_hour`) and 20 per day (`otp_verify_fail_per_phone_day`), so nobody can guess codes across several issued codes. Attempts with no code, a used, locked or expired code don't count toward the phone, so nobody can lock a phone out without a code to guess.
+  - IP keys use the IPv4 address (also when written as an IPv4-mapped IPv6 address, `::ffff:a.b.c.d`), or the /64 of an IPv6 address (one subscriber's block).
   - The client IP is the TCP peer unless it is a trusted proxy (`TRUSTED_PROXIES`, comma-separated, empty = trust none), so `X-Forwarded-For` can't fake it.
-- `POST /auth/otp/verify` returns `{token, is_new, user: Me}`. A new phone gets the user (tier 0, active, `phone_verified_at` set), its `user_stats` row and its wallet in one transaction; if any part fails nothing is created. The token is named after `device_name` (default `app`). The `{id}|` part Sanctum puts in front is stripped, so the app sees `bayn_…`; Sanctum still finds the token by its hash. A user keeps at most 10 tokens: a new sign-in deletes the least recently used. The sign-in transaction retries deadlocks (3 attempts).
+- `POST /auth/otp/verify` returns `{token, is_new, user: Me}`. A new phone gets the user (tier 0, active, `phone_verified_at` set), its `user_stats` row and its wallet in one transaction; if any part fails nothing is created. The token is named after `device_name` (default `app`): letters, numbers, spaces and `. _ ( ) -`, at most 40 characters. The `new_sign_in` body is fixed text followed by the name as a quoted label (`Device: "…"`). The `{id}|` part Sanctum puts in front is stripped, so the app sees `bayn_…`; Sanctum still finds the token by its hash. A user keeps at most 10 tokens: a new sign-in deletes the least recently used. The sign-in transaction retries deadlocks (3 attempts).
 - `last_used_at` is written at most once a minute (`App\Models\PersonalAccessToken`), which is plenty for the 90-day idle expiry. `PruneIdleTokens` runs daily and deletes tokens idle longer than `token_idle_days`.
 - Every authenticated route refuses a closed account with `403 ACCOUNT_CLOSED` and deletes the token it used (`RejectClosedAccount`); a soft-deleted user's token no longer authenticates.
 - The platform user can never sign in, whatever its status says.
@@ -45,6 +46,7 @@ The owner approved the plan ("all goods") with its recommended defaults:
 
 ### OTP sender
 
+- The SMS is queued: every accepted request dispatches `App\Jobs\SendOtpCode`, also for a phone that may not sign in, so both paths look the same. The job re-checks `maySignIn` and sends nothing then. Its payload is encrypted (`ShouldBeEncrypted`) on the queue and in `failed_jobs`, the code parameter is `#[SensitiveParameter]`, and a failed send is rethrown with the code removed. One try: a code lasts 5 minutes and the user can ask again after 60 seconds.
 - `App\Contracts\OtpSender::send(string $phone, string $code): void`, bound from `config('bayanihan.otp.driver')` (`OTP_DRIVER`, default `log`): `log` → `LogOtpSender` (writes the code to the app log), `fake` → `FakeOtpSender` (keeps codes in memory for tests). An unknown driver throws `InvalidArgumentException`.
 - In production both drivers are refused with a `RuntimeException` when the sender is resolved, so a code can never reach production logs. The check runs at resolve time, not at boot, so the rest of the app (admin console, workers) still starts while the SMS driver (Semaphore, later) is being set up; the first code request fails with a 500 instead.
 
@@ -54,11 +56,15 @@ The owner approved the plan ("all goods") with its recommended defaults:
 
 ### Profile and files
 
-- Every uploaded image is re-encoded (`App\Support\JpegImage`): `getimagesize` reads the dimensions from the header first and anything over 40 megapixels, or a file GD can't decode, is `422` on the field. GD then decodes it, turns it upright from its EXIF orientation, scales the longest side down and saves a JPEG at quality 85 with no metadata, so EXIF GPS never reaches storage. Decoding 40 MP needs about 200 MB, so the re-encoder raises `memory_limit` for that request when it is lower.
+- Every uploaded image is re-encoded (`App\Support\JpegImage`), inside the default 128M `memory_limit` (no raise):
+  - `getimagesize` reads the type and dimensions from the header first. Caps per format, because GD holds a decoded JPEG at about 4 bytes per pixel and a PNG or WebP at about 8: JPEG 16 MP, PNG and WebP 8 MP. Any other type, anything over its cap, or a file GD can't decode is `422` on the field.
+  - GD decodes from the file, resamples to the target size, frees the source, and only then applies the EXIF orientation (all 8, mirrored ones included) to the small copy. It saves a JPEG at quality 85 with no metadata, so EXIF GPS never reaches storage.
+  - Measured peaks with the framework booted (`tests/Feature/Api/V1/Me/ImageMemoryTest.php` runs each in a child process at `-d memory_limit=128M` and requires 16 MB of headroom): 16 MP square JPEG to 2048 px ~102 MB, 16 MP orientation-6 JPEG to 2048 px ~98 MB, 8 MP PNG ~79 MB, 8 MP WebP ~64 MB.
+  - Profile photo uploads are limited to 10 per user per hour. `composer.json` requires `ext-gd` and `ext-exif`.
 - Profile photos (jpg, png or webp upload, at most 5 MB) are scaled to at most 1024 px and stored on the `public` disk as `users/{ulid}/{40 random characters}.jpg`; the old photo is deleted when it is replaced. `photo_url` is the public disk URL.
 - ID and selfie images (at most 8 MB each) are scaled to at most 2048 px, so IDs stay readable, and stored on the `private` disk (its own root `storage/app/verifications`, apart from the served `local` disk; no URL, private visibility; S3 later) under `verifications/{ulid}/`. No response ever contains their paths. Phase 8 shows them to admins through short-lived signed URLs.
 - Skill labels follow the user's language (`label_en` or `label_fil`). At most 5 skills, active categories only.
-- Devices: at most 5 per user; registering a sixth drops the one seen least recently. An `fcm_token` registered to another user moves to the new user; a registration that loses a race on the same token retries once. The token is never echoed back.
+- Devices: at most 5 per user; registering a sixth drops the one seen least recently. A device records the access token it was registered with (`devices.personal_access_token_id`, null on delete, the one foreign key that is not RESTRICT). Signing out deletes that device; revoke-all deletes every device of the user, so no notice reaches a phone that is no longer theirs. An `fcm_token` registered to another user moves to the new user; a registration that loses a race on the same token retries once. The token is never echoed back.
 
 ### Verification
 

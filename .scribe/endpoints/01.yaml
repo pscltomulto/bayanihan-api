@@ -137,7 +137,7 @@ endpoints:
       device_name:
         custom: []
         name: device_name
-        description: 'Names the token, e.g. the phone model. At most 100 characters.'
+        description: 'Names the token, e.g. the phone model: letters, numbers, spaces and . _ ( ) -, at most 40 characters.'
         required: false
         example: 'Redmi Note 12'
         type: string
@@ -200,7 +200,9 @@ endpoints:
       subgroup: ''
       subgroupDescription: ''
       title: 'Sign out'
-      description: 'Deletes the token this request was made with. Other devices stay signed in.'
+      description: |-
+        Deletes the token this request was made with and the push device registered
+        with it. Other devices stay signed in.
       authenticated: true
       deprecated: false
     headers:
@@ -250,8 +252,8 @@ endpoints:
       subgroupDescription: ''
       title: 'Sign out everywhere'
       description: |-
-        Deletes every token of the account, including this one. Use it when a
-        "New sign-in" notice wasn't you.
+        Deletes every token and every push device of the account, including this
+        one. Use it when a "New sign-in" notice wasn't you.
       authenticated: true
       deprecated: false
     headers:
