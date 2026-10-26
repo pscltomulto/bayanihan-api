@@ -36,6 +36,12 @@
 - **The approximate point never shares a coordinate with the pin (lead decision, build).** A bearing near north, south, east or west keeps one coordinate almost equal to the pin's, so the public `approx_location` (served to 5 decimals) could show the pin's exact latitude or longitude. `Geo::approximate` draws distance and bearing again until both coordinates differ from the pin's by at least `Geo::MIN_AXIS_GAP_DEG` (0.0002°, about 22 m). With that gap the public value never equals the pin's at 4 or 5 decimals and never starts with its 4-decimal form. About a quarter of draws are redrawn at 100 m, fewer at 300 m; the excluded cross-shaped strip says nothing useful about the pin. An offset range too small to clear the gap (max under about 31 m) is a configuration error (`LogicException` after 100 draws). `tests/Unit/Support/GeoApproximateTest.php` proves the rule.
 - Every value except the request fields comes from the server: fee, barangay, approximate point, status, moderation, poster, version and the create key (from the header).
 
+### Feed (`TaskFeedQuery`)
+
+- With a location: `MBRContains(ST_GeomFromText(<box polygon>, 4326, 'axis-order=long-lat'), tasks.approx_location)` to use the SPATIAL index, then `ST_Distance_Sphere(approx_location, <origin>, 6371008.8) AS distance_m` with `HAVING distance_m <= radius` to trim the box corners. The radius argument is `Geo::EARTH_RADIUS_M`, so SQL distances and `Geo::distance` (task detail) agree. The feed never reads `task_locations`.
+- **No index hint (build).** `FeedQueryPlanTest` (about 600 tasks over 40 km, most not open, `ANALYZE TABLE`) shows MySQL 8.4 picks `tasks_approx_location_spatialindex` on its own for 1 km and 3 km queries, also with a category filter, so no `FORCE INDEX` was added. If a later MySQL or real data changes the plan, the fallback is `FORCE INDEX` on radius queries only, and the test stays as it is.
+- `nearest` pages with a keyset cursor `{d, id}` (base64url JSON). The distance is carried and bound as a round-trip decimal string, because PHP's string cast and PDO bind floats with 14 digits, which skipped or repeated tasks tied at a page edge. `newest` uses Laravel's cursor on (`created_at`, `id`) descending.
+
 ## Spec doc updates (owner applies to the spec doc)
 
 - `limits`: add `task_deadline_min_minutes: 60`, `task_deadline_max_days: 30`, `max_task_photos: 4`.
