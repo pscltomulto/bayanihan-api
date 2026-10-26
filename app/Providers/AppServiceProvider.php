@@ -20,6 +20,7 @@ use App\Models\LedgerEntry;
 use App\Models\ModerationWord;
 use App\Models\PaymentWebhook;
 use App\Models\PayoutAccount;
+use App\Models\PersonalAccessToken;
 use App\Models\Rating;
 use App\Models\Report;
 use App\Models\Setting;
@@ -40,7 +41,6 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
-use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use MatanYadaev\EloquentSpatial\EloquentSpatial;
 use MatanYadaev\EloquentSpatial\Enums\Srid;
@@ -88,6 +88,8 @@ class AppServiceProvider extends ServiceProvider
         if (($proxies = config('bayanihan.trusted_proxies')) !== []) {
             TrustProxies::at($proxies);
         }
+
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
         // App tokens expire after token_idle_days without use; each use rolls the window (decision 0003).
         Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $token, bool $isValid): bool {

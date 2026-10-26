@@ -98,4 +98,24 @@ class AuthController extends Controller
 
         return response()->noContent();
     }
+
+    /**
+     * Sign out everywhere
+     *
+     * Deletes every token of the account, including this one. Use it when a
+     * "New sign-in" notice wasn't you.
+     *
+     * @authenticated
+     *
+     * @response 204 scenario="Signed out on every device"
+     * @response 401 {"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}
+     */
+    public function revokeAllTokens(Request $request, AuthService $auth): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $auth->revokeAll($user);
+
+        return response()->noContent();
+    }
 }

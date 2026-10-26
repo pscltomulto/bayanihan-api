@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Enums\UserStatus;
-use App\Exceptions\Domain\AccountClosed;
 use App\Exceptions\Domain\AccountSuspended;
 use App\Models\User;
 use Closure;
@@ -11,8 +10,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Suspended users are read-only (decision 0003 #2): routes that change data
- * answer 403 ACCOUNT_SUSPENDED (ACCOUNT_CLOSED for a closed account).
+ * Suspended users are read-only (decision 0003 #2). Closed accounts never get
+ * here: RejectClosedAccount runs on every authenticated route.
  */
 class EnsureUserIsActive
 {
@@ -20,8 +19,8 @@ class EnsureUserIsActive
     {
         $user = $request->user();
 
-        if ($user instanceof User && $user->status !== UserStatus::Active) {
-            throw $user->status === UserStatus::Closed ? new AccountClosed : new AccountSuspended;
+        if ($user instanceof User && $user->status === UserStatus::Suspended) {
+            throw new AccountSuspended;
         }
 
         return $next($request);

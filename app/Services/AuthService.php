@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountClosed;
 use App\Models\User;
 use App\Models\UserStats;
+use App\Notifications\NewSignIn;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -18,6 +19,8 @@ use Illuminate\Support\Str;
 class AuthService
 {
     public const DEFAULT_TOKEN_NAME = 'app';
+
+    public const MAX_TOKENS = 10;
 
     public function __construct(
         private readonly OtpService $otp,
@@ -35,6 +38,8 @@ class AuthService
         $this->otp->verify($phone, $code, $ip);
 
         return DB::transaction(function () use ($phone, $deviceName): array {
+            $tokenName = $deviceName ?? self::DEFAULT_TOKEN_NAME;
+
             if (! OtpService::maySignIn($phone)) {
                 throw new AccountClosed;
             }
@@ -45,14 +50,20 @@ class AuthService
             if ($user === null) {
                 $user = $this->createUser($phone);
             } elseif ($user->status === UserStatus::Closed) {
+                // Re-checked under the row lock: the account may have closed since maySignIn().
                 throw new AccountClosed;
             }
 
-            $token = $user->createToken($deviceName ?? self::DEFAULT_TOKEN_NAME);
+            $token = $user->createToken($tokenName);
+            $this->pruneTokens($user);
+
+            if (! $isNew) {
+                $user->notify(new NewSignIn($tokenName));
+            }
 
             // Sanctum returns "{id}|bayn_..."; it finds the token by the hash of the part after "|".
             return ['token' => Str::after($token->plainTextToken, '|'), 'is_new' => $isNew, 'user' => $user];
-        });
+        }, attempts: 3);
     }
 
     /**
@@ -62,6 +73,28 @@ class AuthService
     {
         // The API authenticates by bearer token only (no stateful SPA sessions).
         $user->currentAccessToken()->delete();
+    }
+
+    /**
+     * Sign out every device, including the one making the request.
+     */
+    public function revokeAll(User $user): void
+    {
+        $user->tokens()->delete();
+    }
+
+    /**
+     * Keep the MAX_TOKENS most recently used tokens.
+     */
+    private function pruneTokens(User $user): void
+    {
+        $keep = $user->tokens()
+            ->orderByRaw('COALESCE(last_used_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->limit(self::MAX_TOKENS)
+            ->pluck('id');
+
+        $user->tokens()->whereNotIn('id', $keep)->delete();
     }
 
     private function createUser(string $phone): User

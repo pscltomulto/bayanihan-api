@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VerificationController;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\RejectClosedAccount;
 use App\Http\Middleware\TouchLastActive;
 use Illuminate\Support\Facades\Route;
 
@@ -16,8 +17,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('auth/otp/request', [AuthController::class, 'requestOtp'])->name('auth.otp.request');
     Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp'])->name('auth.otp.verify');
 
-    Route::middleware(['auth:sanctum', TouchLastActive::class])->group(function () {
+    Route::middleware(['auth:sanctum', RejectClosedAccount::class, TouchLastActive::class])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');
+        Route::post('auth/tokens/revoke-all', [AuthController::class, 'revokeAllTokens'])->name('auth.tokens.revoke-all');
 
         Route::get('me', [MeController::class, 'show'])->name('me.show');
         Route::post('me/devices', [DeviceController::class, 'store'])->name('me.devices.store');

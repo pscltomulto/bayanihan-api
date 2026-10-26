@@ -26,4 +26,5 @@ enum NotificationKind: string
     case CashOutFailed = 'cash_out_failed';
     case VerificationResult = 'verification_result';
     case RateReminder = 'rate_reminder';
+    case NewSignIn = 'new_sign_in';
 }
