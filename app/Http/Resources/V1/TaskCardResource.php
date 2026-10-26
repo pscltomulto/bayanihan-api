@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * A task in a list (feed, my tasks, my jobs). An allowlist: never the exact
- * pin, landmark, address, moderation, create_key or internal ids. distance_km
+ * pin, landmark, address, create_key or internal ids; moderation only in the
+ * poster's own list. distance_km
  * comes from the feed query's distance_m (null without a location).
  *
  * @property Task $resource
@@ -21,6 +22,15 @@ use Illuminate\Support\Facades\Storage;
 class TaskCardResource extends JsonResource
 {
     use TaskBlocks;
+
+    /**
+     * @param  bool  $withStatus  for the viewer's own lists (/me/tasks, /me/jobs)
+     * @param  bool  $withModeration  for the poster's own list only
+     */
+    public function __construct(Task $task, private readonly bool $withStatus = false, private readonly bool $withModeration = false)
+    {
+        parent::__construct($task);
+    }
 
     /**
      * @return array<string, mixed>
@@ -47,6 +57,8 @@ class TaskCardResource extends JsonResource
             'poster' => $this->posterBlock($task),
             'is_mine' => $request->user()?->getAuthIdentifier() === $task->poster_id,
             'created_at' => $task->created_at?->toIso8601ZuluString(),
+            'status' => $this->when($this->withStatus, fn () => $task->status->value),
+            'moderation' => $this->when($this->withModeration, fn () => $task->moderation->value),
         ];
     }
 }

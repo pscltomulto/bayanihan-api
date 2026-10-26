@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\MeTaskController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskPhotoController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -26,6 +27,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me', [MeController::class, 'show'])->name('me.show');
         Route::post('me/devices', [DeviceController::class, 'store'])->name('me.devices.store');
         Route::get('me/verification', [VerificationController::class, 'show'])->name('me.verification.show');
+        Route::get('me/tasks', [MeTaskController::class, 'tasks'])->name('me.tasks.index');
+        Route::get('me/jobs', [MeTaskController::class, 'jobs'])->name('me.jobs.index');
         Route::get('users/{ulid}', [UserController::class, 'show'])->whereUlid('ulid')->name('users.show');
         Route::get('tasks', [TaskController::class, 'index'])->middleware('throttle:feed')->name('tasks.index');
         Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->name('tasks.show');
