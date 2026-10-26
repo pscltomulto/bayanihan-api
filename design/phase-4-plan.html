@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 4 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .chg { border-color: var(--warn); color: var(--warn); }
+  .new { border-color: var(--ok); color: var(--ok); }
+  .q { border-left: 3px solid var(--warn); }
+  .warn { color: var(--warn); } .ok { color: var(--ok); } .neg { color: var(--neg); }
+  .m { font-weight:700; font-family: ui-monospace, monospace; }
+  .get { color: var(--ok); } .post { color: var(--gold); } .del { color: var(--neg); } .put, .patch { color: #8fb3e0; }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; }
+  .step { flex:1 1 170px; background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
+  .step b { display:block; color: var(--gold); margin-bottom:4px; }
+  .arrow { align-self:center; color: var(--muted); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: var(--gold); }
+  .yes { color: var(--ok); font-weight:600; } .no { color: var(--neg); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 4: Tasks and locations</h1>
+  <p class="muted">Run <code>phase-4</code> · branch <code>team/phase-4</code> (from <code>team/phase-3</code> <code>cc9f7bc</code>) · first money-moving API surface: posting a task locks points in escrow.</p>
+
+  <div class="card">
+    <strong>Done when:</strong> tests prove the exact pin never leaks, refunds are correct, held tasks are hidden from the feed, and the feed query uses the spatial index (an <code>EXPLAIN</code> test).
+    <p class="muted" style="margin-bottom:0">Not in this phase: applying and choosing a worker (Phase 5), start, proof, confirm, the expiry job and setting <code>hidden_at</code> (Phase 6), the admin screen that clears or hides held tasks (Phase 8), and editing a posted task.</p>
+  </div>
+
+  <h2>1. Scope</h2>
+  <div class="wrap"><table>
+    <tr><th>Piece</th><th>What gets built</th></tr>
+    <tr><td><code>TaskService::create</code></td><td>Checks the tier limit, the minimum points, the deadline window, the open-task limit and the keyword filter. Then it computes the fee, picks the nearest active barangay, makes the fixed approximate point, saves the task and its exact pin, and locks the points through <code>WalletService::lockForTask</code>. All of this runs in <strong>one transaction</strong>.</td></tr>
+    <tr><td><code>TaskService::addPhoto</code></td><td>At most 4 <code>task</code> photos, re-encoded with <code>JpegImage</code>, which strips EXIF data including GPS.</td></tr>
+    <tr><td><code>TaskService::cancel</code></td><td>Only an <code>open</code> task can be cancelled. The service locks the row, checks the status, bumps <code>version</code> and refunds the full amount through <code>WalletService::refundPoster</code>.</td></tr>
+    <tr><td><code>TaskFeedQuery</code></td><td>A bounding box (<code>MBRContains</code>, which uses the spatial index) plus <code>ST_Distance_Sphere</code>. Filters: radius, category, barangay, minimum points. Sorts: nearest or newest. Paged with a cursor.</td></tr>
+    <tr><td><code>BarangayLocator</code>, <code>Geo</code></td><td>Finds the nearest active barangay center and checks the service area. Also does the 100–300 m offset and the bounding-box math. No geocoding API.</td></tr>
+    <tr><td><code>ModerationFilter</code></td><td>Matches <code>moderation_words</code> (lists <code>en</code>, <code>fil</code>, <code>ceb</code>). A <code>block</code> word gives 422. A <code>review</code> word sets <code>moderation = held</code>.</td></tr>
+    <tr><td><code>TaskPolicy</code>, Resources</td><td><code>TaskCardResource</code> (feed and lists), <code>TaskResource</code> (detail), and an exact-pin block that is added only for allowed viewers.</td></tr>
+  </table></div>
+
+  <h3>Settings this phase reads (from <code>SettingSeeder</code>)</h3>
+  <div class="wrap"><table>
+    <tr><th>Key</th><th>Value</th><th>Used for</th></tr>
+    <tr><td><code>fees.rate_percent</code> / <code>fees.min</code></td><td>5 / 10</td><td><code>fee = max(intdiv(points × 5, 100), 10)</code>, set once at posting (<code>FeeCalculator::taskFee</code>)</td></tr>
+    <tr><td><code>limits.task_min</code></td><td>50</td><td>Lowest offer</td></tr>
+    <tr><td><code>limits.tier1_max_task</code> / <code>limits.tier2_max_task</code></td><td>1000 / 5000</td><td>Highest offer per tier. Tier 0 can't post.</td></tr>
+    <tr><td><code>limits.max_open_tasks_per_user</code></td><td>5</td><td>Most open tasks one poster can have at a time</td></tr>
+    <tr><td><code>location.approx_offset_min_m</code> / <code>_max_m</code></td><td>100 / 300</td><td>How far the public point moves from the pin. The max (300) is also the radius of the circle the app draws.</td></tr>
+    <tr><td><span class="badge new">new</span> <code>limits.task_deadline_min_minutes</code></td><td>60</td><td>Deadline at least 1 hour ahead (database.md)</td></tr>
+    <tr><td><span class="badge new">new</span> <code>limits.task_deadline_max_days</code></td><td>30</td><td>Deadline at most 30 days ahead (database.md)</td></tr>
+    <tr><td><span class="badge new">new</span> <code>limits.max_task_photos</code></td><td>4</td><td>Photos per task (spec §5.2)</td></tr>
+  </table></div>
+  <p class="muted">The new keys are added by <code>SettingSeeder</code>, which merges missing keys and never overwrites values you already changed. <code>timers.pin_hide_days</code> (7) is only read in Phase 6, when <code>hidden_at</code> is set.</p>
+
+  <h2>2. Endpoints (<code>/api/v1</code>, JSON, Sanctum token)</h2>
+  <div class="wrap"><table>
+    <tr><th>Method · path</th><th>Who</th><th>Input</th><th>Success</th><th>Errors</th></tr>
+    <tr><td><span class="m post">POST</span> /tasks</td><td>active, tier ≥ 1</td><td><code>title, description, category, points, deadline_at, lat, lng, location_source, landmark?, address_text?, barangay?</code> + header <code>Idempotency-Key</code></td><td>201 Task (with <code>location</code>), or 200 on a replayed key</td><td>403 <code>TIER_TOO_LOW</code> / <code>ACCOUNT_SUSPENDED</code> · 422 <code>VALIDATION_FAILED</code> / <code>POINTS_OVER_TIER_LIMIT</code> / <code>CONTENT_BLOCKED</code> / <code>OUTSIDE_SERVICE_AREA</code> · 409 <code>LIMIT_REACHED</code> / <code>INSUFFICIENT_POINTS</code> / <code>IDEMPOTENCY_CONFLICT</code></td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/photos</td><td>poster, active</td><td>multipart <code>photo</code>: jpg, png or webp, up to 5 MB, one per request</td><td>201 <code>{ulid, url, sort}</code></td><td>403 · 404 · 409 <code>LIMIT_REACHED</code> (already 4) / <code>INVALID_TRANSITION</code> (not open) · 422 · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /tasks</td><td>any signed-in user</td><td><code>lat, lng, radius_km (1|3|5|10), category, barangay, min_points, sort (nearest|newest), cursor, per_page</code></td><td>200 <code>{data: [TaskCard], meta: {next_cursor}}</code></td><td>422 (for example <code>sort=nearest</code> without <code>lat</code>/<code>lng</code>) · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /tasks/{ulid}</td><td>see the visibility rules</td><td><code>lat?, lng?</code> (for <code>distance_km</code>)</td><td>200 Task (<code>location</code> only for the poster, or the accepted worker until <code>hidden_at</code>)</td><td>404 (held, hidden, deleted, or not visible to you)</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/cancel</td><td>poster, active</td><td>—</td><td>200 Task (<code>status: cancelled</code>)</td><td>403 · 404 · 409 <code>INVALID_TRANSITION</code> (not open)</td></tr>
+    <tr><td><span class="m get">GET</span> /me/tasks</td><td>signed in</td><td><code>status?</code> (open | active | completed | cancelled), <code>cursor</code></td><td>200 <code>{data: [TaskCard + moderation], meta}</code></td><td>422</td></tr>
+    <tr><td><span class="m get">GET</span> /me/jobs</td><td>signed in</td><td><code>status?</code> (active | completed | cancelled), <code>cursor</code></td><td>200 <code>{data: [TaskCard], meta}</code></td><td>422</td></tr>
+    <tr><td><span class="m get">GET</span> /tasks/quote <span class="badge chg">Q15</span></td><td>signed in</td><td><code>points</code></td><td>200 <code>{points, fee, worker_receives, available, max_points}</code></td><td>422</td></tr>
+  </table></div>
+  <p class="muted"><em>active</em> means not suspended (the existing <code>EnsureUserIsActive</code> middleware). Lists are newest first with Laravel cursor pagination. <code>sort=nearest</code> uses a keyset cursor on <code>(distance_m, id)</code>. <code>per_page</code> defaults to 20 and is at most 50. Photo uploads: 30 per user per hour. Feed: 120 requests per user per minute.</p>
+
+  <h3>Request and response examples</h3>
+  <div class="grid">
+    <div>
+      <details open><summary><span class="m post">POST</span> /tasks: request</summary>
+<pre>Idempotency-Key: 6f1c2a9e-3b7d-4e0a-9c51-2d8f4b7a1e03
+
+{ "title": "Hugas ng kotse sa Rizal Boulevard",
+  "description": "Isang sedan, labas lang. May tubig at sabon dito.",
+  "category": "car_wash",
+  "points": 300,
+  "deadline_at": "2026-10-28T09:00:00Z",
+  "lat": 9.30712, "lng": 123.30891,
+  "location_source": "gps",
+  "landmark": "Blue gate beside the sari-sari store",
+  "address_text": "Purok 3, Daro" }</pre></details>
+      <details open><summary>201: Task, as the poster sees it</summary>
+<pre>{ "data": {
+  "ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8",
+  "title": "Hugas ng kotse sa Rizal Boulevard",
+  "description": "Isang sedan, labas lang. May tubig at sabon dito.",
+  "category": { "key": "car_wash", "label": "Car wash", "icon": "local_car_wash" },
+  "points": 300, "fee": 15, "worker_receives": 285,
+  "barangay": { "key": "daro", "name": "Daro" },
+  "approx_location": { "lat": 9.30889, "lng": 123.30702, "radius_m": 300 },
+  "distance_km": null,
+  "deadline_at": "2026-10-28T09:00:00Z",
+  "status": "open", "moderation": "clean",
+  "applicant_count": 0, "applications_open": true,
+  "photos": [],
+  "poster": { "ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.",
+              "photo_url": "https://…/users/01JB…/k3J9….jpg",
+              "verified": false, "rating_avg": "4.7", "rating_count": 9 },
+  "my_role": "poster",
+  "location": { "lat": 9.30712, "lng": 123.30891,
+                "landmark": "Blue gate beside the sari-sari store",
+                "address_text": "Purok 3, Daro" },
+  "cancel_reason": null, "cancelled_at": null,
+  "created_at": "2026-10-26T03:14:00Z" } }</pre></details>
+    </div>
+    <div>
+      <details open><summary><span class="m get">GET</span> /tasks?lat=9.3068&amp;lng=123.3054&amp;radius_km=3&amp;sort=nearest</summary>
+<pre>{ "data": [
+  { "ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8",
+    "title": "Hugas ng kotse sa Rizal Boulevard",
+    "category": { "key": "car_wash", "label": "Car wash", "icon": "local_car_wash" },
+    "points": 300,
+    "barangay": { "key": "daro", "name": "Daro" },
+    "approx_location": { "lat": 9.30889, "lng": 123.30702, "radius_m": 300 },
+    "distance_km": 0.3,
+    "deadline_at": "2026-10-28T09:00:00Z",
+    "applicant_count": 0, "applications_open": true,
+    "cover_photo_url": null,
+    "poster": { "ulid": "01JB3X…", "display_name": "Ana R.", "photo_url": null,
+                "verified": false, "rating_avg": "4.7", "rating_count": 9 },
+    "is_mine": false,
+    "created_at": "2026-10-26T03:14:00Z" },
+  { "ulid": "01JBF7A1C3E5G7J9K1M3N5P7Q9",
+    "title": "Laba ng 2 basket na damit",
+    "category": { "key": "laundry", "label": "Laundry", "icon": "local_laundry_service" },
+    "points": 150, "barangay": { "key": "piapi", "name": "Piapi" },
+    "approx_location": { "lat": 9.31402, "lng": 123.30155, "radius_m": 300 },
+    "distance_km": 1.2, "…": "…" } ],
+  "meta": { "next_cursor": "eyJkaXN0YW5jZV9tIjoxMTk4LCJpZCI6NDF9", "per_page": 20 } }</pre>
+      <p class="muted">A TaskCard never has <code>location</code>, <code>landmark</code>, <code>address_text</code>, <code>moderation</code>, <code>fee</code> internals, the worker, or any internal id. A test checks the keys against an allowlist.</p></details>
+      <details><summary>Error examples</summary>
+<pre>{ "message": "Tier 1 accounts can offer up to 1,000 points. Verify your ID to offer up to 5,000.",
+  "code": "POINTS_OVER_TIER_LIMIT", "errors": { "points": ["…"], "max": 1000 } }
+
+{ "message": "This post contains words that are not allowed.",
+  "code": "CONTENT_BLOCKED", "errors": { "fields": ["description"] } }
+
+{ "message": "You already have 5 open tasks.",
+  "code": "LIMIT_REACHED", "errors": { "limit": "max_open_tasks_per_user", "max": 5 } }
+
+{ "message": "Only an open task can be cancelled.",
+  "code": "INVALID_TRANSITION", "errors": { "status": "assigned" } }
+
+{ "message": "That spot is outside the area we serve.",
+  "code": "OUTSIDE_SERVICE_AREA", "errors": {} }</pre>
+      <p class="muted">A blocked post never says which word matched (<code>moderation_words</code> are never exposed).</p></details>
+    </div>
+  </div>
+
+  <h2>3. <code>TaskService::create</code></h2>
+<pre class="mermaid">flowchart TD
+  A[POST /tasks + Idempotency-Key] --> B{FormRequest shape OK?}
+  B -- no --> E422[422 VALIDATION_FAILED]
+  B -- yes --> T[DB::transaction, 3 attempts]
+  T --> U[lock users row of poster FOR UPDATE]
+  U --> K{create_key already used by this poster?}
+  K -- same payload --> R200[200 existing task, no new rows]
+  K -- other payload --> C409[409 IDEMPOTENCY_CONFLICT]
+  K -- new --> S{status active and tier >= 1?}
+  S -- no --> F403[403 TIER_TOO_LOW / ACCOUNT_SUSPENDED]
+  S -- yes --> P{points >= limits.task_min 50<br/>and <= tier max 1000 / 5000?}
+  P -- below min --> E422
+  P -- over tier --> PT[422 POINTS_OVER_TIER_LIMIT]
+  P -- ok --> D{deadline in now+60 min .. now+30 days?}
+  D -- no --> E422
+  D -- yes --> O{open tasks of poster < 5?}
+  O -- no --> L409[409 LIMIT_REACHED]
+  O -- yes --> M{ModerationFilter: title, description, landmark, address_text}
+  M -- block --> CB[422 CONTENT_BLOCKED, nothing written]
+  M -- review --> H[moderation = held]
+  M -- clean --> CL[moderation = clean]
+  H --> FEE
+  CL --> FEE[fee = max of intdiv points x 5 / 100 and 10]
+  FEE --> BG{nearest active barangay center<br/>within its radius_m?}
+  BG -- no --> OA[422 OUTSIDE_SERVICE_AREA]
+  BG -- yes --> AP[approx_location = pin moved random_int 100..300 m<br/>at a random bearing, fixed forever]
+  AP --> INS[insert tasks status open version 0<br/>insert task_locations exact pin, landmark, address]
+  INS --> W[WalletService::lockForTask<br/>locks task row, then poster wallet]
+  W -- available too low --> IP[409 INSUFFICIENT_POINTS, whole transaction rolls back]
+  W -- ok --> OK[commit, 201 Task]</pre>
+  <div class="flow">
+    <div class="step"><b>Why lock the user row</b>Two posts sent at the same moment could both count 4 open tasks and both insert. Locking the poster's <code>users</code> row first makes those requests run one at a time. The lock order is <em>user → task → wallets</em>, which keeps WalletService's rule (record row, then wallets in ascending <code>user_id</code>).</div>
+    <div class="step"><b>All or nothing</b>A blocked word, a pin outside the area or a balance that is too low leaves no task, no pin and no ledger row. WalletService exceptions are never caught; the outer transaction aborts (decision 0002, nesting contract).</div>
+    <div class="step"><b>Server-derived only</b>The fee, barangay, approximate point, status, moderation, tier limit and poster all come from the server. The client's <code>fee</code>, <code>status</code> or <code>poster</code> fields are ignored or rejected (golden rule 8).</div>
+  </div>
+
+  <h2>4. Cancel and refund</h2>
+<pre class="mermaid">flowchart TD
+  A[POST /tasks/ulid/cancel] --> P{TaskPolicy: viewer is poster?}
+  P -- task hidden from viewer --> N404[404]
+  P -- not poster --> F403[403 FORBIDDEN]
+  P -- poster --> T[DB::transaction, 3 attempts]
+  T --> L[lock task row FOR UPDATE, re-read status and version]
+  L --> S{status}
+  S -- cancelled by poster already --> RP[200 current task, no ledger rows: replay]
+  S -- assigned / in_progress / proof / disputed / completed --> I409[409 INVALID_TRANSITION]
+  S -- open, clean or held --> U[UPDATE tasks SET status cancelled, cancel_reason poster_cancelled,<br/>cancelled_at now, applications_open false, version + 1<br/>WHERE id and status open and version]
+  U --> W[WalletService::refundPoster: key settle:task:id]
+  W --> OK[commit, 200 Task]</pre>
+  <p class="muted">Cancelling after a worker is accepted (both sides agree, or no-start) belongs to Phases 5–7. Phase 4 allows only <code>open → cancelled</code>.</p>
+
+  <h2>5. Money flow</h2>
+  <div class="wrap"><table>
+    <tr><th>Event</th><th>Key (derived in WalletService)</th><th>Ledger rows (one <code>group_ulid</code>)</th><th>Sum</th></tr>
+    <tr><td>Ana posts a ₱300 car wash (fee 15)</td><td><code>lock:task:{id}:1</code>, <code>:2</code></td><td><code>escrow_lock</code> Ana · available <span class="neg">−300</span><br><code>escrow_lock</code> Ana · locked <span class="ok">+300</span></td><td>0</td></tr>
+    <tr><td>Ana cancels while it is still open</td><td><code>settle:task:{id}:1</code>, <code>:2</code></td><td><code>refund</code> Ana · locked <span class="neg">−300</span><br><code>refund</code> Ana · available <span class="ok">+300</span></td><td>0</td></tr>
+    <tr><td class="muted">(Phase 6) worker paid instead</td><td class="muted"><code>settle:task:{id}</code></td><td class="muted"><code>escrow_release</code> Ana · locked −300 · <code>task_payout</code> worker +285 · <code>platform_fee</code> platform +15</td><td class="muted">0</td></tr>
+  </table></div>
+  <div class="grid">
+    <div class="card"><h3>Example balances</h3>Ana's available is 1,200 (from a credited fake cash-in).<br>After posting: available <strong>900</strong>, locked <strong>300</strong>.<br>After cancelling: available <strong>1,200</strong>, locked <strong>0</strong>. <code>ledger:check</code> stays clean.<br>A ₱150 laundry task has fee <strong>10</strong> (5% is 7, so the ₱10 minimum applies). ₱1,000 has fee <strong>50</strong>.</div>
+    <div class="card"><h3>Idempotency, two layers</h3><strong>Request:</strong> <code>POST /tasks</code> requires an <code>Idempotency-Key</code> header. It is stored as <code>tasks.create_key</code>, unique per poster (Q1). A retried request returns the same task and creates no second task and no second lock.<br><strong>Ledger:</strong> WalletService derives <code>lock:task:{id}</code> and <code>settle:task:{id}</code>, so a task is locked once and settled once whatever the caller does. A second cancel replays and never refunds twice.</div>
+  </div>
+
+  <h2>6. Exact-pin privacy</h2>
+  <div class="wrap"><table>
+    <tr><th>Viewer</th><th>Feed / lists</th><th><code>GET /tasks/{ulid}</code></th><th>Exact pin, landmark, address</th></tr>
+    <tr><td>Poster</td><td>Own tasks in <code>/me/tasks</code>, every status and moderation state</td><td>Always</td><td class="yes">Yes, in the detail view only</td></tr>
+    <tr><td>Accepted worker (<code>tasks.worker_id</code>)</td><td><code>/me/jobs</code></td><td>Always</td><td class="yes">Yes while <code>hidden_at</code> is null or in the future</td></tr>
+    <tr><td>Accepted worker after <code>hidden_at</code></td><td><code>/me/jobs</code></td><td>Yes</td><td class="no">No</td></tr>
+    <tr><td>Anyone else, applicants included</td><td>Feed: <code>open</code> + <code>clean</code> only</td><td>Only when <code>open</code> + <code>clean</code> (Q10); otherwise 404</td><td class="no">Never</td></tr>
+    <tr><td>Admins</td><td colspan="3">Phase 8 console, through the same policy (not reachable from the app API)</td></tr>
+  </table></div>
+  <ul>
+    <li><code>task_locations</code> is never eager-loaded. <code>Task::$hidden</code> already lists <code>location</code>, and <code>TaskLocation::$hidden</code> lists the pin, landmark and address. Only <code>TaskResource</code> adds a <code>location</code> block, and only when <code>TaskPolicy::viewExactLocation</code> allows it.</li>
+    <li>The feed SQL touches only <code>tasks.approx_location</code>; it never joins <code>task_locations</code>. <code>distance_km</code> is measured to the approximate point and rounded to 0.1 km.</li>
+    <li>The offset uses <code>random_int</code> (a secure random source) for both distance and bearing. It is stored once and never recomputed, so averaging repeated requests reveals nothing.</li>
+    <li>Uploaded photos lose all EXIF data, GPS included (<code>JpegImage</code>). Photos are public with the listing, and the app should warn posters not to show a house number.</li>
+    <li><strong>Tests:</strong> for every endpoint and every viewer role, the raw JSON is searched for the exact latitude and longitude (to 4 and 5 decimals), the landmark and the address text. The approximate point is checked to be 100–300 m from the pin with <code>ST_Distance_Sphere</code>. Error bodies and validation messages are checked too.</li>
+  </ul>
+
+  <h2>7. Feed query</h2>
+<pre>SELECT tasks.*,
+       ST_Distance_Sphere(tasks.approx_location,
+         ST_GeomFromText('POINT(123.3054 9.3068)', 4326, 'axis-order=long-lat')) AS distance_m
+FROM tasks
+WHERE tasks.status = 'open' AND tasks.moderation = 'clean'
+  AND tasks.deleted_at IS NULL AND tasks.deadline_at &gt; NOW()
+  AND MBRContains(
+        ST_GeomFromText('POLYGON((123.2780 9.2798, 123.3328 9.2798, 123.3328 9.3338,
+                                  123.2780 9.3338, 123.2780 9.2798))', 4326, 'axis-order=long-lat'),
+        tasks.approx_location)                -- 3 km box: uses SPATIAL(approx_location)
+  [AND tasks.category_id = ?] [AND tasks.barangay_id = ?] [AND tasks.points &gt;= ?]
+HAVING distance_m &lt;= 3000                    -- trims the box corners to the circle
+   [AND (distance_m &gt; :d OR (distance_m = :d AND tasks.id &gt; :id))]   -- nearest cursor
+ORDER BY distance_m, tasks.id
+LIMIT 21;</pre>
+  <div class="grid">
+    <div class="card"><h3>Why this shape</h3>The box is <code>Δlat = r / 111,320</code> and <code>Δlng = r / (111,320 · cos lat)</code>, built from four corners. database.md's sample uses <code>ST_Buffer</code> on SRID 4326, which MySQL does not reliably support, so the corners are used instead, as database.md itself suggests. Every geometry literal uses <code>'axis-order=long-lat'</code>, the same form the spatial package writes, so latitude and longitude can never be swapped. A test checks a known distance (about 1.25 km between two fixed Dumaguete points) to prove it.</div>
+    <div class="card"><h3>EXPLAIN proof</h3><code>FeedQueryPlanTest</code> seeds about 600 tasks spread across 40 km, most of them not open, runs <code>ANALYZE TABLE tasks</code>, then <code>EXPLAIN</code>s the exact SQL the builder produces and asserts <code>key = tasks_approx_location_spatialindex</code> for a radius query. <code>ANALYZE TABLE</code> commits the open transaction, so this test runs with <code>DatabaseTruncation</code> (like <code>tests/Concurrency</code>), not <code>RefreshDatabase</code>. If the optimizer still picks a B-tree index, the fallback is <code>FORCE INDEX</code> on radius queries only, recorded in decision 0004.</div>
+    <div class="card"><h3>Without a location</h3>If the phone's location permission is denied, <code>lat</code>/<code>lng</code> are left out: the sort is <code>newest</code> (index <code>status, moderation, created_at</code>), the feed is filtered by barangay or category, and <code>distance_km</code> is null. Sending <code>radius_km</code> or <code>sort=nearest</code> without a location gives 422. The location is never stored (spec §5.11, "Near me").</div>
+  </div>
+
+  <h2>8. Build tasks (one commit each, tests first)</h2>
+  <div class="wrap"><table>
+    <tr><th>#</th><th>Task</th><th>Files</th><th>Tests</th></tr>
+    <tr><td>1</td><td>Decision record 0004, new <code>limits</code> keys, domain exceptions</td><td><code>docs/decisions/0004-phase-4-tasks.md</code>, <code>SettingSeeder</code>, <code>app/Exceptions/Domain/{InvalidTransition, LimitReached, ContentBlocked, OutsideServiceArea, PointsOverTierLimit}.php</code></td><td>Seeder merges the 3 keys without overwriting; each exception renders <code>{message, code, errors}</code> with its status</td></tr>
+    <tr><td>2</td><td><code>tasks.create_key</code> migration (Q1)</td><td>new migration, <code>Task</code> model (hidden, not fillable), <code>TaskFactory</code></td><td>Schema test: nullable VARCHAR(64), UNIQUE(<code>poster_id</code>, <code>create_key</code>)</td></tr>
+    <tr><td>3</td><td><code>Geo</code> + <code>BarangayLocator</code></td><td><code>app/Support/Geo.php</code>, <code>app/Services/BarangayLocator.php</code></td><td>Unit tests: an offset lands 100–300 m away at any bearing; box corners; km rounding. Feature tests: nearest active barangay, inactive ones skipped, a point outside every radius is refused, the axis-order known-distance check</td></tr>
+    <tr><td>4</td><td><code>ModerationFilter</code></td><td><code>app/Services/ModerationFilter.php</code>, <code>ModerationWord</code> (cache flush on save or delete)</td><td>Whole word and phrase, case-insensitive, all 3 lists; block wins over review; no partial-word false positives; the cache updates after a word is added</td></tr>
+    <tr><td>5</td><td><code>TaskService::create</code> + <code>POST /tasks</code></td><td><code>TaskService</code>, <code>StoreTaskRequest</code>, <code>TaskController@store</code>, <code>TaskResource</code>, <code>TaskPolicy</code>, <code>routes/api.php</code></td><td>Every rule in §3. Ledger group sums to 0. Balances are right. A refused post leaves no rows. Idempotent replay and conflict. Held vs clean. Fee table</td></tr>
+    <tr><td>6</td><td>Concurrency: parallel posts</td><td><code>tests/Support/task-op.php</code>, <code>tests/Concurrency/TaskConcurrencyTest.php</code></td><td>8 processes post at once with a balance for 3 tasks and a limit of 5: exactly 3 succeed. 8 posts with one key: 1 task. Two cancels at once: 1 refund. <code>ledger:check</code> is clean</td></tr>
+    <tr><td>7</td><td>Photos: <code>POST /tasks/{ulid}/photos</code></td><td><code>TaskService::addPhoto</code>, <code>StoreTaskPhotoRequest</code>, <code>TaskPhotoController</code>, the <code>task-photo-uploads</code> limiter</td><td>Re-encoded with EXIF GPS gone; a 5th photo gives 409; only the poster; not open gives 409; the stored file is deleted if the database write fails; 31st upload in an hour gives 429</td></tr>
+    <tr><td>8</td><td><code>GET /tasks/{ulid}</code> + exact-pin gate</td><td><code>TaskController@show</code>, <code>TaskPolicy::view / viewExactLocation</code>, <code>TaskResource</code></td><td>The full viewer matrix in §6, including <code>hidden_at</code> past, future and null; held and hidden give 404 to strangers; JSON is searched for the pin</td></tr>
+    <tr><td>9</td><td>Feed <code>GET /tasks</code></td><td><code>app/Queries/TaskFeedQuery.php</code>, <code>TaskFeedRequest</code>, <code>TaskCardResource</code>, the <code>feed</code> limiter</td><td>Each radius; category, barangay and min_points filters; nearest and newest; cursor pages with no duplicates or gaps; held, hidden, non-open, past-deadline and deleted tasks are left out; 422 rules; TaskCard key allowlist</td></tr>
+    <tr><td>10</td><td>Feed <code>EXPLAIN</code> test</td><td><code>tests/QueryPlan/FeedQueryPlanTest.php</code>, <code>tests/Pest.php</code>, <code>phpunit.xml</code> suite</td><td>The spatial index is used for a radius query</td></tr>
+    <tr><td>11</td><td>Cancel <code>POST /tasks/{ulid}/cancel</code></td><td><code>TaskService::cancel</code>, <code>TaskController@cancel</code></td><td>Refund group sums to 0; balances restored; status, reason, <code>cancelled_at</code> and <code>version</code> + 1; non-open gives 409 for each status; non-poster gives 403; a held task can be cancelled; a retry gives one refund</td></tr>
+    <tr><td>12</td><td><code>GET /me/tasks</code>, <code>GET /me/jobs</code></td><td><code>MeTaskController</code>, <code>TaskCardResource</code></td><td>Only the viewer's tasks; status filters; held and cancelled tasks show up for the poster; no pin in lists</td></tr>
+    <tr><td>13</td><td>Fee quote (if Q15 = yes), Scribe annotations, docs regenerated</td><td>controllers, <code>.scribe/</code></td><td>The quote matches <code>FeeCalculator</code>; <code>scribe:generate</code> runs clean; Pint, Larastan and the full suite pass</td></tr>
+  </table></div>
+
+  <h2>9. Where the docs and the code disagree (flagged, not fixed silently)</h2>
+  <ul>
+    <li><strong>Photos at create time:</strong> spec §8 says <code>TaskService::create</code> "saves task, exact location and photos". BUILD_PLAN has a separate <code>POST /tasks/{ulid}/photos</code>. This plan follows BUILD_PLAN, so a task goes live before its photos are uploaded.</li>
+    <li><strong>Barangay override:</strong> spec §5.11 says the barangay "can be changed"; BUILD_PLAN says to pick the nearest one (Q3).</li>
+    <li><strong>Feed sample SQL</strong> (database.md) uses <code>ST_Buffer</code> on SRID 4326 and <code>ST_SRID(POINT(lng, lat), 4326)</code>. This plan uses a polygon built from four corners and an explicit <code>axis-order=long-lat</code> instead.</li>
+    <li><strong>Description length:</strong> database.md says 20–1,000 characters; the spec says only "max 1,000" (Q18).</li>
+    <li><strong>Deadline window</strong> (1 hour to 30 days) appears only in a database.md column note and not in any setting (Q5).</li>
+    <li><strong><code>user_stats.tasks_posted</code></strong> means "completed as poster", so posting does <em>not</em> increase it.</li>
+    <li><strong><code>INSUFFICIENT_POINTS</code></strong> already renders as 409 (Phase 2 code). The plan keeps that rather than switching to 422.</li>
+    <li><strong><code>applications_closed_reason</code></strong> has no <code>cancelled</code> value (Q17).</li>
+    <li><strong>Request-level idempotency</strong> needs storage that database.md doesn't have (Q1).</li>
+  </ul>
+
+  <h2>10. Questions for you (recommended default in bold)</h2>
+  <div class="card q">
+    <ol>
+      <li><strong>Double-tap protection on posting.</strong> A retried <code>POST /tasks</code> would create a second task and lock the points twice, because the ledger key is per task. Recommended: <strong>require an <code>Idempotency-Key</code> header and store it in a new column <code>tasks.create_key</code> (unique per poster). The same key with the same title, points, category and deadline returns the existing task. The same key with different values gives 409.</strong></li>
+      <li><strong>Cancelling twice.</strong> If the app retries a cancel that already went through: <strong>return 200 with the cancelled task and write nothing</strong>. A cancel of a task in any other non-open status gives 409.</li>
+      <li><strong>Changing the barangay.</strong> <strong>Optional <code>barangay</code> key. It is accepted only when it is active and the pin lies within that barangay's <code>radius_m</code>; otherwise the nearest barangay is used.</strong> This lets posters near a boundary correct it without spoofing a far-away barangay.</li>
+      <li><strong>Service area.</strong> database.md says the pin must fall inside an active barangay's area. <strong>Refuse pins farther than <code>radius_m</code> from every active center (422 <code>OUTSIDE_SERVICE_AREA</code>).</strong> Note: the placeholder grid (centers about 1.33 km apart, radius 800 m) leaves gaps of up to about 140 m between barangays. Please load the surveyed centers and radii before launch, or tell us to raise the placeholder radius to 1,000 m.</li>
+      <li><strong>Deadline window in settings.</strong> <strong>Add <code>limits.task_deadline_min_minutes = 60</code> and <code>limits.task_deadline_max_days = 30</code></strong> so you can tune them like the other limits.</li>
+      <li><strong>What counts as an "open task" for the limit of 5?</strong> <strong>Status <code>open</code> only (held ones included).</strong> The alternative is every unfinished task (assigned, in progress and so on), which is stricter.</li>
+      <li><strong>Offer above the tier limit.</strong> <strong>422 <code>POINTS_OVER_TIER_LIMIT</code> with the max, so the app can say "Verify your ID to post up to ₱5,000"</strong>, rather than a generic validation error.</li>
+      <li><strong>Keyword matching.</strong> <strong>Whole words and phrases, case-insensitive, punctuation ignored, all three lists (en, fil, ceb) whatever the user's language. Applied to title, description, landmark and address. A block word beats a review word. Blocked attempts are not stored.</strong></li>
+      <li><strong>Photos.</strong> <strong>One photo per request, up to 4 per task, uploaded while the task is open (held included). Stored on the public disk at most 1,600 px wide, 5 MB upload limit, 30 uploads per hour.</strong> No delete endpoint in this phase.</li>
+      <li><strong>Who can open a task page.</strong> <strong>Others see a task only while it is <code>open</code> and <code>clean</code>; otherwise 404.</strong> The poster and the accepted worker always see it. Phase 5 adds applicants.</li>
+      <li><strong>Own tasks in the feed.</strong> <strong>Shown, with <code>is_mine: true</code></strong>, so the app can label them or hide them on the device.</li>
+      <li><strong>Feed defaults.</strong> <strong>A radius of 5 km when a location is sent; the newest sort when none is sent.</strong></li>
+      <li><strong>Location in the URL.</strong> <code>GET /tasks?lat=&amp;lng=</code> puts the user's position in the web server access logs. <strong>Keep GET, and in Phase 10 strip query strings from the access logs for <code>/api/v1/tasks</code>.</strong> The alternative is a <code>POST /tasks/search</code>.</li>
+      <li><strong>Paging by distance.</strong> <strong>A keyset cursor on <code>(distance_m, id)</code>, 20 per page.</strong> A cursor stays valid even if the user moves, but the order may shift a little.</li>
+      <li><strong>Fee summary before posting</strong> (spec §5.2 "show a summary"). <strong>Add <code>GET /tasks/quote?points=</code></strong> so the app shows the fee the server will charge, not its own calculation.</li>
+      <li><strong>Cancel stats.</strong> <strong>Cancelling an open task with no worker does not increase <code>user_stats.tasks_cancelled</code></strong>; that counter is kept for cancels after a worker was accepted.</li>
+      <li><strong>Applications on cancel.</strong> <strong>Set <code>applications_open = false</code> and leave the closed reason null</strong> (the enum has no <code>cancelled</code> value). Or tell us to add one.</li>
+      <li><strong>Text lengths.</strong> <strong>Title 5–60 characters, description 20–1,000 (database.md), landmark ≤ 120, address ≤ 200.</strong></li>
+      <li><strong>Past-deadline tasks before the expiry job exists</strong> (Phase 6). <strong>Leave them out of the feed (<code>deadline_at &gt; now</code>), and still let the poster cancel them for a full refund.</strong></li>
+      <li><strong>Suspended poster's open tasks.</strong> <strong>Leave them as they are now; Phase 8's suspend action decides whether to hide or cancel them.</strong> Filtering them in the feed would need a join that slows the spatial query.</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Comment anywhere on the page, then approve. If you approve without changes, every default in bold applies.</p>
+  </div>
+</main>
+</body>
+</html>
