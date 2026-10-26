@@ -20,16 +20,16 @@ class StoreTaskRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'min:5', 'max:60'],
-            'description' => ['required', 'string', 'min:20', 'max:1000'],
+            'title' => ['required', 'string', 'not_regex:/\p{Cf}/u', 'min:5', 'max:60'],
+            'description' => ['required', 'string', 'not_regex:/\p{Cf}/u', 'min:20', 'max:1000'],
             'category' => ['required', 'string', Rule::exists('categories', 'key')->where('active', true)],
             'points' => ['required', 'integer'],
             'deadline_at' => ['required', 'date_format:Y-m-d\TH:i:sp'],
             'lat' => ['required', 'numeric', 'between:-90,90'],
             'lng' => ['required', 'numeric', 'between:-180,180'],
             'location_source' => ['required', Rule::enum(LocationSource::class)],
-            'landmark' => ['nullable', 'string', 'max:120'],
-            'address_text' => ['nullable', 'string', 'max:200'],
+            'landmark' => ['nullable', 'string', 'not_regex:/\p{Cf}/u', 'max:120'],
+            'address_text' => ['nullable', 'string', 'not_regex:/\p{Cf}/u', 'max:200'],
             'barangay' => ['nullable', 'string', 'max:64'],
         ];
     }
@@ -40,6 +40,10 @@ class StoreTaskRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'title.not_regex' => 'Remove the invisible characters from the title.',
+            'description.not_regex' => 'Remove the invisible characters from the description.',
+            'landmark.not_regex' => 'Remove the invisible characters from the landmark.',
+            'address_text.not_regex' => 'Remove the invisible characters from the address.',
             'deadline_at.date_format' => 'The deadline must be an ISO 8601 date and time, e.g. 2026-10-28T09:00:00Z.',
         ];
     }
