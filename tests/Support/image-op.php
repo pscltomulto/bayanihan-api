@@ -10,13 +10,17 @@
 |
 |   php tests/Support/image-op.php make {jpeg|png|webp} {width} {height} {orientation|0} {out}
 |   php tests/Support/image-op.php reencode {path} {maxSide}
+|   php tests/Support/image-op.php refuse {path} {maxSide}
 |
 | reencode boots the app first, so the peak includes the framework, and prints {"ok":true,"width":..,"height":..,"peak":bytes,"limit":"128M"}.
+| refuse does the same but expects a validation error and prints {"ok":false,"error":"..","peak":bytes,"limit":"128M"};
+| an image it can decode prints {"ok":true,...}, and one that exhausts memory dies with a fatal error.
 */
 
 use App\Support\JpegImage;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\ImageFixtures;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -55,6 +59,24 @@ if ($op === 'reencode') {
         'peak' => memory_get_peak_usage(true),
         'limit' => ini_get('memory_limit'),
     ]), PHP_EOL;
+
+    exit(0);
+}
+
+if ($op === 'refuse') {
+    [, , $path, $maxSide] = $argv;
+
+    $app = require __DIR__.'/../../bootstrap/app.php';
+    $app->make(Kernel::class)->bootstrap();
+
+    try {
+        $jpeg = JpegImage::reencode(new UploadedFile($path, basename($path), null, null, true), 'photo', (int) $maxSide);
+        $result = ['ok' => true, 'bytes' => strlen($jpeg)];
+    } catch (ValidationException $e) {
+        $result = ['ok' => false, 'error' => $e->getMessage()];
+    }
+
+    echo json_encode($result + ['peak' => memory_get_peak_usage(true), 'limit' => ini_get('memory_limit')]), PHP_EOL;
 
     exit(0);
 }

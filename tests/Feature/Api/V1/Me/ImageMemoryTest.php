@@ -43,3 +43,29 @@ it('re-encodes the largest allowed image of each format within 128M', function (
     '8 MP PNG' => ['png', 4000, 2000, 0, 2048, [2048, 1024]],
     '8 MP WebP' => ['webp', 4000, 2000, 0, 2048, [2048, 1024]],
 ]);
+
+it('refuses an image far over its pixel cap at 128M without decoding it (:dataset)', function (string $type, int $width, int $height) {
+    // Decoding these would need about 190 MB, so without the pixel cap the child dies at 128M.
+    $path = tempnam(sys_get_temp_dir(), 'img');
+
+    try {
+        $make = imageOp(['make', $type, (string) $width, (string) $height, '0', $path], '1G');
+        expect($make->getExitCode())->toBe(0, $make->getErrorOutput());
+
+        $process = imageOp(['refuse', $path, '2048'], '128M');
+        expect($process->getExitCode())->toBe(0, 'refuse crashed: '.$process->getOutput().$process->getErrorOutput());
+
+        $result = json_decode(trim($process->getOutput()), true);
+
+        expect($result['limit'])->toBe('128M')
+            ->and($result['ok'])->toBeFalse()
+            ->and($result['error'])->toContain('megapixels')
+            ->and($result['peak'])->toBeLessThan(IMAGE_PEAK_BUDGET);
+    } finally {
+        @unlink($path);
+    }
+})->with([
+    '48 MP JPEG' => ['jpeg', 8000, 6000],
+    '24 MP PNG' => ['png', 6000, 4000],
+    '24 MP WebP' => ['webp', 6000, 4000],
+]);
