@@ -20,6 +20,7 @@ endpoints:
       description: |-
         The public profile of any user who is not closed, deleted or the platform
         account. Never includes the phone, legal name, birth date or account status.
+        The ulid is case-insensitive.
       authenticated: true
       deprecated: false
     headers:

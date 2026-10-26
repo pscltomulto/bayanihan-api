@@ -235,3 +235,54 @@ endpoints:
     controller: null
     method: null
     route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/tokens/revoke-all
+    metadata:
+      custom: []
+      groupName: Auth
+      groupDescription: |-
+
+        Phone sign-in with a six-digit SMS code, and signing out.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Sign out everywhere'
+      description: |-
+        Deletes every token of the account, including this one. Use it when a
+        "New sign-in" notice wasn't you.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 204
+        content: ''
+        headers: []
+        description: 'Signed out on every device'
+      -
+        custom: []
+        status: 401
+        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
