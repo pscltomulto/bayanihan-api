@@ -60,18 +60,20 @@ class OtpService
         // Hashed before the account check so a refused phone takes as long as any other.
         $hash = Hash::make($code);
 
+        $expiresAt = now()->addSeconds(self::TTL_SECONDS);
+
         if (self::maySignIn($phone)) {
             (new OtpCode)->forceFill([
                 'phone' => $phone,
                 'code_hash' => $hash,
                 'attempts' => 0,
-                'expires_at' => now()->addSeconds(self::TTL_SECONDS),
+                'expires_at' => $expiresAt,
                 'consumed_at' => null,
                 'ip' => $ip,
             ])->save();
         }
 
-        SendOtpCode::dispatch($phone, $code);
+        SendOtpCode::dispatch($phone, $code, $expiresAt);
     }
 
     /**

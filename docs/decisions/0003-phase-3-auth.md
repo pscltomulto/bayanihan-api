@@ -46,7 +46,9 @@ The owner approved the plan ("all goods") with its recommended defaults:
 
 ### OTP sender
 
-- The SMS is queued: every accepted request dispatches `App\Jobs\SendOtpCode`, also for a phone that may not sign in, so both paths look the same. The job re-checks `maySignIn` and sends nothing then. Its payload is encrypted (`ShouldBeEncrypted`) on the queue and in `failed_jobs`, the code parameter is `#[SensitiveParameter]`, and a failed send is rethrown with the code removed. One try: a code lasts 5 minutes and the user can ask again after 60 seconds.
+- The SMS is queued: every accepted request dispatches `App\Jobs\SendOtpCode`, also for a phone that may not sign in, so both paths look the same. The job re-checks `maySignIn` and sends nothing then. Its payload is encrypted (`ShouldBeEncrypted`) on the queue and in `failed_jobs`, the code parameter is `#[SensitiveParameter]`, and a failed send is rethrown with the code removed.
+- The job runs on its own `otp` queue, which Horizon takes before `default` (`config/horizon.php`, wait alert after 10 s). A worker started without Horizon must listen on both: `php artisan queue:work --queue=otp,default`. Tests use the sync queue.
+- It expires with its code: `retryUntil()` is the code's `expires_at` (passed in by `OtpService`), and `handle()` also sends nothing once the code expired, so a backlog never delivers a dead code. Because Laravel ignores `$tries` when `retryUntil()` is set, `$maxExceptions = 1` stops a failed send from being repeated (the gateway may have sent it); the user can ask again after 60 seconds.
 - `App\Contracts\OtpSender::send(string $phone, string $code): void`, bound from `config('bayanihan.otp.driver')` (`OTP_DRIVER`, default `log`): `log` → `LogOtpSender` (writes the code to the app log), `fake` → `FakeOtpSender` (keeps codes in memory for tests). An unknown driver throws `InvalidArgumentException`.
 - In production both drivers are refused with a `RuntimeException` when the sender is resolved, so a code can never reach production logs. The check runs at resolve time, not at boot, so the rest of the app (admin console, workers) still starts while the SMS driver (Semaphore, later) is being set up; the first code request fails with a 500 instead.
 
@@ -79,6 +81,12 @@ The owner approved the plan ("all goods") with its recommended defaults:
 ### API docs
 
 - Every Phase 3 endpoint carries Scribe annotations (`@group`, `@bodyParam`, `@response`, `@authenticated` or `@unauthenticated`); Scribe auth is enabled as a bearer token. `.scribe/` (intro, auth and the extracted endpoint YAML) is committed so doc changes show up in review; `.scribe/endpoints.cache` and the rendered output (`resources/views/scribe/`, `public/vendor/scribe/`) are gitignored and rebuilt with `php artisan scribe:generate` (part of the deploy). The Postman and OpenAPI files land in `storage/app/private/scribe/`, which is already ignored. In production the `/docs` routes are off unless `SCRIBE_ADD_ROUTES=true`.
+
+### Operations
+
+- **Alerts:** alert on queue wait (Horizon `LongWaitDetected`; `redis:otp` at 10 s, `redis:default` at 60 s) and on failed jobs, since a stuck or failing `otp` queue means nobody can sign in.
+- **PHP upload limits:** `upload_max_filesize` at least `8M` (one ID image) and `post_max_size` at least `20M` (an ID image, a selfie and the form).
+- **PHP-FPM:** size `pm.max_children` for about 230 MB of RSS per worker in the worst case (an image request: up to ~102 MB of PHP heap inside the 128M `memory_limit`, plus the upload, libjpeg/libpng buffers and the worker's own footprint), so a burst of uploads can't exhaust the server's memory.
 
 ## Spec doc updates the owner must make
 

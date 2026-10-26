@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Contracts\OtpSender;
 use App\Services\OtpService;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -15,25 +16,39 @@ use Throwable;
  * Sends one sign-in code. Dispatched for every accepted request, also for a
  * phone that may not sign in, so both paths look the same; handle() re-checks
  * and sends nothing then. The payload is encrypted on the queue and in
- * failed_jobs, and the code is never logged here.
+ * failed_jobs, and the code is never logged here. It runs on the high-priority
+ * "otp" queue and expires with the code, so a backlog never sends a dead code.
  */
 class SendOtpCode implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
     /**
-     * A code is valid for 5 minutes and the user can ask again after 60 seconds.
+     * With retryUntil() Laravel ignores $tries, so this is what stops retries: a
+     * failed send isn't repeated (the gateway may have sent it), and the user
+     * can ask again after 60 seconds.
      */
-    public int $tries = 1;
+    public int $maxExceptions = 1;
+
+    public const QUEUE = 'otp';
 
     public function __construct(
         private readonly string $phone,
         #[SensitiveParameter] private readonly string $code,
-    ) {}
+        private readonly CarbonInterface $expiresAt,
+    ) {
+        $this->onQueue(self::QUEUE);
+    }
+
+    public function retryUntil(): CarbonInterface
+    {
+        return $this->expiresAt;
+    }
 
     public function handle(OtpSender $sender): void
     {
-        if (! OtpService::maySignIn($this->phone)) {
+        // The sync queue (tests) and a late worker don't apply retryUntil first.
+        if (! $this->expiresAt->isFuture() || ! OtpService::maySignIn($this->phone)) {
             return;
         }
 

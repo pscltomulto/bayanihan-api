@@ -97,6 +97,7 @@ return [
     */
 
     'waits' => [
+        'redis:otp' => 10,
         'redis:default' => 60,
     ],
 
@@ -199,7 +200,8 @@ return [
     'defaults' => [
         'supervisor-1' => [
             'connection' => 'redis',
-            'queue' => ['default'],
+            // Listed first, so sign-in codes are taken before any other job.
+            'queue' => ['otp', 'default'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
