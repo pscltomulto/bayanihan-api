@@ -10,7 +10,10 @@
 | rate-limit keys in a shared cache store (the database store). Refuses to run
 | unless APP_ENV=testing and the database name ends in _testing.
 |
-| Usage: php tests/Support/otp-op.php {phone} {deviceId} {ip} [startAt]
+| Usage: php tests/Support/otp-op.php {phone} {deviceId} {ip}
+|
+| Barrier: once booted, the process prints READY and waits for a line (GO) on
+| STDIN, so the parent releases every racer at the same moment.
 |
 | Prints one JSON line and exits 0: {"ok":true} or {"ok":false,"status":429}.
 | Any other error prints {"ok":false,"code":"ERROR","message":"..."} and exits 2.
@@ -33,16 +36,12 @@ if (! $app->environment('testing') || ! str_ends_with($database, '_testing')) {
 }
 
 [, $phone, $device, $ip] = array_pad($argv, 4, null);
-$startAt = isset($argv[4]) ? (float) $argv[4] : null;
 
 try {
     $service = $app->make(OtpService::class);
 
-    if ($startAt !== null) {
-        while (microtime(true) < $startAt) {
-            usleep(200);
-        }
-    }
+    echo 'READY', PHP_EOL;
+    fgets(STDIN);
 
     $service->request((string) $phone, (string) $device, (string) $ip);
 

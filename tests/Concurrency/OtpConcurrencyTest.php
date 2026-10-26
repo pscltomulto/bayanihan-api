@@ -2,6 +2,7 @@
 
 use App\Models\OtpCode;
 use Database\Seeders\SettingSeeder;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 
 /*
@@ -39,17 +40,31 @@ function otpChildEnv(): array
 }
 
 it('sends at most one code within the cooldown when many requests race for one phone', function () {
-    $startAt = sprintf('%.6F', microtime(true) + 3);
-
-    $processes = array_map(function (int $i) use ($startAt) {
+    $racers = array_map(function (int $i) {
+        $input = new InputStream;
         $process = new Process(
-            [PHP_BINARY, base_path('tests/Support/otp-op.php'), '+639171234567', "race-device-{$i}", "198.51.100.{$i}", $startAt],
-            base_path(), otpChildEnv(), null, 60,
+            [PHP_BINARY, base_path('tests/Support/otp-op.php'), '+639171234567', "race-device-{$i}", "198.51.100.{$i}"],
+            base_path(), otpChildEnv(), $input, 60,
         );
         $process->start();
 
-        return $process;
+        return [$process, $input];
     }, range(1, OTP_RACERS));
+
+    foreach ($racers as [$process]) {
+        $process->waitUntil(fn () => str_contains($process->getOutput(), 'READY'));
+    }
+
+    foreach ($racers as [, $input]) {
+        $input->write("GO\n");
+        $input->close();
+    }
+
+    // Symfony writes queued input only while it polls a process, and wait() polls
+    // just the one it waits for: poll all of them so every racer gets GO now.
+    while (in_array(true, array_map(fn (array $racer) => $racer[0]->isRunning(), $racers), true)) {
+        usleep(1000);
+    }
 
     $results = array_map(function (Process $process) {
         $process->wait();
@@ -58,7 +73,7 @@ it('sends at most one code within the cooldown when many requests race for one p
         expect($process->getExitCode())->toBe(0, 'otp-op failed: '.$process->getOutput().$process->getErrorOutput());
 
         return json_decode((string) end($lines), true);
-    }, $processes);
+    }, array_column($racers, 0));
 
     $outcomes = collect($results)->map(fn (array $r) => $r['ok'] ? 'sent' : $r['status'])->countBy()->all();
 

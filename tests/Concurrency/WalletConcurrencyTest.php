@@ -5,6 +5,7 @@ use App\Models\Task;
 use App\Services\LedgerAuditor;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\Support\WalletFixtures as W;
 
@@ -72,7 +73,8 @@ function walletOpResult(Process $process): array
 }
 
 /**
- * Start two wallet-op processes that fire at the same instant; return their JSON results.
+ * Start two wallet-op processes, wait until both have booted (READY), then
+ * release them together (GO); return their JSON results.
  *
  * @param  array{0: string, 1: int}  $a
  * @param  array{0: string, 1: int}  $b
@@ -80,20 +82,77 @@ function walletOpResult(Process $process): array
  */
 function race(array $a, array $b): array
 {
-    $startAt = sprintf('%.6F', microtime(true) + 3);
-
-    $processes = array_map(function (array $args) use ($startAt) {
-        $process = walletOp([$args[0], (string) $args[1], $startAt]);
+    $racers = array_map(function (array $args) {
+        $input = new InputStream;
+        $process = walletOp([$args[0], (string) $args[1]]);
+        $process->setInput($input);
         $process->start();
 
-        return $process;
+        return [$process, $input];
     }, [$a, $b]);
 
-    return array_map(function (Process $process) {
-        $process->wait();
+    foreach ($racers as [$process]) {
+        $process->waitUntil(fn (string $type, string $output) => str_contains($process->getOutput(), 'READY'));
+    }
 
-        return walletOpResult($process);
-    }, $processes);
+    foreach ($racers as [, $input]) {
+        $input->write("GO\n");
+        $input->close();
+    }
+
+    // Symfony writes queued input only while it polls a process, and wait() polls
+    // just the one it waits for: poll all of them so every racer gets GO now.
+    while (in_array(true, array_map(fn (array $racer) => $racer[0]->isRunning(), $racers), true)) {
+        usleep(1000);
+    }
+
+    return array_map(function (array $racer) {
+        $racer[0]->wait();
+
+        return walletOpResult($racer[0]);
+    }, $racers);
+}
+
+/**
+ * The second process sent its first locking query while the first still held
+ * the wallet locks, so the two really raced. The wallets query itself can't be
+ * the measure: by the lock order the second blocks on the record row first
+ * and only sends it once the first has committed.
+ *
+ * @param  array{0: array<string, mixed>, 1: array<string, mixed>}  $results
+ */
+function overlapped(array $results): bool
+{
+    $sorted = collect($results)->sortBy('locked_at')->values();
+    [$first, $second] = [$sorted[0], $sorted[1]];
+
+    return is_float($first['locked_at']) && is_float($second['first_lock_started_at'])
+        && $second['first_lock_started_at'] < $first['locked_at'] + HOLD_MS / 1000;
+}
+
+/**
+ * Set up and race; when the two did not overlap, reset the tables and try once
+ * more, then fail. A race that never overlapped proves nothing.
+ *
+ * @param  Closure(): array{0: mixed, 1: array{0: array{0: string, 1: int}, 1: array{0: string, 1: int}}}  $prepare  returns [context, [opA, opB]]
+ * @param  Closure(): void  $reset
+ * @return array{0: mixed, 1: array{0: array<string, mixed>, 1: array<string, mixed>}}
+ */
+function raceOverlapping(Closure $prepare, Closure $reset): array
+{
+    foreach ([1, 2] as $attempt) {
+        [$context, [$a, $b]] = $prepare();
+        $results = race($a, $b);
+
+        if (overlapped($results)) {
+            return [$context, $results];
+        }
+
+        $reset();
+        W::boot();
+    }
+
+    test()->fail('The two wallet-op processes did not overlap in two attempts: '.json_encode($results));
 }
 
 /**
@@ -111,12 +170,12 @@ function expectSecondWaited(array $results): void
 }
 
 it('never overspends when two processes lock two tasks against one balance', function () {
-    $poster = W::user();
-    W::fund($poster, 300);
-    $first = W::task($poster, 200);
-    $second = W::task($poster, 200);
+    [$poster, $results] = raceOverlapping(function () {
+        $poster = W::user();
+        W::fund($poster, 300);
 
-    $results = race(['lock', $first->id], ['lock', $second->id]);
+        return [$poster, [['lock', W::task($poster, 200)->id], ['lock', W::task($poster, 200)->id]]];
+    }, fn () => $this->truncateTablesForAllConnections());
 
     $codes = collect($results)->map(fn ($r) => $r['ok'] ? 'OK' : $r['code'])->sort()->values()->all();
     $wallet = W::wallet($poster);
@@ -131,10 +190,12 @@ it('never overspends when two processes lock two tasks against one balance', fun
 })->repeat(3);
 
 it('pays out once when two processes release the same task', function () {
-    $task = W::lockedTask(200);
-    $platform = W::platform();
+    [$task, $results] = raceOverlapping(function () {
+        $task = W::lockedTask(200);
 
-    $results = race(['release', $task->id], ['release', $task->id]);
+        return [$task, [['release', $task->id], ['release', $task->id]]];
+    }, fn () => $this->truncateTablesForAllConnections());
+    $platform = W::platform();
 
     $replayed = collect($results)->map(fn ($r) => $r['ok'] ? ($r['replayed'] ? 'replayed' : 'fresh') : $r['code'])->sort()->values()->all();
 
@@ -168,6 +229,7 @@ it('replays inside an outer transaction whose snapshot missed a concurrent settl
         LedgerEntry::query()->count(); // the outer transaction's snapshot starts here
 
         $child = walletOp(['release', (string) $task->id]);
+        $child->setInput("GO\n");
         $child->run();
         $fresh = walletOpResult($child);
 
