@@ -21,7 +21,7 @@ class MeResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $user = $this->resource->load(['barangay', 'skills', 'latestVerification', 'stats']);
+        $user = $this->resource->loadMissing(['barangay', 'skills', 'latestVerification', 'stats']);
         $missing = $user->missingProfileFields();
 
         return [

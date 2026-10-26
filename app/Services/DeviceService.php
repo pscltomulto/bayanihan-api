@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\DevicePlatform;
 use App\Models\Device;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,6 +20,16 @@ class DeviceService
      * user moves to this one; past the cap, the device seen least recently goes.
      */
     public function register(User $user, string $fcmToken, DevicePlatform $platform, ?string $appVersion): Device
+    {
+        try {
+            return $this->upsert($user, $fcmToken, $platform, $appVersion);
+        } catch (UniqueConstraintViolationException) {
+            // The same token was registered concurrently; the retry finds and moves it.
+            return $this->upsert($user, $fcmToken, $platform, $appVersion);
+        }
+    }
+
+    private function upsert(User $user, string $fcmToken, DevicePlatform $platform, ?string $appVersion): Device
     {
         return DB::transaction(function () use ($user, $fcmToken, $platform, $appVersion): Device {
             // Serialises registrations per user, so the cap holds.

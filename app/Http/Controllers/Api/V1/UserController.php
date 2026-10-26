@@ -18,6 +18,7 @@ class UserController extends Controller
      *
      * The public profile of any user who is not closed, deleted or the platform
      * account. Never includes the phone, legal name, birth date or account status.
+     * The ulid is case-insensitive.
      *
      * @authenticated
      *
@@ -28,6 +29,6 @@ class UserController extends Controller
      */
     public function show(string $ulid): PublicUserResource
     {
-        return new PublicUserResource(User::query()->visibleToPublic()->where('ulid', $ulid)->firstOrFail());
+        return new PublicUserResource(User::query()->visibleToPublic()->where('ulid', strtolower($ulid))->firstOrFail());
     }
 }

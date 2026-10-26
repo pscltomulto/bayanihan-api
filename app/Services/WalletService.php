@@ -103,7 +103,7 @@ class WalletService
             $wallet->save();
         } catch (UniqueConstraintViolationException) {
             // Opened concurrently; MySQL rolls back only the failed statement.
-            return Wallet::query()->findOrFail($user->id);
+            return Wallet::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
         }
 
         return $wallet->refresh();

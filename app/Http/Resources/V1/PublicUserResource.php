@@ -22,7 +22,7 @@ class PublicUserResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $user = $this->resource->load(['barangay', 'stats']);
+        $user = $this->resource->loadMissing(['barangay', 'stats']);
 
         return [
             'ulid' => $user->ulid,
