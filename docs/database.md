@@ -295,7 +295,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `description` | TEXT | | 20–1,000 chars |
 | `points` | INT UNSIGNED | | ≥ 50; ≤ tier limit |
 | `fee` | INT UNSIGNED | | max(5%, 10), fixed at posting |
-| `approx_location` | POINT SRID 4326 | | Exact pin moved 100–300 m, fixed per task; SPATIAL INDEX |
+| `approx_location` | POINT SRID 4326 | | Exact pin moved 100–300 m, fixed per poster and location (reused within 50 m of the poster's earlier pin); SPATIAL INDEX |
 | `location_source` | VARCHAR(16) | | `gps`, `manual` |
 | `checkin_flag` | BOOLEAN | | Worker checked in over 500 m from the pin |
 | `deadline_at` | TIMESTAMP | | 1 hour to 30 days ahead |

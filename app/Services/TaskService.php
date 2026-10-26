@@ -45,6 +45,8 @@ class TaskService
 
     public const PHOTO_MAX_SIDE = 1600;
 
+    public const REUSE_RADIUS_M = 50;
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly FeeCalculator $fees,
@@ -92,7 +94,10 @@ class TaskService
 
             $fee = $this->fees->taskFee($points);
             $pin = new Point((float) $data['lat'], (float) $data['lng'], 4326);
-            $barangay = $this->barangays->resolve($pin, $data['barangay'] ?? null);
+            $barangay = $this->barangays->resolve($pin, null);
+            $earlier = $this->earlierTaskNear($poster, $pin);
+            $barangay = $this->barangays->override($pin, $data['barangay'] ?? null)
+                ?? ($earlier?->barangay?->active ? $earlier->barangay : $barangay);
 
             $task = (new Task)->forceFill([
                 'poster_id' => $poster->id,
@@ -102,7 +107,7 @@ class TaskService
                 'description' => $data['description'],
                 'points' => $points,
                 'fee' => $fee,
-                'approx_location' => $this->approximate($pin),
+                'approx_location' => $earlier !== null && Geo::keepsAxisGap($earlier->approx_location, $pin) ? $earlier->approx_location : $this->approximate($pin),
                 'location_source' => LocationSource::from($data['location_source']),
                 'deadline_at' => $deadline,
                 'status' => TaskStatus::Open,
@@ -304,6 +309,23 @@ class TaskService
         if ($open >= $max) {
             throw new LimitReached('max_open_tasks_per_user', $max, "You already have {$max} open tasks.");
         }
+    }
+
+    /**
+     * The poster's most recent earlier task, soft-deleted ones included, whose
+     * exact pin is within REUSE_RADIUS_M of $pin: its public point and barangay
+     * are reused, so the public point is fixed per poster and location (decision 0004).
+     */
+    private function earlierTaskNear(User $poster, Point $pin): ?Task
+    {
+        return Task::withTrashed()
+            ->select('tasks.*')
+            ->join('task_locations', 'task_locations.task_id', '=', 'tasks.id')
+            ->where('tasks.poster_id', $poster->id)
+            ->whereRaw("ST_Distance_Sphere(task_locations.location, ST_GeomFromText(?, 4326, 'axis-order=long-lat'), ?) <= ?", [$pin->toWkt(), Geo::EARTH_RADIUS_M, self::REUSE_RADIUS_M])
+            ->orderByDesc('tasks.id')
+            ->with('barangay')
+            ->first();
     }
 
     /**

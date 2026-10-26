@@ -31,12 +31,8 @@ class BarangayLocator
      */
     public function resolve(Point $pin, ?string $key): Barangay
     {
-        if ($key !== null) {
-            $override = $this->withDistance($pin)->where('key', $key)->first();
-
-            if ($override !== null && (float) $override->getAttribute('distance_m') <= $override->radius_m) {
-                return $override;
-            }
+        if (($override = $this->override($pin, $key)) !== null) {
+            return $override;
         }
 
         $nearest = $this->nearestActive($pin);
@@ -46,6 +42,20 @@ class BarangayLocator
         }
 
         return $nearest['barangay'];
+    }
+
+    /**
+     * The barangay named by $key when it is active and its radius reaches the pin; otherwise null.
+     */
+    public function override(Point $pin, ?string $key): ?Barangay
+    {
+        if ($key === null) {
+            return null;
+        }
+
+        $barangay = $this->withDistance($pin)->where('key', $key)->first();
+
+        return $barangay !== null && (float) $barangay->getAttribute('distance_m') <= $barangay->radius_m ? $barangay : null;
     }
 
     /**

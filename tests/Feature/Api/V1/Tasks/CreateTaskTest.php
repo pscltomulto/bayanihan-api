@@ -236,13 +236,92 @@ it('returns the stored approximate point, not the pin, in the response', functio
         ->and(T::haversine($approx['lat'], $approx['lng'], T::PIN_LAT, T::PIN_LNG))->toBeGreaterThanOrEqual(99.0);
 });
 
-it('draws two different approximate points for two tasks at the same pin', function () {
+// The public point is fixed per poster and location (owner decision, decision 0004),
+// so averaging many tasks of one poster at one place reveals nothing new.
+
+/**
+ * @return array{0: float, 1: float}
+ */
+function approxOf(Task $task): array
+{
+    return [$task->approx_location->latitude, $task->approx_location->longitude];
+}
+
+it('gives a second task of the same poster at the same pin the same public point', function () {
     $poster = T::poster(1000);
 
-    $a = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated())->approx_location;
-    $b = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated())->approx_location;
+    $a = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+    $b = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+    $c = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
 
-    expect([$a->latitude, $a->longitude])->not->toBe([$b->latitude, $b->longitude]);
+    expect(approxOf($b))->toBe(approxOf($a))
+        ->and(approxOf($c))->toBe(approxOf($a));
+});
+
+it('reuses the public point for a pin within 50 m of an earlier task of the poster', function () {
+    $poster = T::poster(1000);
+    $earlier = T::task($poster);
+    [$lat, $lng] = T::destination(T::PIN_LAT, T::PIN_LNG, 40, 135);
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50, 'lat' => $lat, 'lng' => $lng]))->assertCreated());
+
+    expect(approxOf($task))->toBe(approxOf($earlier));
+});
+
+it('draws a new public point for a pin more than 50 m from every earlier task of the poster', function () {
+    $poster = T::poster(1000);
+    $earlier = T::task($poster);
+    [$lat, $lng] = T::destination(T::PIN_LAT, T::PIN_LNG, 60, 135);
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50, 'lat' => $lat, 'lng' => $lng]))->assertCreated());
+
+    expect(approxOf($task))->not->toBe(approxOf($earlier))
+        ->and(T::approxOffsetMeters($task))->toBeGreaterThanOrEqual(100)->toBeLessThanOrEqual(300);
+});
+
+it('gives another poster at the same pin an independent public point', function () {
+    $earlier = T::task(T::poster(0));
+
+    $task = taskOf(T::post(T::poster(1000), T::payload(['points' => 50]))->assertCreated());
+
+    expect(approxOf($task))->not->toBe(approxOf($earlier))
+        ->and(T::approxOffsetMeters($task))->toBeGreaterThanOrEqual(100)->toBeLessThanOrEqual(300);
+});
+
+it('reuses the public point of a cancelled or soft-deleted earlier task (:dataset)', function (string $state) {
+    $poster = T::poster(1000);
+    $earlier = T::task($poster, $state === 'cancelled' ? ['status' => TaskStatus::Cancelled] : []);
+    if ($state === 'soft-deleted') {
+        $earlier->delete();
+    }
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+
+    expect(approxOf($task))->toBe(approxOf($earlier));
+})->with(['cancelled', 'soft-deleted']);
+
+it('reuses the most recent earlier public point when several earlier tasks are near the pin', function () {
+    $poster = T::poster(1000);
+    T::task($poster, ['approx_location' => new Point(T::PIN_LAT - 0.002, T::PIN_LNG + 0.002, 4326)]);
+    $latest = T::task($poster);
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+
+    expect(approxOf($task))->toBe(approxOf($latest));
+});
+
+it('keeps the barangay of the reused task unless the poster picks another valid one', function () {
+    $poster = T::poster(1000);
+    [$lat, $lng] = T::destination(T::SEARCH_LAT, T::SEARCH_LNG, 1000, 90);
+    $piapi = Barangay::factory()->create(['key' => 'piapi', 'name' => 'Piapi', 'center' => new Point($lat, $lng, 4326), 'radius_m' => 800]);
+    $earlier = T::task($poster, ['barangay_id' => $piapi->id]);
+
+    $kept = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+    $overridden = taskOf(T::post($poster, T::payload(['points' => 50, 'barangay' => 'daro']))->assertCreated());
+
+    expect($kept->barangay_id)->toBe($earlier->barangay_id)
+        ->and($overridden->barangay_id)->toBe(T::barangay()->id)
+        ->and(approxOf($overridden))->toBe(approxOf($earlier));
 });
 
 it('reads the offset range from the location setting', function () {
