@@ -1,0 +1,44 @@
+# 0004 — Phase 4 tasks and locations decisions
+
+- **Status:** accepted (owner, 2026-10-26: plan approved in `design/phase-4-plan.html` with every recommended default)
+- **Context:** Phase 4 builds posting a task (points locked in escrow), task photos, the task page with the exact-pin gate, the feed, cancelling an open task, the poster's and worker's lists and a fee quote. Where the decisions below differ from `docs/spec.md` or `docs/database.md`, the code follows this record until the spec doc is updated and re-exported.
+
+## Owner decisions (defaults for the open questions)
+
+1. **Double-tap protection on posting.** `POST /tasks` requires an `Idempotency-Key` header (`[A-Za-z0-9_-]{8,64}`). It is stored in the new column `tasks.create_key` (VARCHAR(64) NULL, UNIQUE(`poster_id`, `create_key`)), never serialized. The same key with the same title, points, category and deadline returns the existing task with `200` and writes nothing. The same key with any of those changed gives `409 IDEMPOTENCY_CONFLICT`.
+2. **Cancelling twice.** A retried cancel of a task the poster already cancelled returns `200` with the cancelled task and writes nothing. A cancel of a task in any other non-open status (including one cancelled for another reason) gives `409 INVALID_TRANSITION`.
+3. **Changing the barangay.** The optional `barangay` key is used only when that barangay is active and the pin lies within its `radius_m`; otherwise the nearest active barangay is used.
+4. **Service area.** A pin farther than `radius_m` from every active barangay center gives `422 OUTSIDE_SERVICE_AREA`. The placeholder grid (centers about 1.33 km apart, radius 800 m) leaves gaps of up to about 140 m; the surveyed centers and radii must be loaded before launch.
+5. **Deadline window in settings.** `limits.task_deadline_min_minutes` = 60 and `limits.task_deadline_max_days` = 30. A deadline outside the window is a `422 VALIDATION_FAILED` on `deadline_at`.
+6. **Open-task limit.** Only `status = open` tasks that are not soft-deleted count toward `limits.max_open_tasks_per_user` (5), held ones included. The 6th gives `409 LIMIT_REACHED` with `errors {limit, max}`.
+7. **Offer above the tier limit.** `422 POINTS_OVER_TIER_LIMIT` with `errors {points: [message], max}`. Below `limits.task_min` is a `422 VALIDATION_FAILED` on `points`. Tier 0 can't post (`403 TIER_TOO_LOW`).
+8. **Keyword matching.** Whole words and phrases, case-insensitive, punctuation and repeated spaces ignored, words of all three lists (`en`, `fil`, `ceb`) whatever the poster's language, applied to title, description, landmark and address. A block word beats a review word: block gives `422 CONTENT_BLOCKED` with only the field names (never the word) and nothing is stored; review stores the task with `moderation = held`.
+9. **Photos.** One photo per request through `POST /tasks/{ulid}/photos`, at most `limits.max_task_photos` (4) per task, while the task is open (held included). Public disk, re-encoded to at most 1,600 px with EXIF stripped, 5 MB upload limit, 30 uploads per user per hour. No delete endpoint in this phase.
+10. **Who can open a task page.** Others see a task only while it is open and clean; otherwise `404`. The poster and the accepted worker always see it.
+11. **Own tasks in the feed** are shown with `is_mine: true`.
+12. **Feed defaults.** Radius 5 km when a location is sent; newest sort when none is sent. `radius_km` or `sort=nearest` without a location is a `422`.
+13. **Location in the URL.** The feed stays a GET; in Phase 10 query strings are stripped from the access logs for `/api/v1/tasks`.
+14. **Paging by distance.** A keyset cursor on (`distance_m`, `id`), 20 per page by default, at most 50.
+15. **Fee summary.** `GET /tasks/quote?points=` returns `{points, fee, worker_receives, available, max_points}` from `FeeCalculator`, read-only.
+16. **Cancel stats.** Cancelling an open task with no worker does not increase `user_stats.tasks_cancelled`.
+17. **Applications on cancel.** `applications_open = false`, `applications_closed_reason` stays null (the enum has no `cancelled` value).
+18. **Text lengths.** Title 5–60 characters, description 20–1,000, landmark at most 120, address at most 200.
+19. **Past-deadline tasks** (before the Phase 6 expiry job) are left out of the feed (`deadline_at > now`) and can still be cancelled by the poster for a full refund.
+20. **Suspended poster's open tasks** stay as they are; Phase 8's suspend action decides.
+
+## How it works
+
+### Posting (`TaskService::create`)
+
+- One `DB::transaction(..., 3)`. Lock order: the poster's `users` row, then the task row and the wallets inside `WalletService::lockForTask` (decision 0002). Locking the user row serializes a poster's parallel posts, so the open-task count and the balance can't both be read stale.
+- Inside the transaction, in order: create-key replay or conflict, active and tier ≥ 1, points between `task_min` and the tier max, deadline window, open-task limit, moderation, fee (`FeeCalculator::taskFee`), barangay, approximate point, insert `tasks` (status open, version 0) and `task_locations`, then `WalletService::lockForTask`. Any domain exception aborts the whole transaction, so a refused post leaves no task, pin or ledger row.
+- The approximate point is the pin moved `random_int(approx_offset_min_m, approx_offset_max_m)` metres at a `random_int(0, 359)` bearing. It is stored once and never recomputed.
+- Every value except the request fields comes from the server: fee, barangay, approximate point, status, moderation, poster, version and the create key (from the header).
+
+## Spec doc updates (owner applies to the spec doc)
+
+- `limits`: add `task_deadline_min_minutes: 60`, `task_deadline_max_days: 30`, `max_task_photos: 4`.
+- `tasks`: add `create_key VARCHAR(64) NULL`, UNIQUE(`poster_id`, `create_key`).
+- spec §8: photos are uploaded through `POST /tasks/{ulid}/photos` after create, not inside `TaskService::create`.
+- database.md feed sample: replace `ST_Buffer` / `ST_SRID(POINT(lng, lat))` with a polygon built from the four corners of the bounding box and `ST_GeomFromText(..., 4326, 'axis-order=long-lat')`.
+- Error codes: `POINTS_OVER_TIER_LIMIT`, `CONTENT_BLOCKED`, `OUTSIDE_SERVICE_AREA`, `LIMIT_REACHED`, `INVALID_TRANSITION`.
