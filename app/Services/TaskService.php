@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\LocationSource;
 use App\Enums\TaskModeration;
+use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
@@ -11,19 +12,27 @@ use App\Exceptions\Domain\AccountClosed;
 use App\Exceptions\Domain\AccountSuspended;
 use App\Exceptions\Domain\ContentBlocked;
 use App\Exceptions\Domain\IdempotencyConflict;
+use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\PointsOverTierLimit;
 use App\Exceptions\Domain\TierTooLow;
 use App\Models\Category;
 use App\Models\Task;
 use App\Models\TaskLocation;
+use App\Models\TaskPhoto;
 use App\Models\User;
 use App\Support\Geo;
+use App\Support\JpegImage;
 use App\Support\Settings;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use MatanYadaev\EloquentSpatial\Objects\Point;
+use RuntimeException;
+use Throwable;
 
 /**
  * Task lifecycle. Every status change locks the task row, checks the current
@@ -31,6 +40,10 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
  */
 class TaskService
 {
+    public const PHOTO_DISK = 'public';
+
+    public const PHOTO_MAX_SIDE = 1600;
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly FeeCalculator $fees,
@@ -109,6 +122,63 @@ class TaskService
 
             return [$task->refresh(), true];
         }, 3);
+    }
+
+    /**
+     * Store one task photo, re-encoded without EXIF, under tasks/{ulid}/ with a
+     * random name. The limit and status are checked before the file is written
+     * and again under the task row lock; a failed insert deletes the file.
+     */
+    public function addPhoto(Task $task, UploadedFile $photo): TaskPhoto
+    {
+        $this->ensureMayAddPhoto($task);
+
+        $jpeg = JpegImage::reencode($photo, 'photo', self::PHOTO_MAX_SIDE);
+        $path = "tasks/{$task->ulid}/".Str::random(40).'.jpg';
+
+        if (! Storage::disk(self::PHOTO_DISK)->put($path, $jpeg)) {
+            throw new RuntimeException('The photo could not be stored.');
+        }
+
+        try {
+            return DB::transaction(function () use ($task, $path): TaskPhoto {
+                $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+                $taken = $this->ensureMayAddPhoto($task);
+
+                $photo = (new TaskPhoto)->forceFill([
+                    'task_id' => $task->id,
+                    'kind' => TaskPhotoKind::Task,
+                    'path' => $path,
+                    'sort' => min(array_diff(range(0, count($taken)), $taken)),
+                ]);
+                $photo->save();
+
+                return $photo;
+            }, 3);
+        } catch (Throwable $e) {
+            Storage::disk(self::PHOTO_DISK)->delete($path);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @return list<int> the sort numbers already taken
+     */
+    private function ensureMayAddPhoto(Task $task): array
+    {
+        if ($task->status !== TaskStatus::Open) {
+            throw new InvalidTransition($task->status->value, 'Photos can only be added while the task is open.');
+        }
+
+        $max = (int) Settings::get('limits.max_task_photos');
+        $taken = TaskPhoto::query()->where('task_id', $task->id)->where('kind', TaskPhotoKind::Task)->pluck('sort')->map(fn ($sort) => (int) $sort)->all();
+
+        if (count($taken) >= $max) {
+            throw new LimitReached('max_task_photos', $max);
+        }
+
+        return $taken;
     }
 
     private function ensureMayPost(User $poster): void

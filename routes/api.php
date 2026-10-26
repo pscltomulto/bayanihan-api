@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskPhotoController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VerificationController;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -40,6 +41,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
             Route::post('tasks', [TaskController::class, 'store'])->name('tasks.store');
             Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->name('tasks.cancel');
+            Route::post('tasks/{task}/photos', [TaskPhotoController::class, 'store'])
+                ->middleware('throttle:task-photo-uploads')
+                ->name('tasks.photos.store');
         });
     });
 });

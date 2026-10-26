@@ -5,7 +5,6 @@ namespace App\Http\Resources\V1;
 use App\Enums\TaskPhotoKind;
 use App\Enums\Tier;
 use App\Models\Task;
-use App\Models\TaskPhoto;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -48,9 +47,7 @@ class TaskResource extends JsonResource
             'moderation' => $this->when($isPoster, fn () => $task->moderation->value),
             'applicant_count' => $task->applicant_count,
             'applications_open' => $task->applications_open,
-            'photos' => $task->photos()->where('kind', TaskPhotoKind::Task)->orderBy('sort')->get()
-                ->map(fn (TaskPhoto $photo) => ['url' => Storage::disk('public')->url($photo->path), 'sort' => $photo->sort])
-                ->all(),
+            'photos' => TaskPhotoResource::collection($task->photos()->where('kind', TaskPhotoKind::Task)->orderBy('sort')->get())->resolve($request),
             'poster' => [
                 'ulid' => $poster->ulid,
                 'display_name' => $poster->display_name,
