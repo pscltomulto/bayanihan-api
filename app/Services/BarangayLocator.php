@@ -13,6 +13,9 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
  */
 class BarangayLocator
 {
+    /** About 55 km around the outermost barangay centers. */
+    public const SERVICE_AREA_MARGIN_DEG = 0.5;
+
     /**
      * @return array{barangay: Barangay, distance_m: float}|null
      */
@@ -56,6 +59,31 @@ class BarangayLocator
         $barangay = $this->withDistance($pin)->where('key', $key)->first();
 
         return $barangay !== null && (float) $barangay->getAttribute('distance_m') <= $barangay->radius_m ? $barangay : null;
+    }
+
+    /**
+     * The box around every active barangay center plus SERVICE_AREA_MARGIN_DEG,
+     * or null when no barangay is active. Feed and distance locations must fall inside it.
+     *
+     * @return array{min_lat: float, max_lat: float, min_lng: float, max_lng: float}|null
+     */
+    public function serviceAreaBox(): ?array
+    {
+        $row = Barangay::query()->where('active', true)
+            ->selectRaw('MIN(ST_Latitude(center)) AS min_lat, MAX(ST_Latitude(center)) AS max_lat, MIN(ST_Longitude(center)) AS min_lng, MAX(ST_Longitude(center)) AS max_lng')
+            ->toBase()
+            ->first();
+
+        if ($row === null || $row->min_lat === null) {
+            return null;
+        }
+
+        return [
+            'min_lat' => (float) $row->min_lat - self::SERVICE_AREA_MARGIN_DEG,
+            'max_lat' => (float) $row->max_lat + self::SERVICE_AREA_MARGIN_DEG,
+            'min_lng' => (float) $row->min_lng - self::SERVICE_AREA_MARGIN_DEG,
+            'max_lng' => (float) $row->max_lng + self::SERVICE_AREA_MARGIN_DEG,
+        ];
     }
 
     /**

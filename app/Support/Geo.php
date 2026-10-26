@@ -87,11 +87,20 @@ final class Geo
         $dLat = rad2deg($d) + 1e-9;
         $dLng = rad2deg(asin(min(1.0, sin($d) / cos(deg2rad($lat))))) + 1e-9;
 
+        $minLat = max(-90.0, $lat - $dLat);
+        $maxLat = min(90.0, $lat + $dLat);
+
+        // A circle that reaches a pole covers every longitude there. A box across the
+        // antimeridian is cut at ±180; the service-area check keeps feeds far from both.
+        if ($minLat === -90.0 || $maxLat === 90.0) {
+            return ['min_lat' => $minLat, 'max_lat' => $maxLat, 'min_lng' => -180.0, 'max_lng' => 180.0];
+        }
+
         return [
-            'min_lat' => $lat - $dLat,
-            'max_lat' => $lat + $dLat,
-            'min_lng' => $lng - $dLng,
-            'max_lng' => $lng + $dLng,
+            'min_lat' => $minLat,
+            'max_lat' => $maxLat,
+            'min_lng' => max(-180.0, $lng - $dLng),
+            'max_lng' => min(180.0, $lng + $dLng),
         ];
     }
 

@@ -2,10 +2,10 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\ReadsViewerLocation;
 use App\Queries\TaskFeedQuery;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use MatanYadaev\EloquentSpatial\Objects\Point;
 
 /**
  * Feed filters (decision 0004 #12). The location is used for this request only
@@ -13,6 +13,8 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
  */
 class TaskFeedRequest extends FormRequest
 {
+    use ReadsViewerLocation;
+
     public const RADII_KM = [1, 3, 5, 10];
 
     public const DEFAULT_RADIUS_KM = 5;
@@ -35,14 +37,6 @@ class TaskFeedRequest extends FormRequest
             'per_page' => ['nullable', 'integer', 'between:1,50'],
             'cursor' => ['nullable', 'string', 'max:512'],
         ];
-    }
-
-    public function origin(): ?Point
-    {
-        $lat = $this->validated('lat');
-        $lng = $this->validated('lng');
-
-        return $lat === null || $lng === null ? null : new Point((float) $lat, (float) $lng, 4326);
     }
 
     public function radiusMeters(): ?int
