@@ -47,6 +47,24 @@
 
 - **Viewer locations are limited to the service area (code review).** The optional `lat`/`lng` of `GET /tasks` and `GET /tasks/{ulid}` must lie inside the box around every active barangay center plus 0.5° (about 55 km, `BarangayLocator::SERVICE_AREA_MARGIN_DEG`); otherwise `422` on `lat`. With no active barangay every location is refused. `Geo::boundingBox` also clamps to valid ranges: a circle that reaches a pole spans every longitude, and a box at the antimeridian is cut at ±180. Before this, a feed near a pole or the antimeridian built an invalid polygon and answered 500.
 
+- **Smaller fixes (code review LOW, security L3).**
+  - Replaying the `Idempotency-Key` of a soft-deleted task is a `409 IDEMPOTENCY_CONFLICT`. Before, it was a 500 from the unique index.
+  - A category deactivated between validation and the transaction is a `422` on `category`.
+  - The create-key lookup and the open-task count are locking reads under the poster lock.
+  - `Geo::km` takes fractional metres and rounds once.
+  - The cancel `UPDATE` guard throws `LogicException`, because under the row lock it can't fail.
+  - `Geo::approximate` refuses `min > max`.
+  - `BarangayLocator` uses the same earth radius as the feed.
+  - Lists eager-load only task photos, in display order (`Task::taskPhotos`).
+- **Image memory at 128M (security L6).** The test process runs at 512M (`phpunit.xml`). `ImageMemoryTest` therefore also feeds a 48 MP JPEG, a 24 MP PNG and a 24 MP WebP to a child process at `-d memory_limit=128M` and expects the pixel-cap refusal. With a cap removed, that child dies of memory exhaustion, which was checked by hand during the fix round.
+- **API docs.** The show route keeps `@urlParam ulid`: Scribe names the last segment of `tasks/{task}` after the model's route key (`{ulid}`), while nested routes get `{task_ulid}`.
+
+### Deferred (recorded, not built in Phase 4)
+
+- **Photo moderation and purge (security L4), Phase 8.** Task photos are public with the listing and not moderated. Removing them when a task is cancelled or hidden belongs to the admin moderation work.
+- **Access-log query strings (security L5), Phase 10.** `GET /tasks?lat=&lng=` puts the viewer's position in web server logs. Strip query strings from the access logs for `/api/v1/tasks` when the production server is set up.
+- **Replay check scope (by design).** A replayed `Idempotency-Key` is compared on title, points, category and deadline only. A retry that changes only the description or the pin returns the first task, because the key, not the payload, identifies the post.
+
 ### Build-time decisions
 
 - **Who may act on a task.** `TaskPolicy::view` allows the poster and the accepted worker always, and anyone else only while the task is open and clean; otherwise `404` (`Response::denyAsNotFound`), so a hidden task's existence is not revealed. `cancel` and `addPhoto` first apply `view`, then allow only the poster (`403` for anyone else who can see the task). `viewExactLocation` allows the poster, and the accepted worker while `task_locations.hidden_at` is null or in the future. Posting has no policy method: the active and tier checks run in `TaskService::create` under the poster lock, after the create-key replay, and answer `403 ACCOUNT_SUSPENDED` / `403 TIER_TOO_LOW` rather than a generic `403 FORBIDDEN`.
