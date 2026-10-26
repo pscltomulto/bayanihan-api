@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VerificationController;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -36,6 +37,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('me/verification', [VerificationController::class, 'store'])
                 ->middleware('throttle:verification-submissions')
                 ->name('me.verification.store');
+
+            Route::post('tasks', [TaskController::class, 'store'])->name('tasks.store');
         });
     });
 });

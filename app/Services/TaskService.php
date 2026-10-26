@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\LocationSource;
+use App\Enums\TaskModeration;
+use App\Enums\TaskStatus;
+use App\Enums\Tier;
+use App\Enums\UserStatus;
+use App\Exceptions\Domain\AccountClosed;
+use App\Exceptions\Domain\AccountSuspended;
+use App\Exceptions\Domain\ContentBlocked;
+use App\Exceptions\Domain\IdempotencyConflict;
+use App\Exceptions\Domain\LimitReached;
+use App\Exceptions\Domain\PointsOverTierLimit;
+use App\Exceptions\Domain\TierTooLow;
+use App\Models\Category;
+use App\Models\Task;
+use App\Models\TaskLocation;
+use App\Models\User;
+use App\Support\Geo;
+use App\Support\Settings;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use MatanYadaev\EloquentSpatial\Objects\Point;
+
+/**
+ * Task lifecycle. Every status change locks the task row, checks the current
+ * status and bumps version (golden rule 6); money moves through WalletService.
+ */
+class TaskService
+{
+    public function __construct(
+        private readonly WalletService $wallets,
+        private readonly FeeCalculator $fees,
+        private readonly BarangayLocator $barangays,
+        private readonly ModerationFilter $moderation,
+    ) {}
+
+    /**
+     * Post a task and lock its points in escrow, all or nothing (decision 0004).
+     * Returns the task and whether it was created now (false: the key was replayed).
+     *
+     * @param  array{title: string, description: string, category: string, points: int, deadline_at: string, lat: float|int|string, lng: float|int|string, location_source: string, landmark?: string|null, address_text?: string|null, barangay?: string|null}  $data  validated request fields
+     * @return array{0: Task, 1: bool}
+     */
+    public function create(User $poster, array $data, string $createKey): array
+    {
+        return DB::transaction(function () use ($poster, $data, $createKey): array {
+            $poster = User::query()->whereKey($poster->id)->lockForUpdate()->firstOrFail();
+            $category = Category::query()->where('key', $data['category'])->where('active', true)->firstOrFail();
+            $deadline = Carbon::parse($data['deadline_at'])->utc();
+            $points = (int) $data['points'];
+
+            $existing = Task::query()->where('poster_id', $poster->id)->where('create_key', $createKey)->first();
+
+            if ($existing !== null) {
+                if ($existing->title !== $data['title'] || $existing->points !== $points
+                    || $existing->category_id !== $category->id || ! $existing->deadline_at->equalTo($deadline)) {
+                    throw new IdempotencyConflict;
+                }
+
+                return [$existing, false];
+            }
+
+            $this->ensureMayPost($poster);
+            $this->ensurePointsAllowed($poster, $points);
+            $this->ensureDeadlineAllowed($deadline);
+            $this->ensureOpenTaskSlot($poster);
+
+            $fields = ['title' => $data['title'], 'description' => $data['description'], 'landmark' => $data['landmark'] ?? null, 'address_text' => $data['address_text'] ?? null];
+            $verdict = $this->moderation->check($fields);
+
+            if ($verdict->action === ModerationResult::BLOCK) {
+                throw new ContentBlocked($verdict->fields);
+            }
+
+            $fee = $this->fees->taskFee($points);
+            $pin = new Point((float) $data['lat'], (float) $data['lng'], 4326);
+            $barangay = $this->barangays->resolve($pin, $data['barangay'] ?? null);
+
+            $task = (new Task)->forceFill([
+                'poster_id' => $poster->id,
+                'category_id' => $category->id,
+                'barangay_id' => $barangay->id,
+                'title' => $data['title'],
+                'description' => $data['description'],
+                'points' => $points,
+                'fee' => $fee,
+                'approx_location' => $this->approximate($pin),
+                'location_source' => LocationSource::from($data['location_source']),
+                'deadline_at' => $deadline,
+                'status' => TaskStatus::Open,
+                'moderation' => $verdict->action === ModerationResult::REVIEW ? TaskModeration::Held : TaskModeration::Clean,
+                'version' => 0,
+                'create_key' => $createKey,
+            ]);
+            $task->save();
+
+            (new TaskLocation)->forceFill([
+                'task_id' => $task->id,
+                'location' => $pin,
+                'landmark' => $fields['landmark'],
+                'address_text' => $fields['address_text'],
+            ])->save();
+
+            $this->wallets->lockForTask($task);
+
+            return [$task->refresh(), true];
+        }, 3);
+    }
+
+    private function ensureMayPost(User $poster): void
+    {
+        if ($poster->status === UserStatus::Suspended) {
+            throw new AccountSuspended;
+        }
+
+        if ($poster->status !== UserStatus::Active) {
+            throw new AccountClosed;
+        }
+
+        if ($poster->tier === Tier::PhoneVerified) {
+            throw new TierTooLow('Complete your profile before posting a task.');
+        }
+    }
+
+    private function ensurePointsAllowed(User $poster, int $points): void
+    {
+        $min = (int) Settings::get('limits.task_min');
+
+        if ($points < $min) {
+            throw ValidationException::withMessages(['points' => "Offer at least {$min} points."]);
+        }
+
+        $max = (int) Settings::get($poster->tier === Tier::IdVerified ? 'limits.tier2_max_task' : 'limits.tier1_max_task');
+
+        if ($points > $max) {
+            throw new PointsOverTierLimit($max);
+        }
+    }
+
+    private function ensureDeadlineAllowed(Carbon $deadline): void
+    {
+        $minMinutes = (int) Settings::get('limits.task_deadline_min_minutes');
+        $maxDays = (int) Settings::get('limits.task_deadline_max_days');
+
+        if ($deadline->lessThan(now()->addMinutes($minMinutes)) || $deadline->greaterThan(now()->addDays($maxDays))) {
+            throw ValidationException::withMessages(['deadline_at' => "The deadline must be at least {$minMinutes} minutes and at most {$maxDays} days from now."]);
+        }
+    }
+
+    private function ensureOpenTaskSlot(User $poster): void
+    {
+        $max = (int) Settings::get('limits.max_open_tasks_per_user');
+        $open = Task::query()->where('poster_id', $poster->id)->where('status', TaskStatus::Open)->count();
+
+        if ($open >= $max) {
+            throw new LimitReached('max_open_tasks_per_user', $max, "You already have {$max} open tasks.");
+        }
+    }
+
+    /**
+     * The public point: the pin moved a random 100–300 m (location setting) at a
+     * random bearing, drawn once with a secure source and stored for good.
+     */
+    private function approximate(Point $pin): Point
+    {
+        $meters = random_int((int) Settings::get('location.approx_offset_min_m'), (int) Settings::get('location.approx_offset_max_m'));
+
+        return Geo::offset($pin, $meters, random_int(0, 359));
+    }
+}
