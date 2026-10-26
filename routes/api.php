@@ -30,7 +30,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me/tasks', [MeTaskController::class, 'tasks'])->name('me.tasks.index');
         Route::get('me/jobs', [MeTaskController::class, 'jobs'])->name('me.jobs.index');
         Route::get('users/{ulid}', [UserController::class, 'show'])->whereUlid('ulid')->name('users.show');
-        Route::get('tasks/quote', [TaskController::class, 'quote'])->name('tasks.quote');
+        Route::get('tasks/quote', [TaskController::class, 'quote'])->middleware('throttle:task-quotes')->name('tasks.quote');
         Route::get('tasks', [TaskController::class, 'index'])->middleware('throttle:feed')->name('tasks.index');
         Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->name('tasks.show');
 
@@ -45,8 +45,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->middleware('throttle:verification-submissions')
                 ->name('me.verification.store');
 
-            Route::post('tasks', [TaskController::class, 'store'])->name('tasks.store');
-            Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->name('tasks.cancel');
+            Route::post('tasks', [TaskController::class, 'store'])->middleware('throttle:task-writes')->name('tasks.store');
+            Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->middleware('throttle:task-writes')->name('tasks.cancel');
             Route::post('tasks/{task}/photos', [TaskPhotoController::class, 'store'])
                 ->middleware('throttle:task-photo-uploads')
                 ->name('tasks.photos.store');

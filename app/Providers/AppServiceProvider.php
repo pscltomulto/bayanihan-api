@@ -93,6 +93,9 @@ class AppServiceProvider extends ServiceProvider
         }
 
         RateLimiter::for('photo-uploads', fn (Request $request) => Limit::perHour(10)->by('photo:'.$request->user()?->getAuthIdentifier()));
+        // Posts and cancels share one budget; refused and blocked posts count too, so the word list can't be probed.
+        RateLimiter::for('task-writes', fn (Request $request) => Limit::perHour(20)->by('task-writes:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('task-quotes', fn (Request $request) => Limit::perMinute(60)->by('task-quotes:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('feed', fn (Request $request) => Limit::perMinute(120)->by('feed:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('task-photo-uploads', fn (Request $request) => Limit::perHour(30)->by('task-photo:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));

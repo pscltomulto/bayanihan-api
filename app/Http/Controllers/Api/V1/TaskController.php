@@ -82,6 +82,8 @@ class TaskController extends Controller
      * Idempotency-Key and the same title, points, category and deadline returns
      * the first task with 200; with other values it gets 409. A review word holds
      * the task for moderation (moderation: held); a blocked word is refused.
+     * Posts and cancels share a budget of 20 per user per hour, refused posts
+     * included.
      *
      * @authenticated
      *
@@ -109,6 +111,7 @@ class TaskController extends Controller
      * @response 422 {"message": "Your account tier can offer up to 1,000 points.", "code": "POINTS_OVER_TIER_LIMIT", "errors": {"points": ["Your account tier can offer up to 1,000 points."], "max": 1000}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["description"]}}
      * @response 422 {"message": "That spot is outside the area we serve.", "code": "OUTSIDE_SERVICE_AREA", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function store(StoreTaskRequest $request, TaskService $tasks): JsonResponse
     {
@@ -124,7 +127,7 @@ class TaskController extends Controller
      *
      * The fee the server will charge for an offer, what the worker would get,
      * your available points and the highest offer your tier allows (0 for
-     * tier 0). Moves no points. Show it before posting.
+     * tier 0). Moves no points. Show it before posting. 60 per user per minute.
      *
      * @authenticated
      *
@@ -132,6 +135,7 @@ class TaskController extends Controller
      *
      * @response 200 {"data": {"points": 300, "fee": 15, "worker_receives": 285, "available": 1200, "max_points": 1000}}
      * @response 422 {"message": "The points field is required.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field is required."]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function quote(TaskQuoteRequest $request, TaskService $tasks): JsonResponse
     {
@@ -181,6 +185,7 @@ class TaskController extends Controller
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "Only an open task can be cancelled.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function cancel(Task $task, TaskService $tasks): TaskResource
     {
