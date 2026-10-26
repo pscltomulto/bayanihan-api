@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use LogicException;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
 /**
@@ -11,6 +12,13 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
 final class Geo
 {
     public const EARTH_RADIUS_M = 6_371_008.8;
+
+    /**
+     * Least gap, in degrees on each axis, between a public point and the exact
+     * pin (about 22 m), so the public coordinates never share the pin's
+     * 4-decimal form (decision 0004, approximate point).
+     */
+    public const MIN_AXIS_GAP_DEG = 0.0002;
 
     /**
      * The point $meters away from $origin at compass bearing $bearingDeg (0 = north, 90 = east).
@@ -26,6 +34,25 @@ final class Geo
         $lng2 = $lng1 + atan2(sin($bearing) * sin($d) * cos($lat1), cos($d) - sin($lat1) * sin($lat2));
 
         return new Point(rad2deg($lat2), rad2deg($lng2), 4326);
+    }
+
+    /**
+     * The public point for a pin: moved random_int($minMeters, $maxMeters) at a
+     * random_int bearing, drawn again while either coordinate is closer than
+     * MIN_AXIS_GAP_DEG to the pin's.
+     */
+    public static function approximate(Point $pin, int $minMeters, int $maxMeters): Point
+    {
+        for ($attempt = 0; $attempt < 100; $attempt++) {
+            $point = self::offset($pin, random_int($minMeters, $maxMeters), random_int(0, 359));
+
+            if (abs($point->latitude - $pin->latitude) >= self::MIN_AXIS_GAP_DEG
+                && abs($point->longitude - $pin->longitude) >= self::MIN_AXIS_GAP_DEG) {
+                return $point;
+            }
+        }
+
+        throw new LogicException('The approximate offset range is too small to move the point off both axes of the pin.');
     }
 
     /**

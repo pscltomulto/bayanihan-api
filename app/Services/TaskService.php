@@ -232,13 +232,10 @@ class TaskService
     }
 
     /**
-     * The public point: the pin moved a random 100–300 m (location setting) at a
-     * random bearing, drawn once with a secure source and stored for good.
+     * The public point, drawn once with a secure source and stored for good.
      */
     private function approximate(Point $pin): Point
     {
-        $meters = random_int((int) Settings::get('location.approx_offset_min_m'), (int) Settings::get('location.approx_offset_max_m'));
-
-        return Geo::offset($pin, $meters, random_int(0, 359));
+        return Geo::approximate($pin, (int) Settings::get('location.approx_offset_min_m'), (int) Settings::get('location.approx_offset_max_m'));
     }
 }
