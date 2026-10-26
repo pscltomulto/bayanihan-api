@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
  */
 class LogOtpSender implements OtpSender
 {
-    public function send(string $phone, string $code): void
+    public function send(string $phone, #[\SensitiveParameter] string $code): void
     {
         Log::info("OTP for {$phone}: {$code}");
     }

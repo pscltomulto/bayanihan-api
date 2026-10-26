@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
-use App\Contracts\OtpSender;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\DomainException;
 use App\Exceptions\Domain\OtpExpired;
 use App\Exceptions\Domain\OtpInvalid;
 use App\Exceptions\Domain\OtpLocked;
+use App\Jobs\SendOtpCode;
 use App\Models\OtpCode;
 use App\Models\User;
 use App\Support\Settings;
@@ -37,11 +37,9 @@ class OtpService
 
     private const GLOBAL_PREFIX = 'otp:global:';
 
-    public function __construct(private readonly OtpSender $sender) {}
-
     /**
-     * Store and send a new code. The caller always answers the same 202, so a
-     * closed, deleted or platform phone silently gets nothing.
+     * Store a new code and queue its SMS. The caller always answers the same 202,
+     * so a closed, deleted or platform phone silently gets nothing.
      *
      * @throws ThrottleRequestsException
      */
@@ -62,20 +60,18 @@ class OtpService
         // Hashed before the account check so a refused phone takes as long as any other.
         $hash = Hash::make($code);
 
-        if (! self::maySignIn($phone)) {
-            return;
+        if (self::maySignIn($phone)) {
+            (new OtpCode)->forceFill([
+                'phone' => $phone,
+                'code_hash' => $hash,
+                'attempts' => 0,
+                'expires_at' => now()->addSeconds(self::TTL_SECONDS),
+                'consumed_at' => null,
+                'ip' => $ip,
+            ])->save();
         }
 
-        (new OtpCode)->forceFill([
-            'phone' => $phone,
-            'code_hash' => $hash,
-            'attempts' => 0,
-            'expires_at' => now()->addSeconds(self::TTL_SECONDS),
-            'consumed_at' => null,
-            'ip' => $ip,
-        ])->save();
-
-        $this->sender->send($phone, $code);
+        SendOtpCode::dispatch($phone, $code);
     }
 
     /**

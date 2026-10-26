@@ -14,7 +14,7 @@ class FakeOtpSender implements OtpSender
      */
     private array $sent = [];
 
-    public function send(string $phone, string $code): void
+    public function send(string $phone, #[\SensitiveParameter] string $code): void
     {
         $this->sent[] = ['phone' => $phone, 'code' => $code];
     }
