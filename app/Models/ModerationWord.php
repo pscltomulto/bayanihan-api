@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Enums\ModerationAction;
 use App\Enums\ModerationLanguage;
+use App\Services\ModerationFilter;
 use Database\Factories\ModerationWordFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -25,6 +27,12 @@ class ModerationWord extends Model
     protected $fillable = ['word', 'language', 'action'];
 
     protected $hidden = ['word'];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => DB::afterCommit(fn () => ModerationFilter::flush()));
+        static::deleted(fn () => DB::afterCommit(fn () => ModerationFilter::flush()));
+    }
 
     /**
      * @return array<string, string>
