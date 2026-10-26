@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\V1;
 
-use App\Enums\TaskPhotoKind;
 use App\Http\Resources\V1\Concerns\TaskBlocks;
 use App\Models\Task;
 use App\Models\TaskPhoto;
@@ -40,7 +39,7 @@ class TaskCardResource extends JsonResource
         $task = $this->resource;
         $distance = $task->getAttribute('distance_m');
         /** @var TaskPhoto|null $cover */
-        $cover = $task->photos->where('kind', TaskPhotoKind::Task)->sortBy('sort')->first();
+        $cover = $task->taskPhotos->first();
 
         return [
             'ulid' => $task->ulid,

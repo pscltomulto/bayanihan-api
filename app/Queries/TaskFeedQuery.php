@@ -8,7 +8,6 @@ use App\Models\Task;
 use App\Support\Geo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Validation\ValidationException;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
 /**
@@ -17,14 +16,17 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
  * With a location, MBRContains on a box around the circle uses the SPATIAL
  * index on approx_location, and ST_Distance_Sphere (same radius as Geo) trims
  * the corners and gives distance_m. It never touches task_locations.
- * nearest pages with a keyset cursor on (distance_m, id); newest with Laravel's
- * cursor on (created_at, id), both descending.
+ * nearest pages on (distance_m, ulid) ascending, newest on (created_at, ulid)
+ * descending, both with PageCursor.
  */
 class TaskFeedQuery
 {
     public const SORT_NEAREST = 'nearest';
 
     public const SORT_NEWEST = 'newest';
+
+    /** What a TaskCard reads; the photos relation is task photos only, by sort. */
+    public const RELATIONS = ['category', 'barangay', 'poster.stats', 'taskPhotos'];
 
     public function __construct(
         private readonly ?Point $origin,
@@ -72,49 +74,22 @@ class TaskFeedQuery
      */
     public function page(int $perPage, ?string $cursor): array
     {
-        $with = ['category', 'barangay', 'poster.stats', 'photos'];
+        $query = $this->builder()->with(self::RELATIONS);
 
         if ($this->sort === self::SORT_NEWEST) {
-            $page = $this->builder()->with($with)->orderByDesc('tasks.created_at')->orderByDesc('tasks.id')
-                ->cursorPaginate($perPage, ['*'], 'cursor', $cursor);
-
-            return [new Collection($page->items()), $page->nextCursor()?->encode()];
+            return PageCursor::newestPage($query, $perPage, $cursor, 'feed.newest', null);
         }
 
-        $query = $this->builder()->with($with)->orderBy('distance_m')->orderBy('tasks.id');
+        $query->orderBy('distance_m')->orderBy('tasks.ulid');
 
         if ($cursor !== null) {
-            [$distance, $id] = $this->decodeNearestCursor($cursor);
-            $query->havingRaw('(distance_m > ? OR (distance_m = ? AND tasks.id > ?))', [$distance, $distance, $id]);
+            [$distance, $ulid] = PageCursor::decode($cursor, 'feed.nearest', null, 2);
+            $query->havingRaw('(distance_m > ? OR (distance_m = ? AND tasks.ulid > ?))', [$distance, $distance, $ulid]);
         }
 
-        $tasks = $query->limit($perPage + 1)->get();
-        $next = null;
-
-        if ($tasks->count() > $perPage) {
-            $tasks = $tasks->take($perPage);
-            /** @var Task $last */
-            $last = $tasks->last();
-            // The distance travels and is bound as a round-trip string: (string) and PDO
-            // cast floats to 14 digits, which breaks ties at the page edge.
-            $distance = (string) json_encode((float) $last->getAttribute('distance_m'));
-            $next = rtrim(strtr(base64_encode((string) json_encode(['d' => $distance, 'id' => $last->id])), '+/', '-_'), '=');
-        }
-
-        return [$tasks->values(), $next];
-    }
-
-    /**
-     * @return array{0: string, 1: int}
-     */
-    private function decodeNearestCursor(string $cursor): array
-    {
-        $decoded = json_decode((string) base64_decode(strtr($cursor, '-_', '+/'), true), true);
-
-        if (! is_array($decoded) || ! is_string($decoded['d'] ?? null) || ! is_numeric($decoded['d']) || ! is_int($decoded['id'] ?? null)) {
-            throw ValidationException::withMessages(['cursor' => 'The cursor is not valid.']);
-        }
-
-        return [$decoded['d'], $decoded['id']];
+        // The distance is kept and bound as a round-trip decimal string: PHP's string
+        // cast and PDO turn floats into 14 digits, which skips or repeats ties at a page edge.
+        return PageCursor::page($query, $perPage, 'feed.nearest', null,
+            fn (Task $task) => [(string) json_encode((float) $task->getAttribute('distance_m')), $task->ulid]);
     }
 }

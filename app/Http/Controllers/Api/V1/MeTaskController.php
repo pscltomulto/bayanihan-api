@@ -7,7 +7,7 @@ use App\Http\Requests\Api\V1\MyTaskListRequest;
 use App\Http\Resources\V1\TaskCardResource;
 use App\Models\Task;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
+use App\Queries\MyTasksQuery;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -36,7 +36,7 @@ class MeTaskController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return $this->page($request, Task::query()->where('poster_id', $user->id), withModeration: true);
+        return $this->respond($request, new MyTasksQuery($user, MyTasksQuery::POSTED, $request->statuses()), withModeration: true);
     }
 
     /**
@@ -59,29 +59,16 @@ class MeTaskController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return $this->page($request, Task::query()->where('worker_id', $user->id), withModeration: false);
+        return $this->respond($request, new MyTasksQuery($user, MyTasksQuery::JOBS, $request->statuses()), withModeration: false);
     }
 
-    /**
-     * @param  Builder<Task>  $query
-     */
-    private function page(MyTaskListRequest $request, Builder $query, bool $withModeration): JsonResponse
+    private function respond(MyTaskListRequest $request, MyTasksQuery $list, bool $withModeration): JsonResponse
     {
-        $statuses = $request->statuses();
-
-        $page = $query
-            ->when($statuses !== null, fn (Builder $q) => $q->whereIn('status', $statuses ?? []))
-            ->with(['category', 'barangay', 'poster.stats', 'photos'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->cursorPaginate($request->perPage(), ['*'], 'cursor', $request->validated('cursor'));
+        [$tasks, $next] = $list->page($request->perPage(), $request->validated('cursor'));
 
         return new JsonResponse([
-            'data' => array_map(
-                fn (Task $task) => (new TaskCardResource($task, withStatus: true, withModeration: $withModeration))->resolve($request),
-                $page->items(),
-            ),
-            'meta' => ['next_cursor' => $page->nextCursor()?->encode(), 'per_page' => $request->perPage()],
+            'data' => $tasks->map(fn (Task $task) => (new TaskCardResource($task, withStatus: true, withModeration: $withModeration))->resolve($request))->all(),
+            'meta' => ['next_cursor' => $next, 'per_page' => $request->perPage()],
         ]);
     }
 }

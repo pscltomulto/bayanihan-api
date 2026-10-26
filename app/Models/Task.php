@@ -7,6 +7,7 @@ use App\Enums\CompletedBy;
 use App\Enums\LocationSource;
 use App\Enums\TaskCancelReason;
 use App\Enums\TaskModeration;
+use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -176,6 +177,16 @@ class Task extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(TaskPhoto::class);
+    }
+
+    /**
+     * The poster's photos of the task (not proof photos), in display order.
+     *
+     * @return HasMany<TaskPhoto, $this>
+     */
+    public function taskPhotos(): HasMany
+    {
+        return $this->photos()->where('kind', TaskPhotoKind::Task)->orderBy('sort');
     }
 
     /**

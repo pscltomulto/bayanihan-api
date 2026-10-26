@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\V1;
 
-use App\Enums\TaskPhotoKind;
 use App\Http\Resources\V1\Concerns\TaskBlocks;
 use App\Models\Task;
 use App\Models\User;
@@ -32,7 +31,7 @@ class TaskResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $task = $this->resource->loadMissing(['category', 'barangay', 'poster.stats']);
+        $task = $this->resource->loadMissing(['category', 'barangay', 'poster.stats', 'taskPhotos']);
         /** @var User|null $viewer */
         $viewer = $request->user();
         $isPoster = $viewer !== null && $viewer->id === $task->poster_id;
@@ -54,7 +53,7 @@ class TaskResource extends JsonResource
             'moderation' => $this->when($isPoster, fn () => $task->moderation->value),
             'applicant_count' => $task->applicant_count,
             'applications_open' => $task->applications_open,
-            'photos' => TaskPhotoResource::collection($task->photos()->where('kind', TaskPhotoKind::Task)->orderBy('sort')->get())->resolve($request),
+            'photos' => TaskPhotoResource::collection($task->taskPhotos)->resolve($request),
             'poster' => $this->posterBlock($task),
             'my_role' => $isPoster ? 'poster' : ($isWorker ? 'worker' : null),
             'location' => $this->when($viewer?->can('viewExactLocation', $task) ?? false, function () use ($task) {
