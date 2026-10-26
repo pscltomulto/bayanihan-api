@@ -113,9 +113,10 @@ it('refuses a task cancelled for another reason with 409 INVALID_TRANSITION', fu
 
 it('refuses a user who is not the poster with 403', function () {
     $task = T::lockedTask(points: 300);
+    $stranger = T::viewer();
     $before = W::state();
 
-    T::cancel(T::viewer(), $task)->assertForbidden();
+    T::cancel($stranger, $task)->assertForbidden();
 
     expect($task->fresh()->status)->toBe(TaskStatus::Open)->and(W::state())->toBe($before);
 });
