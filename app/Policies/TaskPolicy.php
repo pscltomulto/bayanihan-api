@@ -22,6 +22,25 @@ class TaskPolicy
         return $visible ? Response::allow() : Response::denyAsNotFound();
     }
 
+    /**
+     * The exact pin, landmark and address: the poster always, the accepted
+     * worker until hidden_at (golden rule 7).
+     */
+    public function viewExactLocation(User $user, Task $task): bool
+    {
+        if ($user->id === $task->poster_id) {
+            return true;
+        }
+
+        if ($task->worker_id === null || $user->id !== $task->worker_id) {
+            return false;
+        }
+
+        $hiddenAt = $task->location?->hidden_at;
+
+        return $hiddenAt === null || $hiddenAt->isFuture();
+    }
+
     public function addPhoto(User $user, Task $task): Response
     {
         return $this->posterOnly($user, $task);

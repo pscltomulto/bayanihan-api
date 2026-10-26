@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ShowTaskRequest;
 use App\Http\Requests\Api\V1\StoreTaskRequest;
 use App\Http\Resources\V1\TaskResource;
+use App\Models\Task;
 use App\Models\User;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
@@ -59,6 +61,30 @@ class TaskController extends Controller
         [$task, $created] = $tasks->create($user, $data, $request->validated('idempotency_key'));
 
         return (new TaskResource($task))->response()->setStatusCode($created ? 201 : 200);
+    }
+
+    /**
+     * Show a task
+     *
+     * Anyone signed in sees a task while it is open and clean; the poster and
+     * the accepted worker always see it. Others get 404. The exact pin
+     * (location) is sent only to the poster, and to the accepted worker until
+     * the pin is hidden after the job. moderation, cancel_reason and
+     * cancelled_at are sent only to the poster.
+     *
+     * @authenticated
+     *
+     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @queryParam lat number Your latitude, for distance_km. Never stored. Example: 9.3068
+     * @queryParam lng number Your longitude, sent together with lat. Example: 123.3054
+     *
+     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "applicant_count": 0, "applications_open": true, "photos": [{"url": "http://localhost:8000/storage/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "sort": 0}], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": null, "created_at": "2026-10-26T03:14:00Z"}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     */
+    public function show(ShowTaskRequest $request, Task $task): TaskResource
+    {
+        return new TaskResource($task, $request->origin());
     }
 
     /**

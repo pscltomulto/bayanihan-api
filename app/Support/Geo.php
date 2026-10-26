@@ -29,6 +29,18 @@ final class Geo
     }
 
     /**
+     * Great-circle distance in metres (haversine, same radius as the feed SQL).
+     */
+    public static function distance(Point $a, Point $b): float
+    {
+        $lat1 = deg2rad($a->latitude);
+        $lat2 = deg2rad($b->latitude);
+        $h = sin(($lat2 - $lat1) / 2) ** 2 + cos($lat1) * cos($lat2) * sin(deg2rad($b->longitude - $a->longitude) / 2) ** 2;
+
+        return 2 * self::EARTH_RADIUS_M * asin(min(1.0, sqrt($h)));
+    }
+
+    /**
      * The smallest lat/lng box that holds the circle of $meters around the point.
      *
      * @return array{min_lat: float, max_lat: float, min_lng: float, max_lng: float}
