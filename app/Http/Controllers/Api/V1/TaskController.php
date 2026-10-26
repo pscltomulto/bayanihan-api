@@ -8,6 +8,7 @@ use App\Http\Resources\V1\TaskResource;
 use App\Models\User;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * @group Tasks
@@ -58,5 +59,19 @@ class TaskController extends Controller
         [$task, $created] = $tasks->create($user, $data, $request->validated('idempotency_key'));
 
         return (new TaskResource($task))->response()->setStatusCode($created ? 201 : 200);
+    }
+
+    /**
+     * Cancel a task
+     *
+     * Not available yet: cancelling arrives with the rest of Phase 4 (plan task 11).
+     *
+     * @authenticated
+     *
+     * @response 501 {"message": "Server error.", "code": "SERVER_ERROR", "errors": {}}
+     */
+    public function cancel(): never
+    {
+        throw new HttpException(501);
     }
 }

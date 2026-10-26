@@ -39,6 +39,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->name('me.verification.store');
 
             Route::post('tasks', [TaskController::class, 'store'])->name('tasks.store');
+            Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->name('tasks.cancel');
         });
     });
 });
