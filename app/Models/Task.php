@@ -62,6 +62,7 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property bool $poster_rated
  * @property bool $worker_rated
  * @property int $version
+ * @property string|null $create_key
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -75,8 +76,9 @@ class Task extends Model
 
     /**
      * The exact pin relation never serializes; resources expose it to permitted viewers only.
+     * create_key is the poster's Idempotency-Key and never leaves the server.
      */
-    protected $hidden = ['location'];
+    protected $hidden = ['location', 'create_key'];
 
     /**
      * @return list<string>

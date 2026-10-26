@@ -160,9 +160,9 @@ function expectedSchema(): array
             'proof_submitted_at' => $tsN, 'completed_at' => $tsN, 'cancelled_at' => $tsN,
             'auto_release_at' => $tsN, 'completed_by' => 'varchar(16)?', 'proof_note' => 'varchar(300)?',
             'moderation' => 'varchar(16)', 'report_count' => 'smallint unsigned', 'poster_rated' => $bool,
-            'worker_rated' => $bool, 'version' => $uint,
+            'worker_rated' => $bool, 'version' => $uint, 'create_key' => 'varchar(64)?',
             ...$createdUpdatedDeletedN,
-        ], unique: [['ulid']], index: [
+        ], unique: [['ulid'], ['poster_id', 'create_key']], index: [
             ['status', 'moderation', 'created_at'],
             ['status', 'moderation', 'category_id', 'created_at'],
             ['status', 'moderation', 'barangay_id', 'created_at'],
@@ -677,15 +677,15 @@ it('has the documented spatial index :table :columns', function (string $table, 
     $this->assertTrue(schemaHasIndex($table, $columns, type: 'SPATIAL'), "Missing SPATIAL ($table: ".implode(', ', $columns).')');
 })->with('tables with spatial indexes');
 
-it('has exactly the 7 documented composite indexes on tasks', function () {
+it('has exactly the 8 documented composite indexes on tasks', function () {
     $composite = array_filter(
         schemaIndexes('tasks'),
         fn ($index, $name) => $name !== 'PRIMARY' && $index['type'] !== 'SPATIAL' && count($index['columns']) > 1,
         ARRAY_FILTER_USE_BOTH,
     );
 
-    // 7 documented composites; MySQL may add FK helper indexes but those are single-column.
-    expect($composite)->toHaveCount(7);
+    // 7 documented composites plus UNIQUE(poster_id, create_key) (decision 0004); MySQL may add FK helper indexes but those are single-column.
+    expect($composite)->toHaveCount(8);
 });
 
 // ---------------------------------------------------------------------------
