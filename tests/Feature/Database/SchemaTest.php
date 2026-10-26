@@ -716,7 +716,7 @@ it('declares every foreign key with ON DELETE RESTRICT, except devices.personal_
     expect(array_column($rules, 'delete_rule'))->toBe(['RESTRICT']);
 });
 
-it('sets a device token reference to null when its access token is deleted (decision 0003)', function () {
+it('deletes a device with the access token it was registered with (decision 0003)', function () {
     $rule = DB::selectOne(
         'SELECT rc.DELETE_RULE AS delete_rule FROM information_schema.REFERENTIAL_CONSTRAINTS rc
          JOIN information_schema.KEY_COLUMN_USAGE k
@@ -725,7 +725,7 @@ it('sets a device token reference to null when its access token is deleted (deci
         [schemaName()],
     );
 
-    expect($rule?->delete_rule)->toBe('SET NULL');
+    expect($rule?->delete_rule)->toBe('CASCADE');
 });
 
 it('does not add foreign keys beyond the documented ones', function () {

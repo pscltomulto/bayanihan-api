@@ -1,12 +1,13 @@
 <?php
 
 use App\Enums\UserStatus;
+use App\Jobs\PruneIdleTokens;
 use App\Models\Device;
 use App\Models\User;
 use Tests\Support\AuthFixtures;
 
 beforeEach(function () {
-    AuthFixtures::boot();
+    $this->otp = AuthFixtures::boot();
 });
 
 function registerDevice(User $user, array $body)
@@ -157,11 +158,43 @@ it('removes every device of the user on revoke-all', function () {
         ->and(Device::query()->pluck('id')->all())->toBe([$other->id]);
 });
 
-it('keeps the device but clears its token when the token is deleted otherwise', function () {
+it('deletes the device with its token when the token is deleted otherwise', function () {
     $user = User::factory()->create();
     [, $device] = signedInDevice($user, 'phone', 'a');
+    $untied = Device::factory()->for($user)->create(['personal_access_token_id' => null]);
 
     $user->tokens()->delete();
 
-    expect($device->fresh()->personal_access_token_id)->toBeNull();
+    expect(Device::query()->whereKey($device->id)->exists())->toBeFalse()
+        ->and(Device::query()->whereKey($untied->id)->exists())->toBeTrue();
+});
+
+it('deletes the device of a token pruned as idle', function () {
+    $user = User::factory()->create();
+    [, $idle] = signedInDevice($user, 'idle-phone', 'a');
+    [, $active] = signedInDevice($user, 'active-phone', 'b');
+    // A query update: the model skips last_used_at writes under a minute old.
+    $user->tokens()->where('name', 'idle-phone')->update(['last_used_at' => now()->subDays(91)]);
+
+    (new PruneIdleTokens)->handle();
+
+    expect(Device::query()->whereKey($idle->id)->exists())->toBeFalse()
+        ->and(Device::query()->whereKey($active->id)->exists())->toBeTrue();
+});
+
+it('deletes the device of the token dropped by the 10-token cap on the 11th sign-in', function () {
+    $user = User::factory()->create(['phone' => '+639171234567']);
+    [, $oldest] = signedInDevice($user, 'oldest', 'a');
+    // A query update: the model skips last_used_at writes under a minute old.
+    $user->tokens()->where('name', 'oldest')->update(['last_used_at' => now()->subDays(30)]);
+    foreach (range(2, 10) as $i) {
+        $user->createToken("phone-{$i}")->accessToken->forceFill(['last_used_at' => now()->subDays(30 - $i)])->save();
+    }
+
+    $this->postJson(AuthFixtures::OTP_REQUEST, ['phone' => '+639171234567'], ['X-Device-Id' => AuthFixtures::device()])->assertStatus(202);
+    $this->postJson(AuthFixtures::OTP_VERIFY, ['phone' => '+639171234567', 'code' => $this->otp->lastCodeFor('+639171234567')])->assertOk();
+
+    expect($user->tokens()->count())->toBe(10)
+        ->and($user->tokens()->where('name', 'oldest')->exists())->toBeFalse()
+        ->and(Device::query()->whereKey($oldest->id)->exists())->toBeFalse();
 });
