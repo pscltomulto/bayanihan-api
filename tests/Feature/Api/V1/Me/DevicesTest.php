@@ -20,7 +20,7 @@ function fcmToken(string $seed = 'a'): string
 }
 
 it('registers a device with 201 and never echoes the fcm token', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
     $user = User::factory()->create();
 
     $response = registerDevice($user, ['fcm_token' => fcmToken(), 'platform' => 'android', 'app_version' => '1.0.3'])
@@ -45,6 +45,7 @@ it('allows app_version to be left out', function () {
 });
 
 it('keeps one row when the same user registers the same token again', function () {
+    $this->freezeSecond();
     $user = User::factory()->create();
     registerDevice($user, ['fcm_token' => fcmToken(), 'platform' => 'android', 'app_version' => '1.0.0'])->assertCreated();
     $this->travel(1)->hours();

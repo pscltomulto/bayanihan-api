@@ -14,7 +14,7 @@ function pingMe(string $token): void
 }
 
 it('stamps last_active_at on an authenticated request', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
     $user = User::factory()->create(['last_active_at' => now()->subHour()]);
 
     pingMe(AuthFixtures::token($user));
@@ -23,7 +23,7 @@ it('stamps last_active_at on an authenticated request', function () {
 });
 
 it('stamps last_active_at for a user who never had one', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
     $user = User::factory()->create(['last_active_at' => null]);
 
     pingMe(AuthFixtures::token($user));
@@ -32,7 +32,7 @@ it('stamps last_active_at for a user who never had one', function () {
 });
 
 it('updates last_active_at at most once every 5 minutes', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
     $user = User::factory()->create(['last_active_at' => now()->subHour()]);
     $token = AuthFixtures::token($user);
     pingMe($token);

@@ -61,7 +61,7 @@ it('signs a new phone in with a token, is_new true and the Me profile', function
 });
 
 it('creates the new user at tier 0, active, with the phone verified', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
     $code = sendCode('+639171234567');
 
     verifyOtp('+639171234567', $code)->assertOk();

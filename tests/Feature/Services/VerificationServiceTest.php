@@ -19,7 +19,7 @@ beforeEach(function () {
 });
 
 it('approves a pending verification: legal name, birth date and tier 2', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
 
     $result = $this->service->approve($this->verification, $this->admin, 'Maria Clara Santos', '1995-06-01');
 
@@ -38,7 +38,7 @@ it('approves a pending verification: legal name, birth date and tier 2', functio
 });
 
 it('approves a user who turns 18 on the review date', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
     $birthDate = now()->subYears(18)->format('Y-m-d');
 
     $this->service->approve($this->verification, $this->admin, 'Juan Dela Cruz', $birthDate);
@@ -48,7 +48,7 @@ it('approves a user who turns 18 on the review date', function () {
 });
 
 it('rejects as underage instead of approving when the user is under 18', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
     $birthDate = now()->subYears(18)->addDay()->format('Y-m-d');
 
     $result = $this->service->approve($this->verification, $this->admin, 'Juan Dela Cruz', $birthDate);
@@ -69,7 +69,7 @@ it('rejects as underage instead of approving when the user is under 18', functio
 });
 
 it('rejects a pending verification with the reason', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
 
     $result = $this->service->reject($this->verification, $this->admin, VerificationRejectReason::Blurry);
 

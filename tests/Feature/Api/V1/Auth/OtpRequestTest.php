@@ -49,7 +49,7 @@ it('stores the code hashed, never in plain text', function () {
 });
 
 it('stores the code with a five minute expiry, zero attempts and the client ip', function () {
-    $this->freezeTime();
+    $this->freezeSecond();
 
     requestOtp('+639171234567', ip: '203.0.113.9')->assertStatus(202);
 
