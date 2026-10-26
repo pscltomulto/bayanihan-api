@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 use RuntimeException;
 use Throwable;
@@ -65,14 +66,15 @@ class TaskService
     {
         return DB::transaction(function () use ($poster, $data, $createKey): array {
             $poster = User::query()->whereKey($poster->id)->lockForUpdate()->firstOrFail();
-            $category = Category::query()->where('key', $data['category'])->where('active', true)->firstOrFail();
+            $category = Category::query()->where('key', $data['category'])->where('active', true)->first()
+                ?? throw ValidationException::withMessages(['category' => 'The selected category is invalid.']);
             $deadline = Carbon::parse($data['deadline_at'])->utc();
             $points = (int) $data['points'];
 
-            $existing = Task::query()->where('poster_id', $poster->id)->where('create_key', $createKey)->first();
+            $existing = Task::withTrashed()->where('poster_id', $poster->id)->where('create_key', $createKey)->lockForUpdate()->first();
 
             if ($existing !== null) {
-                if ($existing->title !== $data['title'] || $existing->points !== $points
+                if ($existing->trashed() || $existing->title !== $data['title'] || $existing->points !== $points
                     || $existing->category_id !== $category->id || ! $existing->deadline_at->equalTo($deadline)) {
                     throw new IdempotencyConflict;
                 }
@@ -195,7 +197,7 @@ class TaskService
                 ]);
 
             if ($updated !== 1) {
-                throw new InvalidTransition($task->status->value, 'Only an open task can be cancelled.');
+                throw new LogicException('The locked open task changed under the lock.');
             }
 
             $this->wallets->refundPoster($task);
@@ -304,7 +306,7 @@ class TaskService
     private function ensureOpenTaskSlot(User $poster): void
     {
         $max = (int) Settings::get('limits.max_open_tasks_per_user');
-        $open = Task::query()->where('poster_id', $poster->id)->where('status', TaskStatus::Open)->count();
+        $open = Task::query()->where('poster_id', $poster->id)->where('status', TaskStatus::Open)->lockForUpdate()->count();
 
         if ($open >= $max) {
             throw new LimitReached('max_open_tasks_per_user', $max, "You already have {$max} open tasks.");

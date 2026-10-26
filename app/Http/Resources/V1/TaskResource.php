@@ -4,6 +4,7 @@ namespace App\Http\Resources\V1;
 
 use App\Http\Resources\V1\Concerns\TaskBlocks;
 use App\Models\Task;
+use App\Models\TaskLocation;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -57,7 +58,8 @@ class TaskResource extends JsonResource
             'poster' => $this->posterBlock($task),
             'my_role' => $isPoster ? 'poster' : ($isWorker ? 'worker' : null),
             'location' => $this->when($viewer?->can('viewExactLocation', $task) ?? false, function () use ($task) {
-                $location = $task->location ?? $task->location()->firstOrFail();
+                /** @var TaskLocation $location */
+                $location = $task->location;
 
                 return [
                     'lat' => $location->location->latitude,

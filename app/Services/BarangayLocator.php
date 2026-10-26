@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\Domain\OutsideServiceArea;
 use App\Models\Barangay;
+use App\Support\Geo;
 use Illuminate\Database\Eloquent\Builder;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
@@ -93,7 +94,7 @@ class BarangayLocator
     {
         return Barangay::query()
             ->select('barangays.*')
-            ->selectRaw("ST_Distance_Sphere(center, ST_GeomFromText(?, 4326, 'axis-order=long-lat')) AS distance_m", [$pin->toWkt()])
+            ->selectRaw("ST_Distance_Sphere(center, ST_GeomFromText(?, 4326, 'axis-order=long-lat'), ?) AS distance_m", [$pin->toWkt(), Geo::EARTH_RADIUS_M])
             ->where('active', true);
     }
 }

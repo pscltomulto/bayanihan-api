@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use InvalidArgumentException;
 use LogicException;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
@@ -43,6 +44,10 @@ final class Geo
      */
     public static function approximate(Point $pin, int $minMeters, int $maxMeters): Point
     {
+        if ($minMeters < 0 || $minMeters > $maxMeters) {
+            throw new InvalidArgumentException("The approximate offset range {$minMeters}..{$maxMeters} m is not valid.");
+        }
+
         for ($attempt = 0; $attempt < 100; $attempt++) {
             $point = self::offset($pin, random_int($minMeters, $maxMeters), random_int(0, 359));
 
@@ -125,7 +130,7 @@ final class Geo
     /**
      * Metres as kilometres with one decimal, half away from zero (1249 → 1.2, 1250 → 1.3).
      */
-    public static function km(int $meters): float
+    public static function km(float $meters): float
     {
         return round($meters / 100) / 10;
     }

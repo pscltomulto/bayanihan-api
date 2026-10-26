@@ -48,7 +48,7 @@ class TaskCardResource extends JsonResource
             'points' => $task->points,
             'barangay' => $this->barangayBlock($task),
             'approx_location' => $this->approxBlock($task),
-            'distance_km' => $distance === null ? null : Geo::km((int) round((float) $distance)),
+            'distance_km' => $distance === null ? null : Geo::km((float) $distance),
             'deadline_at' => $task->deadline_at->toIso8601ZuluString(),
             'applicant_count' => $task->applicant_count,
             'applications_open' => $task->applications_open,

@@ -45,7 +45,7 @@ trait TaskBlocks
 
     protected function distanceKm(Task $task, ?Point $origin): ?float
     {
-        return $origin === null ? null : Geo::km((int) round(Geo::distance($origin, $task->approx_location)));
+        return $origin === null ? null : Geo::km(Geo::distance($origin, $task->approx_location));
     }
 
     /**
