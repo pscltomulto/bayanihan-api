@@ -29,7 +29,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         // Suspended users are read-only (decision 0003 #2).
         Route::middleware(EnsureUserIsActive::class)->group(function () {
             Route::patch('me', [MeController::class, 'update'])->name('me.update');
-            Route::post('me/photo', [MeController::class, 'updatePhoto'])->name('me.photo.store');
+            Route::post('me/photo', [MeController::class, 'updatePhoto'])
+                ->middleware('throttle:photo-uploads')
+                ->name('me.photo.store');
             Route::put('me/skills', [MeController::class, 'updateSkills'])->name('me.skills.update');
             Route::post('me/verification', [VerificationController::class, 'store'])
                 ->middleware('throttle:verification-submissions')

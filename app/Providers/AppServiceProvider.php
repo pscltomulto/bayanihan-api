@@ -92,6 +92,7 @@ class AppServiceProvider extends ServiceProvider
             TrustProxies::at($proxies);
         }
 
+        RateLimiter::for('photo-uploads', fn (Request $request) => Limit::perHour(10)->by('photo:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);

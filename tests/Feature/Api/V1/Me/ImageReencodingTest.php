@@ -2,7 +2,10 @@
 
 use App\Models\User;
 use App\Models\Verification;
+use App\Support\JpegImage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\AuthFixtures;
 use Tests\Support\ImageFixtures;
 
@@ -71,13 +74,66 @@ it('scales the profile photo so its longest side is 1024', function (int $width,
     'small stays' => [400, 300, [400, 300]],
 ]);
 
-it('rejects a photo over 40 megapixels before decoding it', function () {
+it('rejects a photo over its format pixel cap before decoding it', function (string $format) {
+    $user = User::factory()->create();
+    $file = $format === 'png' ? ImageFixtures::pngHeaderOnly(4000, 2001) : ImageFixtures::jpegHeaderOnly(5000, 3201);
+
+    $response = postPhoto($user, $file);
+
+    AuthFixtures::assertValidationError($response, 'photo');
+    expect($response->json('errors.photo.0'))->toContain('megapixels')
+        ->and($user->fresh()->photo_path)->toBeNull();
+    Storage::disk('public')->assertDirectoryEmpty('/');
+})->with(['PNG over 8 MP' => 'png', 'JPEG over 16 MP' => 'jpeg']);
+
+it('refuses an image type other than JPEG, PNG or WebP', function () {
+    $gif = UploadedFile::fake()->image('anim.gif', 10, 10);
+
+    expect(fn () => JpegImage::reencode($gif, 'photo', 1024))->toThrow(ValidationException::class);
+});
+
+it('turns the photo upright for every EXIF orientation', function (int $orientation, array $size, array $red, array $white) {
+    $user = User::factory()->create();
+    $bytes = ImageFixtures::withExif(ImageFixtures::jpegBytes(ImageFixtures::markedImage()), $orientation);
+
+    postPhoto($user, UploadedFile::fake()->createWithContent('turned.jpg', $bytes))->assertOk();
+
+    $stored = imagecreatefromjpeg(Storage::disk('public')->path($user->fresh()->photo_path));
+    $color = function (array $point) use ($stored): array {
+        $rgb = imagecolorat($stored, $point[0], $point[1]);
+
+        return [($rgb >> 16) & 0xFF, ($rgb >> 8) & 0xFF, $rgb & 0xFF];
+    };
+
+    [$r, $g, $b] = $color($red);
+    [$wr, $wg, $wb] = $color($white);
+    expect([imagesx($stored), imagesy($stored)])->toBe($size)
+        ->and($r)->toBeGreaterThan(200)->and($g)->toBeLessThan(60)->and($b)->toBeLessThan(60)
+        ->and(min($wr, $wg, $wb))->toBeGreaterThan(200);
+})->with([
+    '1 as stored' => [1, [80, 40], [70, 10], [10, 30]],
+    '2 mirrored' => [2, [80, 40], [10, 10], [70, 30]],
+    '3 rotated 180' => [3, [80, 40], [10, 30], [70, 10]],
+    '4 flipped' => [4, [80, 40], [70, 30], [10, 10]],
+    '5 transposed' => [5, [40, 80], [10, 70], [30, 10]],
+    '6 rotated clockwise' => [6, [40, 80], [30, 70], [10, 10]],
+    '7 transversed' => [7, [40, 80], [30, 10], [10, 70]],
+    '8 rotated counter-clockwise' => [8, [40, 80], [10, 10], [30, 70]],
+]);
+
+it('allows 10 photo uploads per user per hour and refuses the 11th', function () {
     $user = User::factory()->create();
 
-    AuthFixtures::assertValidationError(postPhoto($user, ImageFixtures::pngHeaderOnly(8000, 5001)), 'photo');
+    foreach (range(1, 10) as $i) {
+        app('auth')->forgetGuards();
+        postPhoto($user, ImageFixtures::fakeJpeg(50, 50))->assertOk();
+    }
 
-    expect($user->fresh()->photo_path)->toBeNull();
-    Storage::disk('public')->assertDirectoryEmpty('/');
+    app('auth')->forgetGuards();
+    AuthFixtures::assertThrottled(postPhoto($user, ImageFixtures::fakeJpeg(50, 50)));
+
+    app('auth')->forgetGuards();
+    postPhoto(User::factory()->create(), ImageFixtures::fakeJpeg(50, 50))->assertOk();
 });
 
 it('rejects a photo that can not be decoded', function () {
@@ -110,7 +166,10 @@ it('stores the ID image and selfie as JPEGs with no GPS, longest side at most 20
 it('rejects an oversized ID image and stores nothing', function (string $field) {
     $user = User::factory()->tier1()->create();
 
-    AuthFixtures::assertValidationError(postVerification($user, [$field => ImageFixtures::pngHeaderOnly(10000, 4001)]), $field);
+    $response = postVerification($user, [$field => ImageFixtures::pngHeaderOnly(4000, 2001)]);
+
+    AuthFixtures::assertValidationError($response, $field);
+    expect($response->json("errors.{$field}.0"))->toContain('megapixels');
 
     expect(Verification::query()->count())->toBe(0)
         ->and(Storage::disk('private')->allFiles())->toBe([]);

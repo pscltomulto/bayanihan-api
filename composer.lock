@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f33f9277012fa3692ab35d6e960ed18d",
+    "content-hash": "4c4b26d592914b149440a67e09cd590d",
     "packages": [
         {
             "name": "brick/geo",
@@ -11660,7 +11660,9 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.3"
+        "php": "^8.3",
+        "ext-exif": "*",
+        "ext-gd": "*"
     },
     "platform-dev": {},
     "platform-overrides": {
