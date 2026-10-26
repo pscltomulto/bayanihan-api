@@ -47,8 +47,9 @@ class TaskController extends Controller
      * @queryParam per_page integer 1 to 50, default 20. Example: 20
      * @queryParam cursor string The next_cursor of the previous page. No-example
      *
-     * @response 200 {"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z"}], "meta": {"next_cursor": "eyJkIjoyOTguNCwiaWQiOjQxfQ", "per_page": 20}}
+     * @response 200 {"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z"}], "meta": {"next_cursor": "eyJrIjpbIjI5OC40IiwiMDFqYmY2cTJtOHI0dDZ2OHgwejJiNGQ2ZjgiXX0.7vQx2mJk9Lr4pT1aZc8wYQ", "per_page": 20}}
      * @response 422 {"message": "The lat field is required when sort is nearest.", "code": "VALIDATION_FAILED", "errors": {"lat": ["The lat field is required when sort is nearest."]}}
+     * @response 422 scenario="Bad cursor" {"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function index(TaskFeedRequest $request): JsonResponse
@@ -85,10 +86,10 @@ class TaskController extends Controller
      * Posts and cancels share a budget of 20 per user per hour, refused posts
      * included.
      *
-     * @authenticated
-     *
      * The Idempotency-Key header is required: 8 to 64 letters, digits, dashes or
      * underscores, new for each task.
+     *
+     * @authenticated
      *
      * @header Idempotency-Key 6f1c2a9e-3b7d-4e0a-9c51-2d8f4b7a1e03
      *
@@ -105,6 +106,10 @@ class TaskController extends Controller
      * @bodyParam barangay string A barangay key, used only when it is active and reaches the pin. Example: daro
      *
      * @response 201 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "moderation": "clean", "applicant_count": 0, "applications_open": true, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": null, "cancelled_at": null, "created_at": "2026-10-26T03:14:00Z"}}
+     * @response 200 scenario="Replayed Idempotency-Key" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "moderation": "clean", "applicant_count": 0, "applications_open": true, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": null, "cancelled_at": null, "created_at": "2026-10-26T03:14:00Z"}}
+     * @response 409 scenario="Key reused with other values" {"message": "This idempotency key was already used for a different operation.", "code": "IDEMPOTENCY_CONFLICT", "errors": {}}
+     * @response 422 scenario="Invalid field" {"message": "The title field must be at least 5 characters.", "code": "VALIDATION_FAILED", "errors": {"title": ["The title field must be at least 5 characters."]}}
+     * @response 422 scenario="Missing Idempotency-Key" {"message": "Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores.", "code": "VALIDATION_FAILED", "errors": {"idempotency_key": ["Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores."]}}
      * @response 403 {"message": "Complete your profile before posting a task.", "code": "TIER_TOO_LOW", "errors": {}}
      * @response 409 {"message": "You already have 5 open tasks.", "code": "LIMIT_REACHED", "errors": {"limit": "max_open_tasks_per_user", "max": 5}}
      * @response 409 {"message": "Not enough points for this operation.", "code": "INSUFFICIENT_POINTS", "errors": {}}

@@ -20,7 +20,7 @@ endpoints:
       description: |-
         The fee the server will charge for an offer, what the worker would get,
         your available points and the highest offer your tier allows (0 for
-        tier 0). Moves no points. Show it before posting.
+        tier 0). Moves no points. Show it before posting. 60 per user per minute.
       authenticated: true
       deprecated: false
     headers:
@@ -57,6 +57,12 @@ endpoints:
         custom: []
         status: 422
         content: '{"message": "The points field is required.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field is required."]}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
@@ -212,7 +218,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z"}], "meta": {"next_cursor": "eyJkIjoyOTguNCwiaWQiOjQxfQ", "per_page": 20}}'
+        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z"}], "meta": {"next_cursor": "eyJrIjpbIjI5OC40IiwiMDFqYmY2cTJtOHI0dDZ2OHgwejJiNGQ2ZjgiXX0.7vQx2mJk9Lr4pT1aZc8wYQ", "per_page": 20}}'
         headers: []
         description: ''
       -
@@ -221,6 +227,12 @@ endpoints:
         content: '{"message": "The lat field is required when sort is nearest.", "code": "VALIDATION_FAILED", "errors": {"lat": ["The lat field is required when sort is nearest."]}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
+        headers: []
+        description: 'Bad cursor'
       -
         custom: []
         status: 429
@@ -345,6 +357,11 @@ endpoints:
         Idempotency-Key and the same title, points, category and deadline returns
         the first task with 200; with other values it gets 409. A review word holds
         the task for moderation (moderation: held); a blocked word is refused.
+        Posts and cancels share a budget of 20 per user per hour, refused posts
+        included.
+
+        The Idempotency-Key header is required: 8 to 64 letters, digits, dashes or
+        underscores, new for each task.
       authenticated: true
       deprecated: false
     headers:
@@ -494,6 +511,12 @@ endpoints:
     responses:
       -
         custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "moderation": "clean", "applicant_count": 0, "applications_open": true, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": null, "cancelled_at": null, "created_at": "2026-10-26T03:14:00Z"}}'
+        headers: []
+        description: 'Replayed Idempotency-Key'
+      -
+        custom: []
         status: 201
         content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 300}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "moderation": "clean", "applicant_count": 0, "applications_open": true, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": null, "cancelled_at": null, "created_at": "2026-10-26T03:14:00Z"}}'
         headers: []
@@ -507,6 +530,12 @@ endpoints:
       -
         custom: []
         status: 409
+        content: '{"message": "This idempotency key was already used for a different operation.", "code": "IDEMPOTENCY_CONFLICT", "errors": {}}'
+        headers: []
+        description: 'Key reused with other values'
+      -
+        custom: []
+        status: 409
         content: '{"message": "You already have 5 open tasks.", "code": "LIMIT_REACHED", "errors": {"limit": "max_open_tasks_per_user", "max": 5}}'
         headers: []
         description: ''
@@ -516,6 +545,18 @@ endpoints:
         content: '{"message": "Not enough points for this operation.", "code": "INSUFFICIENT_POINTS", "errors": {}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The title field must be at least 5 characters.", "code": "VALIDATION_FAILED", "errors": {"title": ["The title field must be at least 5 characters."]}}'
+        headers: []
+        description: 'Invalid field'
+      -
+        custom: []
+        status: 422
+        content: '{"message": "Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores.", "code": "VALIDATION_FAILED", "errors": {"idempotency_key": ["Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores."]}}'
+        headers: []
+        description: 'Missing Idempotency-Key'
       -
         custom: []
         status: 422
@@ -532,6 +573,12 @@ endpoints:
         custom: []
         status: 422
         content: '{"message": "That spot is outside the area we serve.", "code": "OUTSIDE_SERVICE_AREA", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
@@ -609,6 +656,12 @@ endpoints:
         custom: []
         status: 409
         content: '{"message": "Only an open task can be cancelled.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
@@ -702,6 +755,12 @@ endpoints:
         custom: []
         status: 409
         content: '{"message": "Photos can only be added while the task is open.", "code": "INVALID_TRANSITION", "errors": {"status": "cancelled"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The photo field must be a file of type: jpg, jpeg, png, webp.", "code": "VALIDATION_FAILED", "errors": {"photo": ["The photo field must be a file of type: jpg, jpeg, png, webp."]}}'
         headers: []
         description: ''
       -
