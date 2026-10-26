@@ -59,7 +59,7 @@ class AuthController extends Controller
      *
      * @bodyParam phone string required The same phone the code was sent to, in any supported format. Example: 09171234567
      * @bodyParam code string required The 6-digit code. Example: 482913
-     * @bodyParam device_name string Names the token, e.g. the phone model. At most 100 characters. Example: Redmi Note 12
+     * @bodyParam device_name string Names the token, e.g. the phone model: letters, numbers, spaces and . _ ( ) -, at most 40 characters. Example: Redmi Note 12
      *
      * @response 200 {"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}}
      * @response 403 {"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}

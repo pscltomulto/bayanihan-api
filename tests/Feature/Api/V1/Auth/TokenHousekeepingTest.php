@@ -4,6 +4,7 @@ use App\Enums\UserStatus;
 use App\Jobs\PruneIdleTokens;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
+use App\Notifications\NewSignIn;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AuthFixtures;
@@ -162,3 +163,39 @@ it('rejects the token of a soft-deleted user', function () {
 
     assertErrorShape(callMe($token), 401, 'UNAUTHENTICATED');
 });
+
+// --- Device names -------------------------------------------------------------------
+
+it('keeps the sign-in notice text static and quotes the device name as a label', function () {
+    User::factory()->create(['phone' => '+639171234567']);
+
+    signInByOtp('+639171234567', ['device_name' => 'Redmi Note 12 (5G)']);
+
+    $body = json_decode(DB::table('notifications')->sole()->data, true)['body'];
+    expect($body)->toBe(NewSignIn::BODY.' Device: "Redmi Note 12 (5G)"');
+});
+
+it('accepts device names of letters, numbers, spaces and . _ ( ) -', function (string $name) {
+    signInByOtp('+639171234567', ['device_name' => $name]);
+
+    expect(PersonalAccessToken::query()->sole()->name)->toBe($name);
+})->with(['Redmi Note 12', 'Galaxy A14 (5G)', 'vivo_Y16-2.0', 'Teléfono de María', str_repeat('a', 40)]);
+
+it('rejects other device names', function (string $name) {
+    $this->postJson(AuthFixtures::OTP_REQUEST, ['phone' => '+639171234567'], ['X-Device-Id' => AuthFixtures::device()])->assertStatus(202);
+
+    AuthFixtures::assertValidationError($this->postJson(AuthFixtures::OTP_VERIFY, [
+        'phone' => '+639171234567',
+        'code' => $this->otp->lastCodeFor('+639171234567'),
+        'device_name' => $name,
+    ]), 'device_name');
+
+    expect(PersonalAccessToken::query()->count())->toBe(0);
+})->with([
+    'too long' => str_repeat('a', 41),
+    'quote' => 'Phone" onclick="x',
+    'angle brackets' => '<script>',
+    'newline' => "Redmi\nNote",
+    'link' => 'https://evil.example',
+    'emoji' => "Phone \u{1F600}",
+]);

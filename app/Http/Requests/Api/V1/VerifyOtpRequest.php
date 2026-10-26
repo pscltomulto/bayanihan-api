@@ -15,7 +15,7 @@ class VerifyOtpRequest extends FormRequest
         return [
             'phone' => ['required', 'string', 'regex:'.PhoneNumber::PATTERN],
             'code' => ['required', 'string', 'regex:/\A\d{6}\z/'],
-            'device_name' => ['nullable', 'string', 'max:100'],
+            'device_name' => ['nullable', 'string', 'regex:/\A[\pL\pN ._()-]{1,40}\z/u'],
         ];
     }
 
@@ -27,6 +27,7 @@ class VerifyOtpRequest extends FormRequest
         return [
             'phone.regex' => 'Enter a Philippine mobile number, e.g. 09171234567.',
             'code.regex' => 'The code is 6 digits.',
+            'device_name.regex' => 'The device name may use letters, numbers, spaces and . _ ( ) -, at most 40 characters.',
         ];
     }
 

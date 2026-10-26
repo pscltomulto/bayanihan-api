@@ -11,6 +11,8 @@ use Illuminate\Notifications\Notification;
  */
 class NewSignIn extends Notification
 {
+    public const BODY = "Your account was just signed in on a new device. If this wasn't you, sign out of all devices.";
+
     public function __construct(private readonly string $tokenName) {}
 
     /**
@@ -34,7 +36,7 @@ class NewSignIn extends Notification
         return [
             'kind' => NotificationKind::NewSignIn->value,
             'title' => 'New sign-in',
-            'body' => "Your account was just signed in on \"{$this->tokenName}\". If this wasn't you, sign out of all devices.",
+            'body' => self::BODY.' Device: "'.$this->tokenName.'"',
         ];
     }
 }
