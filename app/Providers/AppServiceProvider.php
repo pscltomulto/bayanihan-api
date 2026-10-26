@@ -35,6 +35,7 @@ use App\Services\WalletService;
 use App\Support\Settings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -81,6 +82,11 @@ class AppServiceProvider extends ServiceProvider
     {
         if ($this->app->isProduction() && config('app.debug')) {
             throw new RuntimeException('APP_DEBUG must be false in production.');
+        }
+
+        // Read here rather than in bootstrap/app.php so it works with a cached config.
+        if (($proxies = config('bayanihan.trusted_proxies')) !== []) {
+            TrustProxies::at($proxies);
         }
 
         // App tokens expire after token_idle_days without use; each use rolls the window (decision 0003).

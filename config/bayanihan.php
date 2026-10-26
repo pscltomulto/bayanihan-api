@@ -57,4 +57,17 @@ return [
 
     'token_idle_days' => 90,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Trusted proxies
+    |--------------------------------------------------------------------------
+    |
+    | Comma-separated IPs or CIDRs of the load balancers in front of the app.
+    | Empty trusts none, so X-Forwarded-For can't fake the client IP used by
+    | the OTP rate limits.
+    |
+    */
+
+    'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
+
 ];

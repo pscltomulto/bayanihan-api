@@ -28,4 +28,14 @@ abstract class DomainException extends RuntimeException
     {
         return [];
     }
+
+    /**
+     * HTTP headers sent with the rendered error, e.g. Retry-After.
+     *
+     * @return array<string, string>
+     */
+    public function headers(): array
+    {
+        return [];
+    }
 }

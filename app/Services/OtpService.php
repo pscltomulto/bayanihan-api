@@ -12,8 +12,10 @@ use App\Models\OtpCode;
 use App\Models\User;
 use App\Support\Settings;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -31,6 +33,10 @@ class OtpService
 
     private const HOUR = 3600;
 
+    private const DAY = 86400;
+
+    private const GLOBAL_PREFIX = 'otp:global:';
+
     public function __construct(private readonly OtpSender $sender) {}
 
     /**
@@ -41,22 +47,28 @@ class OtpService
      */
     public function request(string $phone, string $deviceId, string $ip): void
     {
+        $ipKey = self::ipBucket($ip);
+
         $this->throttle([
             ["otp:resend:{$phone}", 1, self::RESEND_SECONDS],
             ["otp:phone:{$phone}", $this->limit('otp_per_phone_hour', 3), self::HOUR],
             ["otp:device:{$deviceId}", $this->limit('otp_per_device_hour', 5), self::HOUR],
-            ["otp:ip:{$ip}", $this->limit('otp_per_ip_hour', 20), self::HOUR],
+            ["otp:ip:{$ipKey}", $this->limit('otp_per_ip_hour', 20), self::HOUR],
+            [self::GLOBAL_PREFIX.'hour', $this->limit('otp_global_hour', 300), self::HOUR],
+            [self::GLOBAL_PREFIX.'day', $this->limit('otp_global_day', 2000), self::DAY],
         ]);
+
+        $code = str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
+        // Hashed before the account check so a refused phone takes as long as any other.
+        $hash = Hash::make($code);
 
         if (! self::maySignIn($phone)) {
             return;
         }
 
-        $code = str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
-
         (new OtpCode)->forceFill([
             'phone' => $phone,
-            'code_hash' => Hash::make($code),
+            'code_hash' => $hash,
             'attempts' => 0,
             'expires_at' => now()->addSeconds(self::TTL_SECONDS),
             'consumed_at' => null,
@@ -68,15 +80,25 @@ class OtpService
 
     /**
      * Check the latest code for the phone and mark it used. Every attempt counts
-     * toward the verify limits; a wrong code also counts toward the code's lock.
+     * toward the per-IP limit; only failures count toward the per-phone limits.
      *
      * @throws ThrottleRequestsException|OtpInvalid|OtpExpired|OtpLocked
      */
     public function verify(string $phone, string $code, string $ip): void
     {
+        $phoneLimits = [
+            ["otp:verify-fail:phone:{$phone}", $this->limit('otp_verify_per_phone_hour', 10), self::HOUR],
+            ["otp:verify-fail:phone-day:{$phone}", $this->limit('otp_verify_fail_per_phone_day', 20), self::DAY],
+        ];
+
+        foreach ($phoneLimits as [$key, $max]) {
+            if (RateLimiter::tooManyAttempts($key, $max)) {
+                throw $this->tooManyRequests($key);
+            }
+        }
+
         $this->throttle([
-            ["otp:verify:phone:{$phone}", $this->limit('otp_verify_per_phone_hour', 10), self::HOUR],
-            ["otp:verify:ip:{$ip}", $this->limit('otp_verify_per_ip_hour', 30), self::HOUR],
+            ['otp:verify:ip:'.self::ipBucket($ip), $this->limit('otp_verify_per_ip_hour', 30), self::HOUR],
         ]);
 
         // The failure is returned, not thrown, so the attempt count commits.
@@ -84,11 +106,11 @@ class OtpService
             $otp = OtpCode::query()->where('phone', $phone)->orderByDesc('id')->lockForUpdate()->first();
 
             if ($otp === null || $otp->consumed_at !== null) {
-                return new OtpInvalid(0);
+                return new OtpInvalid;
             }
 
             if ($otp->attempts >= self::MAX_ATTEMPTS) {
-                return new OtpLocked;
+                return new OtpLocked(max(1, (int) now()->diffInSeconds($otp->expires_at, absolute: false)));
             }
 
             if (! $otp->expires_at->isFuture()) {
@@ -107,6 +129,10 @@ class OtpService
         });
 
         if ($failure !== null) {
+            foreach ($phoneLimits as [$key, , $decay]) {
+                RateLimiter::increment($key, $decay);
+            }
+
             throw $failure;
         }
     }
@@ -126,28 +152,59 @@ class OtpService
     }
 
     /**
-     * Refuse with 429 and Retry-After when any limit is reached; otherwise count
-     * one hit on each.
+     * The rate-limit key for an IP: IPv4 as is, IPv6 by its /64 (one subscriber's block).
+     */
+    public static function ipBucket(string $ip): string
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+            return $ip;
+        }
+
+        $prefix = substr((string) inet_pton($ip), 0, 8).str_repeat("\0", 8);
+
+        return inet_ntop($prefix).'/64';
+    }
+
+    /**
+     * Count one hit on each limit, in order. Increment-then-compare is atomic in
+     * the cache store, so parallel requests can't all pass the same check. A
+     * refused request takes back the hits it already made, so it doesn't count.
      *
      * @param  list<array{0: string, 1: int, 2: int}>  $limits  [key, max attempts, decay seconds]
      */
     private function throttle(array $limits): void
     {
-        $retryAfter = null;
+        $counted = [];
 
-        foreach ($limits as [$key, $max]) {
-            if (RateLimiter::tooManyAttempts($key, $max)) {
-                $retryAfter = max($retryAfter ?? 1, RateLimiter::availableIn($key));
+        foreach ($limits as [$key, $max, $decay]) {
+            $counted[$key] = $decay;
+
+            if (RateLimiter::increment($key, $decay) > $max) {
+                foreach ($counted as $hit => $hitDecay) {
+                    RateLimiter::decrement($hit, $hitDecay);
+                }
+
+                if (str_starts_with($key, self::GLOBAL_PREFIX)) {
+                    $this->warnGlobalCap($key, $max);
+                }
+
+                throw $this->tooManyRequests($key);
             }
         }
+    }
 
-        if ($retryAfter !== null) {
-            throw new ThrottleRequestsException('Too many requests.', null, ['Retry-After' => $retryAfter]);
-        }
+    private function warnGlobalCap(string $key, int $max): void
+    {
+        $retryAfter = max(1, RateLimiter::availableIn($key));
 
-        foreach ($limits as [$key, , $decay]) {
-            RateLimiter::hit($key, $decay);
+        if (Cache::add("{$key}:warned", true, $retryAfter)) {
+            Log::warning('otp.global_cap_tripped', ['cap' => substr($key, strlen(self::GLOBAL_PREFIX)), 'limit' => $max, 'retry_after' => $retryAfter]);
         }
+    }
+
+    private function tooManyRequests(string $key): ThrottleRequestsException
+    {
+        return new ThrottleRequestsException('Too many requests.', null, ['Retry-After' => max(1, RateLimiter::availableIn($key))]);
     }
 
     private function limit(string $key, int $default): int

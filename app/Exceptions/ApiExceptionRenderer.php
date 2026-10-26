@@ -61,7 +61,7 @@ class ApiExceptionRenderer
         } elseif ($e instanceof AuthenticationException) {
             [$status, $code, $message] = [401, 'UNAUTHENTICATED', 'Unauthenticated.'];
         } elseif ($e instanceof DomainException) {
-            [$status, $code, $message, $errors] = [$e->status(), $e->errorCode(), $e->getMessage(), $e->errors()];
+            [$status, $code, $message, $errors, $headers] = [$e->status(), $e->errorCode(), $e->getMessage(), $e->errors(), $e->headers()];
         } else {
             $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500;
             $headers = $e instanceof HttpExceptionInterface ? $e->getHeaders() : [];
