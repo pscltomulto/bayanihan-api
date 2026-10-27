@@ -318,7 +318,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `version` | INT UNSIGNED | | Optimistic lock: each status change runs `UPDATE … WHERE status = ? AND version = ?` |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
-Indexes: (`status`, `moderation`, `created_at`, `ulid`); (`status`, `moderation`, `category_id`, `created_at`, `ulid`); (`status`, `moderation`, `barangay_id`, `created_at`, `ulid`); (`poster_id`, `created_at`, `ulid`); (`worker_id`, `status`); (`status`, `auto_release_at`); (`status`, `deadline_at`); SPATIAL (`approx_location`).
+Indexes: (`status`, `moderation`, `created_at`, `ulid`); (`status`, `moderation`, `category_id`, `created_at`, `ulid`); (`status`, `moderation`, `barangay_id`, `created_at`, `ulid`); (`poster_id`, `created_at`, `ulid`); (`worker_id`, `status`); (`worker_id`, `created_at`, `ulid`); (`status`, `auto_release_at`); (`status`, `deadline_at`); SPATIAL (`approx_location`).
 
 ### `task_locations`
 

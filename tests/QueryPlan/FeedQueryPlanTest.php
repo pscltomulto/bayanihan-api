@@ -106,3 +106,23 @@ it('reads the newest-first feed in index order, without a filesort', function ()
     expect($tasks->key)->toBe('tasks_status_moderation_created_at_ulid_index')
         ->and((string) $tasks->Extra)->not->toContain('filesort');
 });
+
+it('reads a worker\'s jobs list in index order, without a filesort', function () {
+    expect(Illuminate\Support\Facades\Route::has('api.v1.me.jobs.index'))->toBeTrue();
+    seedSpreadTasks();
+    $worker = App\Models\User::query()->findOrFail(Task::query()->whereNotNull('worker_id')->value('worker_id'));
+    $captured = null;
+    DB::listen(function (QueryExecuted $executed) use (&$captured) {
+        $sql = strtolower($executed->sql);
+        if ($captured === null && str_contains($sql, 'from `tasks`') && str_contains($sql, 'worker_id') && str_contains($sql, 'order by')) {
+            $captured = ['sql' => $executed->sql, 'bindings' => $executed->bindings];
+        }
+    });
+
+    T::get($worker, '/api/v1/me/jobs')->assertOk();
+
+    expect($captured)->not->toBeNull('The jobs list ran no ordered tasks query');
+    $tasks = collect(DB::select('EXPLAIN '.$captured['sql'], $captured['bindings']))->first(fn (object $row) => $row->table === 'tasks');
+    expect($tasks->key)->toBe('tasks_worker_id_created_at_ulid_index')
+        ->and((string) $tasks->Extra)->not->toContain('filesort');
+});

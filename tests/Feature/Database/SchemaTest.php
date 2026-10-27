@@ -168,6 +168,7 @@ function expectedSchema(): array
             ['status', 'moderation', 'barangay_id', 'created_at', 'ulid'],
             ['poster_id', 'created_at', 'ulid'],
             ['worker_id', 'status'],
+            ['worker_id', 'created_at', 'ulid'],
             ['status', 'auto_release_at'],
             ['status', 'deadline_at'],
         ], spatial: [['approx_location']]),
@@ -677,15 +678,15 @@ it('has the documented spatial index :table :columns', function (string $table, 
     $this->assertTrue(schemaHasIndex($table, $columns, type: 'SPATIAL'), "Missing SPATIAL ($table: ".implode(', ', $columns).')');
 })->with('tables with spatial indexes');
 
-it('has exactly the 8 documented composite indexes on tasks', function () {
+it('has exactly the 9 documented composite indexes on tasks', function () {
     $composite = array_filter(
         schemaIndexes('tasks'),
         fn ($index, $name) => $name !== 'PRIMARY' && $index['type'] !== 'SPATIAL' && count($index['columns']) > 1,
         ARRAY_FILTER_USE_BOTH,
     );
 
-    // 7 documented composites plus UNIQUE(poster_id, create_key) (decision 0004); MySQL may add FK helper indexes but those are single-column.
-    expect($composite)->toHaveCount(8);
+    // 7 documented composites, UNIQUE(poster_id, create_key) and (worker_id, created_at, ulid) (decision 0004); MySQL may add FK helper indexes but those are single-column.
+    expect($composite)->toHaveCount(9);
 });
 
 // ---------------------------------------------------------------------------
