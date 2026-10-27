@@ -39,6 +39,7 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property int $points
  * @property int $fee
  * @property Point $approx_location
+ * @property bool $approx_anchor
  * @property LocationSource $location_source
  * @property bool $checkin_flag
  * @property Carbon $deadline_at
@@ -77,9 +78,9 @@ class Task extends Model
 
     /**
      * The exact pin relation never serializes; resources expose it to permitted viewers only.
-     * create_key is the poster's Idempotency-Key and never leaves the server.
+     * create_key is the poster's Idempotency-Key and approx_anchor is internal; neither leaves the server.
      */
-    protected $hidden = ['location', 'create_key'];
+    protected $hidden = ['location', 'create_key', 'approx_anchor'];
 
     /**
      * @return list<string>
@@ -103,6 +104,7 @@ class Task extends Model
             'points' => 'integer',
             'fee' => 'integer',
             'approx_location' => Point::class,
+            'approx_anchor' => 'boolean',
             'location_source' => LocationSource::class,
             'checkin_flag' => 'boolean',
             'deadline_at' => 'datetime',

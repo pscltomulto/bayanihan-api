@@ -300,14 +300,91 @@ it('reuses the public point of a cancelled or soft-deleted earlier task (:datase
     expect(approxOf($task))->toBe(approxOf($earlier));
 })->with(['cancelled', 'soft-deleted']);
 
-it('reuses the most recent earlier public point when several earlier tasks are near the pin', function () {
+it('reuses the public point of the nearest anchor when two anchors are within 50 m', function () {
     $poster = T::poster(1000);
-    T::task($poster, ['approx_location' => new Point(T::PIN_LAT - 0.002, T::PIN_LNG + 0.002, 4326)]);
-    $latest = T::task($poster);
+    [$westLat, $westLng] = T::destination(T::PIN_LAT, T::PIN_LNG, 30, 270);
+    [$eastLat, $eastLng] = T::destination(T::PIN_LAT, T::PIN_LNG, 10, 90);
+    $west = T::task($poster, ['approx_location' => new Point(T::PIN_LAT - 0.002, T::PIN_LNG + 0.002, 4326)], ['location' => new Point($westLat, $westLng, 4326)]);
+    $east = T::task($poster, [], ['location' => new Point($eastLat, $eastLng, 4326)]);
+    T::task($poster, ['approx_location' => new Point(T::PIN_LAT + 0.0021, T::PIN_LNG + 0.0021, 4326)], ['location' => new Point($westLat, $westLng, 4326)]);
 
     $task = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
 
-    expect(approxOf($task))->toBe(approxOf($latest));
+    expect(approxOf($task))->toBe(approxOf($east))
+        ->and(approxOf($task))->not->toBe(approxOf($west));
+});
+
+it('marks a freshly drawn point as an anchor and a reused one as not', function () {
+    $poster = T::poster(1000);
+
+    $first = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+    $second = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+
+    expect($first->approx_anchor)->toBeTrue()
+        ->and($second->approx_anchor)->toBeFalse();
+});
+
+it('starts a new public point once a chain of 45 m hops leaves the anchor\'s 50 m', function () {
+    $poster = T::poster(1000);
+    [$lat1, $lng1] = T::destination(T::PIN_LAT, T::PIN_LNG, 45, 0);
+    [$lat2, $lng2] = T::destination($lat1, $lng1, 45, 0);
+
+    $anchor = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+    $hop1 = taskOf(T::post($poster, T::payload(['points' => 50, 'lat' => $lat1, 'lng' => $lng1]))->assertCreated());
+    $hop2 = taskOf(T::post($poster, T::payload(['points' => 50, 'lat' => $lat2, 'lng' => $lng2]))->assertCreated());
+
+    expect(approxOf($hop1))->toBe(approxOf($anchor))
+        ->and($hop1->approx_anchor)->toBeFalse()
+        ->and(approxOf($hop2))->not->toBe(approxOf($anchor))
+        ->and($hop2->approx_anchor)->toBeTrue()
+        ->and(T::approxOffsetMeters($hop2))->toBeGreaterThanOrEqual(100)->toBeLessThanOrEqual(300);
+});
+
+it('reuses the anchor point even when the new pin lies on one of its axes', function () {
+    $poster = T::poster(1000);
+    $anchor = T::task($poster, ['approx_location' => new Point(T::PIN_LAT + 0.0003, T::PIN_LNG - 0.0025, 4326)]);
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50, 'lat' => T::PIN_LAT + 0.0003]))->assertCreated());
+
+    expect(approxOf($task))->toBe(approxOf($anchor))
+        ->and($task->approx_anchor)->toBeFalse();
+});
+
+it('never matches a reused (non-anchor) task as an anchor', function () {
+    $poster = T::poster(1000);
+    $reused = T::task($poster, ['approx_anchor' => false]);
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+
+    expect(approxOf($task))->not->toBe(approxOf($reused))
+        ->and($task->approx_anchor)->toBeTrue()
+        ->and(T::approxOffsetMeters($task))->toBeGreaterThanOrEqual(100)->toBeLessThanOrEqual(300);
+});
+
+it('uses the nearest barangay when the anchor\'s barangay is no longer active', function () {
+    $poster = T::poster(1000);
+    [$lat, $lng] = T::destination(T::SEARCH_LAT, T::SEARCH_LNG, 1000, 90);
+    $piapi = Barangay::factory()->create(['key' => 'piapi', 'center' => new Point($lat, $lng, 4326), 'radius_m' => 800]);
+    $anchor = T::task($poster, ['barangay_id' => $piapi->id]);
+    $piapi->forceFill(['active' => false])->save();
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+
+    expect($task->barangay_id)->toBe(T::barangay()->id)
+        ->and(approxOf($task))->toBe(approxOf($anchor));
+});
+
+it('uses the nearest barangay when the anchor\'s barangay no longer reaches the new pin', function () {
+    $poster = T::poster(1000);
+    [$lat, $lng] = T::destination(T::SEARCH_LAT, T::SEARCH_LNG, 1000, 90);
+    $piapi = Barangay::factory()->create(['key' => 'piapi', 'center' => new Point($lat, $lng, 4326), 'radius_m' => 800]);
+    $anchor = T::task($poster, ['barangay_id' => $piapi->id]);
+    $piapi->forceFill(['radius_m' => 100])->save();
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+
+    expect($task->barangay_id)->toBe(T::barangay()->id)
+        ->and(approxOf($task))->toBe(approxOf($anchor));
 });
 
 it('keeps the barangay of the reused task unless the poster picks another valid one', function () {

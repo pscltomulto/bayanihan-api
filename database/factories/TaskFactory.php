@@ -52,6 +52,7 @@ class TaskFactory extends Factory
             'points' => $points,
             'fee' => max(intdiv($points * 5, 100), 10),
             'approx_location' => new Point(fake()->latitude(9.28, 9.34), fake()->longitude(123.28, 123.33), 4326),
+            'approx_anchor' => true,
             'location_source' => LocationSource::Gps,
             'checkin_flag' => false,
             'deadline_at' => now()->addDays(3),

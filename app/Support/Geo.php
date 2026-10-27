@@ -51,21 +51,13 @@ final class Geo
         for ($attempt = 0; $attempt < 100; $attempt++) {
             $point = self::offset($pin, random_int($minMeters, $maxMeters), random_int(0, 359));
 
-            if (self::keepsAxisGap($point, $pin)) {
+            if (abs($point->latitude - $pin->latitude) >= self::MIN_AXIS_GAP_DEG
+                && abs($point->longitude - $pin->longitude) >= self::MIN_AXIS_GAP_DEG) {
                 return $point;
             }
         }
 
         throw new LogicException('The approximate offset range is too small to move the point off both axes of the pin.');
-    }
-
-    /**
-     * Whether both coordinates of $point are at least MIN_AXIS_GAP_DEG from the pin's.
-     */
-    public static function keepsAxisGap(Point $point, Point $pin): bool
-    {
-        return abs($point->latitude - $pin->latitude) >= self::MIN_AXIS_GAP_DEG
-            && abs($point->longitude - $pin->longitude) >= self::MIN_AXIS_GAP_DEG;
     }
 
     /**

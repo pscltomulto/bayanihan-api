@@ -151,7 +151,7 @@ function expectedSchema(): array
         'tasks' => $table([
             'id' => $big, 'ulid' => $ulid, 'poster_id' => $big, 'worker_id' => $bigN, 'category_id' => $big,
             'barangay_id' => $big, 'title' => 'varchar(60)', 'description' => 'text', 'points' => $uint,
-            'fee' => $uint, 'approx_location' => 'point', 'location_source' => 'varchar(16)',
+            'fee' => $uint, 'approx_location' => 'point', 'approx_anchor' => $bool, 'location_source' => 'varchar(16)',
             'checkin_flag' => $bool, 'deadline_at' => $ts, 'status' => 'varchar(32)',
             'cancel_reason' => 'varchar(32)?', 'applicant_count' => 'smallint unsigned',
             'shortlist_count' => 'tinyint unsigned', 'applications_open' => $bool,

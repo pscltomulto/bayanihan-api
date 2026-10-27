@@ -35,10 +35,16 @@ class BarangayLocator
      */
     public function resolve(Point $pin, ?string $key): Barangay
     {
-        if (($override = $this->override($pin, $key)) !== null) {
-            return $override;
-        }
+        return $this->override($pin, $key) ?? $this->nearestOrFail($pin);
+    }
 
+    /**
+     * The nearest active barangay whose radius reaches the pin.
+     *
+     * @throws OutsideServiceArea
+     */
+    public function nearestOrFail(Point $pin): Barangay
+    {
         $nearest = $this->nearestActive($pin);
 
         if ($nearest === null || $nearest['distance_m'] > $nearest['barangay']->radius_m) {
@@ -46,6 +52,14 @@ class BarangayLocator
         }
 
         return $nearest['barangay'];
+    }
+
+    /**
+     * Whether the barangay is active and its radius reaches the pin.
+     */
+    public function contains(Barangay $barangay, Point $pin): bool
+    {
+        return $barangay->active && Geo::distance($barangay->center, $pin) <= $barangay->radius_m;
     }
 
     /**

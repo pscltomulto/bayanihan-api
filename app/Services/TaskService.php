@@ -96,10 +96,10 @@ class TaskService
 
             $fee = $this->fees->taskFee($points);
             $pin = new Point((float) $data['lat'], (float) $data['lng'], 4326);
-            $barangay = $this->barangays->resolve($pin, null);
-            $earlier = $this->earlierTaskNear($poster, $pin);
+            $anchor = $this->anchorNear($poster, $pin);
             $barangay = $this->barangays->override($pin, $data['barangay'] ?? null)
-                ?? ($earlier?->barangay?->active ? $earlier->barangay : $barangay);
+                ?? ($anchor !== null && $this->barangays->contains($anchor->barangay, $pin) ? $anchor->barangay : null)
+                ?? $this->barangays->nearestOrFail($pin);
 
             $task = (new Task)->forceFill([
                 'poster_id' => $poster->id,
@@ -109,7 +109,8 @@ class TaskService
                 'description' => $data['description'],
                 'points' => $points,
                 'fee' => $fee,
-                'approx_location' => $earlier !== null && Geo::keepsAxisGap($earlier->approx_location, $pin) ? $earlier->approx_location : $this->approximate($pin),
+                'approx_location' => $anchor !== null ? $anchor->approx_location : $this->approximate($pin),
+                'approx_anchor' => $anchor === null,
                 'location_source' => LocationSource::from($data['location_source']),
                 'deadline_at' => $deadline,
                 'status' => TaskStatus::Open,
@@ -314,17 +315,22 @@ class TaskService
     }
 
     /**
-     * The poster's most recent earlier task, soft-deleted ones included, whose
-     * exact pin is within REUSE_RADIUS_M of $pin: its public point and barangay
-     * are reused, so the public point is fixed per poster and location (decision 0004).
+     * The poster's nearest anchor task, soft-deleted ones included, whose exact
+     * pin is within REUSE_RADIUS_M of $pin. Its public point (and barangay, when
+     * it still contains the pin) is reused, so the public point is fixed per
+     * poster and location. Only anchors match, so reuse never chains (decision 0004).
      */
-    private function earlierTaskNear(User $poster, Point $pin): ?Task
+    private function anchorNear(User $poster, Point $pin): ?Task
     {
+        $distance = "ST_Distance_Sphere(task_locations.location, ST_GeomFromText(?, 4326, 'axis-order=long-lat'), ?)";
+
         return Task::withTrashed()
             ->select('tasks.*')
             ->join('task_locations', 'task_locations.task_id', '=', 'tasks.id')
             ->where('tasks.poster_id', $poster->id)
-            ->whereRaw("ST_Distance_Sphere(task_locations.location, ST_GeomFromText(?, 4326, 'axis-order=long-lat'), ?) <= ?", [$pin->toWkt(), Geo::EARTH_RADIUS_M, self::REUSE_RADIUS_M])
+            ->where('tasks.approx_anchor', true)
+            ->whereRaw("{$distance} <= ?", [$pin->toWkt(), Geo::EARTH_RADIUS_M, self::REUSE_RADIUS_M])
+            ->orderByRaw($distance, [$pin->toWkt(), Geo::EARTH_RADIUS_M])
             ->orderByDesc('tasks.id')
             ->with('barangay')
             ->first();
