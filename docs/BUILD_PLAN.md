@@ -44,7 +44,7 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 
 ## Phase 4 — Tasks and locations
 
-- `POST /tasks` via `TaskService::create`: validate tier limit, min points, deadline window, max open tasks, keyword filter (`moderation_words`: block → 422, review → `moderation = held`), compute fee, pick nearest active barangay from the pin, generate `approx_location` (random 100–300 m offset, fixed), store exact pin in `task_locations`, lock points via `WalletService`.
+- `POST /tasks` via `TaskService::create`: validate tier limit, min points, deadline window, max open tasks, keyword filter (`moderation_words`: block → 422, review → `moderation = held`), compute fee, pick nearest active barangay from the pin, generate `approx_location` (random 100–300 m offset, fixed per poster and location — see decision 0004), store exact pin in `task_locations`, lock points via `WalletService`.
 - `POST /tasks/{ulid}/photos` (max 4).
 - `GET /tasks` feed: filters radius (1/3/5/10 km), category, barangay, min points; sort nearest/newest; spatial bounding-box + `ST_Distance_Sphere`; returns distance in km (rounded 0.1).
 - `GET /tasks/{ulid}` (exact pin only for poster / accepted worker until `hidden_at`).
