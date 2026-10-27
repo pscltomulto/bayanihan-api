@@ -314,6 +314,16 @@ it('reuses the public point of the nearest anchor when two anchors are within 50
         ->and(approxOf($task))->not->toBe(approxOf($west));
 });
 
+it('reuses the newer of two anchors at the same pin', function () {
+    $poster = T::poster(1000);
+    T::task($poster, ['approx_location' => new Point(T::PIN_LAT - 0.002, T::PIN_LNG + 0.002, 4326)]);
+    $newer = T::task($poster, ['approx_location' => new Point(T::PIN_LAT + 0.0021, T::PIN_LNG + 0.0021, 4326)]);
+
+    $task = taskOf(T::post($poster, T::payload(['points' => 50]))->assertCreated());
+
+    expect(approxOf($task))->toBe(approxOf($newer));
+});
+
 it('marks a freshly drawn point as an anchor and a reused one as not', function () {
     $poster = T::poster(1000);
 

@@ -322,15 +322,14 @@ class TaskService
      */
     private function anchorNear(User $poster, Point $pin): ?Task
     {
-        $distance = "ST_Distance_Sphere(task_locations.location, ST_GeomFromText(?, 4326, 'axis-order=long-lat'), ?)";
-
         return Task::withTrashed()
             ->select('tasks.*')
+            ->selectRaw("ST_Distance_Sphere(task_locations.location, ST_GeomFromText(?, 4326, 'axis-order=long-lat'), ?) AS anchor_distance_m", [$pin->toWkt(), Geo::EARTH_RADIUS_M])
             ->join('task_locations', 'task_locations.task_id', '=', 'tasks.id')
             ->where('tasks.poster_id', $poster->id)
             ->where('tasks.approx_anchor', true)
-            ->whereRaw("{$distance} <= ?", [$pin->toWkt(), Geo::EARTH_RADIUS_M, self::REUSE_RADIUS_M])
-            ->orderByRaw($distance, [$pin->toWkt(), Geo::EARTH_RADIUS_M])
+            ->havingRaw('anchor_distance_m <= ?', [self::REUSE_RADIUS_M])
+            ->orderBy('anchor_distance_m')
             ->orderByDesc('tasks.id')
             ->with('barangay')
             ->first();
