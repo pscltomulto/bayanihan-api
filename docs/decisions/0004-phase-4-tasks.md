@@ -80,6 +80,8 @@
 - **Access-log query strings (security L5), Phase 10.** `GET /tasks?lat=&lng=` puts the viewer's position in web server logs. Strip query strings from the access logs for `/api/v1/tasks` when the production server is set up.
 - **Replay check scope (by design).** A replayed `Idempotency-Key` is compared on title, points, category and deadline only. A retry that changes only the description or the pin returns the first task, because the key, not the payload, identifies the post.
 
+- **List indexes end in `ulid` (fix round 2, code review M3).** Lists page on (`created_at`, `ulid`), so the `(status, moderation[, category_id | barangay_id], created_at)` indexes and `(poster_id, created_at)` gained `ulid` as their last column (migration `2026_10_27_100002`). `FeedQueryPlanTest` checks that the newest-first feed reads `tasks_status_moderation_created_at_ulid_index` without a filesort.
+
 ### Build-time decisions
 
 - **Who may act on a task.** `TaskPolicy::view` allows the poster and the accepted worker always, and anyone else only while the task is open and clean; otherwise `404` (`Response::denyAsNotFound`), so a hidden task's existence is not revealed. `cancel` and `addPhoto` first apply `view`, then allow only the poster (`403` for anyone else who can see the task). `viewExactLocation` allows the poster, and the accepted worker while `task_locations.hidden_at` is null or in the future. Posting has no policy method: the active and tier checks run in `TaskService::create` under the poster lock, after the create-key replay, and answer `403 ACCOUNT_SUSPENDED` / `403 TIER_TOO_LOW` rather than a generic `403 FORBIDDEN`.

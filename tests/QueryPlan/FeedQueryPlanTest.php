@@ -88,3 +88,21 @@ it('uses the spatial index for a 1 km radius query with a category filter', func
     $tasks = collect(DB::select('EXPLAIN '.$feed['sql'], $feed['bindings']))->first(fn (object $row) => $row->table === 'tasks');
     expect($tasks->key)->toBe('tasks_approx_location_spatialindex');
 });
+
+it('reads the newest-first feed in index order, without a filesort', function () {
+    seedSpreadTasks();
+    $captured = null;
+    DB::listen(function (QueryExecuted $executed) use (&$captured) {
+        $sql = strtolower($executed->sql);
+        if ($captured === null && str_contains($sql, 'from `tasks`') && str_contains($sql, 'order by')) {
+            $captured = ['sql' => $executed->sql, 'bindings' => $executed->bindings];
+        }
+    });
+
+    T::get(T::viewer(), '/api/v1/tasks', ['sort' => 'newest'])->assertOk();
+
+    expect($captured)->not->toBeNull('The feed ran no ordered tasks query');
+    $tasks = collect(DB::select('EXPLAIN '.$captured['sql'], $captured['bindings']))->first(fn (object $row) => $row->table === 'tasks');
+    expect($tasks->key)->toBe('tasks_status_moderation_created_at_ulid_index')
+        ->and((string) $tasks->Extra)->not->toContain('filesort');
+});
