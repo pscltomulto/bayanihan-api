@@ -78,9 +78,15 @@
 
 - **Photo moderation and purge (security L4), Phase 8.** Task photos are public with the listing and not moderated. Removing them when a task is cancelled or hidden belongs to the admin moderation work.
 - **Access-log query strings (security L5), Phase 10.** `GET /tasks?lat=&lng=` puts the viewer's position in web server logs. Strip query strings from the access logs for `/api/v1/tasks` when the production server is set up.
+- **Bulk word changes flush the cache (security L-3), Phase 8.** Only saving or deleting a `ModerationWord` model flushes the word cache. A bulk insert or update that bypasses the model (`DB::table`, `upsert`, a seeder) is not seen until the one-hour TTL runs out. The Phase 8 admin service that edits the word list must call `ModerationFilter::flush()` after its transaction commits.
 - **Replay check scope (by design).** A replayed `Idempotency-Key` is compared on title, points, category and deadline only. A retry that changes only the description or the pin returns the first task, because the key, not the payload, identifies the post.
 
 - **List indexes end in `ulid` (fix round 2, code review M3).** Lists page on (`created_at`, `ulid`), so the `(status, moderation[, category_id | barangay_id], created_at)` indexes and `(poster_id, created_at)` gained `ulid` as their last column (migration `2026_10_27_100002`). `FeedQueryPlanTest` checks that the newest-first feed reads `tasks_status_moderation_created_at_ulid_index` without a filesort.
+
+- **Smaller fixes, round 2.**
+  - The service-area box is cached under a version stamp that a barangay save or delete bumps after commit (`BarangayLocator::flushServiceArea`), with a one-hour TTL.
+  - The cursor MAC uses its own key, derived from `APP_KEY` with HKDF (`info` "bayanihan task cursor v1"), instead of `APP_KEY` itself.
+  - `ModerationFilter::normalize` is private again; the bypass tests go through `check`.
 
 ### Build-time decisions
 
