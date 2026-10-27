@@ -58,9 +58,6 @@ class BarangayLocator
         return $nearest['barangay'];
     }
 
-    /**
-     * Whether the barangay is active and its radius reaches the pin.
-     */
     public function contains(Barangay $barangay, Point $pin): bool
     {
         return $barangay->active && Geo::distance($barangay->center, $pin) <= $barangay->radius_m;

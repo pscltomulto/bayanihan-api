@@ -19,6 +19,13 @@ use Illuminate\Validation\ValidationException;
 final class PageCursor
 {
     /**
+     * Derived keys by APP_KEY, so the HKDF runs once per process and key.
+     *
+     * @var array<string, string>
+     */
+    private static array $keys = [];
+
+    /**
      * @param  list<string>  $keys
      */
     public static function encode(string $scope, ?int $viewerId, array $keys): string
@@ -105,9 +112,8 @@ final class PageCursor
     private static function key(): string
     {
         $appKey = (string) config('app.key');
-        $raw = str_starts_with($appKey, 'base64:') ? (string) base64_decode(substr($appKey, 7), true) : $appKey;
 
-        return hash_hkdf('sha256', $raw, 32, 'bayanihan task cursor v1');
+        return self::$keys[$appKey] ??= hash_hkdf('sha256', str_starts_with($appKey, 'base64:') ? (string) base64_decode(substr($appKey, 7), true) : $appKey, 32, 'bayanihan task cursor v1');
     }
 
     private static function base64(string $bytes): string

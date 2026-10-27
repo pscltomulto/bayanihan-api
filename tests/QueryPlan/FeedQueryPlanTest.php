@@ -3,8 +3,10 @@
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Models\Task;
+use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 use Tests\Support\TaskFixtures as T;
 
@@ -108,9 +110,9 @@ it('reads the newest-first feed in index order, without a filesort', function ()
 });
 
 it('reads a worker\'s jobs list in index order, without a filesort', function () {
-    expect(Illuminate\Support\Facades\Route::has('api.v1.me.jobs.index'))->toBeTrue();
+    expect(Route::has('api.v1.me.jobs.index'))->toBeTrue();
     seedSpreadTasks();
-    $worker = App\Models\User::query()->findOrFail(Task::query()->whereNotNull('worker_id')->value('worker_id'));
+    $worker = User::query()->findOrFail(Task::query()->whereNotNull('worker_id')->value('worker_id'));
     $captured = null;
     DB::listen(function (QueryExecuted $executed) use (&$captured) {
         $sql = strtolower($executed->sql);
