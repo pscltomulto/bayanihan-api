@@ -5,7 +5,6 @@ namespace App\Queries;
 use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -36,8 +35,11 @@ class MyTasksQuery
     {
         $query = Task::query()
             ->where($this->list === self::POSTED ? 'tasks.poster_id' : 'tasks.worker_id', $this->viewer->id)
-            ->when($this->statuses !== null, fn (Builder $q) => $q->whereIn('tasks.status', $this->statuses ?? []))
             ->with(TaskFeedQuery::RELATIONS);
+
+        if ($this->statuses !== null) {
+            $query->whereIn('tasks.status', $this->statuses);
+        }
 
         return PageCursor::newestPage($query, $perPage, $cursor, $this->list, $this->viewer->id);
     }

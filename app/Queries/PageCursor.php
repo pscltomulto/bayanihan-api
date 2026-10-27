@@ -93,9 +93,21 @@ final class PageCursor
 
     private static function sign(string $scope, ?int $viewerId, string $payload): string
     {
-        $mac = hash_hmac('sha256', "task-cursor|{$scope}|{$viewerId}|{$payload}", (string) config('app.key'), true);
+        $mac = hash_hmac('sha256', "{$scope}|{$viewerId}|{$payload}", self::key(), true);
 
         return self::base64(substr($mac, 0, 16));
+    }
+
+    /**
+     * A key of its own, derived from APP_KEY, so a cursor MAC is never a MAC
+     * under the key that also encrypts cookies and sessions.
+     */
+    private static function key(): string
+    {
+        $appKey = (string) config('app.key');
+        $raw = str_starts_with($appKey, 'base64:') ? (string) base64_decode(substr($appKey, 7), true) : $appKey;
+
+        return hash_hkdf('sha256', $raw, 32, 'bayanihan task cursor v1');
     }
 
     private static function base64(string $bytes): string
