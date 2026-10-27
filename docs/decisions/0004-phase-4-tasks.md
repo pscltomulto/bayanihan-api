@@ -44,6 +44,17 @@
   - Only anchors are matched, so reuse never chains: a run of 45 m hops gets a new point once it leaves the first anchor's 50 m. The public point is therefore 50–350 m from any pin that reuses it.
   - The round-1 rule redrew a reused point when the new pin came within `Geo::MIN_AXIS_GAP_DEG` of it on an axis. That redraw is gone: each redraw handed out another independent point near the same place, which is what averaging needs, and the chained reuse drifted. The axis-gap rule now applies only to a freshly drawn point against its own pin. A later pin that happens to share a coordinate with the anchor's point says nothing new: that point was drawn independently of the later pin's GPS jitter, and the poster's own pin is the only thing that moved.
   - Another poster at the same address gets an independent point.
+- **Residual averaging is accepted (owner, 2026-10-27).** A poster whose pins for one place spread 50–150 m (GPS drift, moving the pin by hand) creates several anchors, and averaging their independent points narrows the place again. The reviewers measured the remaining error:
+
+  | Anchors averaged | Error of the averaged point |
+  |---|---|
+  | 3.4 | about 100 m |
+  | 9.4 | about 61 m |
+  | 17 | about 46 m |
+
+  That needs many tasks from one poster around one spot, and the result stays tens of metres off. Revisit in Phase 10 with real GPS data from the app.
+- **The public circle is 350 m.** `approx_location.radius_m` is `location.approx_offset_max_m` + `TaskService::REUSE_RADIUS_M` (300 + 50). A reused point can be up to 350 m from the pin, so the circle the app draws always holds it.
+- **`tasks.approx_anchor` is NOT NULL with no default** (migration `2026_10_27_100003`), so every insert must say whether its point was drawn for its own pin.
 - **The barangay follows the anchor.** A valid explicit override (active, reaches the pin) wins. Otherwise the anchor's barangay is reused while it is active and its `radius_m` still reaches the new pin. Otherwise the nearest active barangay is used; it must reach the pin, or the post is refused as outside the service area. The barangay is resolved once (`BarangayLocator::nearestOrFail`).
 - **Remaining trade-off (security L1).** The barangay is derived from the exact pin, not from the public point, so a task near a barangay boundary tells viewers which side the pin is on. That narrows the pin within the public 300 m circle by at most the barangay boundary. Reuse keeps the barangay stable across a poster's tasks at one place. Deriving it from the approximate point instead would put tasks in the wrong barangay and is not done.
 
@@ -88,6 +99,9 @@
 
 - **Photo moderation and purge (security L4), Phase 8.** Task photos are public with the listing and not moderated. Removing them when a task is cancelled or hidden belongs to the admin moderation work.
 - **Access-log query strings (security L5), Phase 10.** `GET /tasks?lat=&lng=` puts the viewer's position in web server logs. Strip query strings from the access logs for `/api/v1/tasks` when the production server is set up.
+- **Bulk barangay changes flush the service-area cache, Phase 8.** Only saving or deleting a `Barangay` model bumps the service-area cache version. The Phase 8 admin service and the barangay import runbook must call `BarangayLocator::flushServiceArea()` after a bulk write, next to the moderation flush below.
+- **Leetspeak and repeated letters (out of scope).** The keyword filter does not map digits or symbols to letters ("sh4bu", "$habu") or collapse repeated letters ("shaaabu"). Both would glue or rewrite ordinary text ("5 baskets"), and the owner's review queue and reports catch what slips through.
+- **Allowed invisible characters are stored as sent.** The zero-width joiner and variation selectors stay in the stored text for emoji. Revisit if task text is ever passed to an LLM or another system that could read them as instructions or hidden content.
 - **Bulk word changes flush the cache (security L-3), Phase 8.** Only saving or deleting a `ModerationWord` model flushes the word cache. A bulk insert or update that bypasses the model (`DB::table`, `upsert`, a seeder) is not seen until the one-hour TTL runs out. The Phase 8 admin service that edits the word list must call `ModerationFilter::flush()` after its transaction commits.
 - **Replay check scope (by design).** A replayed `Idempotency-Key` is compared on title, points, category and deadline only. A retry that changes only the description or the pin returns the first task, because the key, not the payload, identifies the post.
 
@@ -97,6 +111,12 @@
   - The service-area box is cached under a version stamp that a barangay save or delete bumps after commit (`BarangayLocator::flushServiceArea`), with a one-hour TTL.
   - The cursor MAC uses its own key, derived from `APP_KEY` with HKDF (`info` "bayanihan task cursor v1"), instead of `APP_KEY` itself.
   - `ModerationFilter::normalize` is private again; the bypass tests go through `check`.
+
+- **Fix round 3, smaller items.**
+  - `(worker_id, created_at, ulid)` index for `/me/jobs`; `FeedQueryPlanTest` checks it reads without a filesort.
+  - The Concurrency and QueryPlan suites truncate after each test as well as before, so their rows never leak into a later RefreshDatabase test in the same process.
+  - The anchor lookup selects its distance once (`anchor_distance_m`); the newer of two anchors at the same distance wins.
+  - The cursor key is derived once per process.
 
 ### Build-time decisions
 
