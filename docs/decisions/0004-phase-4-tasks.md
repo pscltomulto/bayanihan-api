@@ -47,16 +47,26 @@
 - **The barangay follows the anchor.** A valid explicit override (active, reaches the pin) wins. Otherwise the anchor's barangay is reused while it is active and its `radius_m` still reaches the new pin. Otherwise the nearest active barangay is used; it must reach the pin, or the post is refused as outside the service area. The barangay is resolved once (`BarangayLocator::nearestOrFail`).
 - **Remaining trade-off (security L1).** The barangay is derived from the exact pin, not from the public point, so a task near a barangay boundary tells viewers which side the pin is on. That narrows the pin within the public 300 m circle by at most the barangay boundary. Reuse keeps the barangay stable across a poster's tasks at one place. Deriving it from the approximate point instead would put tasks in the wrong barangay and is not done.
 
-- **Keyword filter normalization (security M2, M-B, L-1, L-2).**
-  - Text and words are folded alike: invalid UTF-8 is refused (`InvalidArgumentException`, fail closed; a failed `preg_*` throws too), then NFKC (fullwidth and styled letters), every `\p{Cf}` removed, NFD with `\p{Mn}` removed (accents, precomposed or combining). Next, upper-case lookalikes are mapped (`ModerationFilter::UPPER_CONFUSABLES`: Greek, Cyrillic, Armenian capitals, so a Greek capital Eta reads as H). Then lower case, then lower-case lookalikes (`CONFUSABLES`: Cyrillic, Greek including μ, Armenian, Latin small capitals, other undecomposable Latin letters).
-  - The tables are used instead of ICU because `Spoofchecker::getSkeleton` needs PHP 8.4 and `Transliterator` Any-Latin maps by sound (ѕ → z), not by shape.
-  - A word matches any of four forms:
-    - the plain words of the text;
-    - each space-separated chunk with its inner punctuation removed ("sha-bu", "sha.bu", "sha_bu");
-    - a single letter, or a run of single letters, joined to the word before or after it, matched as a whole word ("shab u", "s habu");
-    - anywhere inside a joined run of two or more single letters ("buy a s h a b u", "x s-h-a-b-u").
-  - Plain words are never glued to each other, so "class" never matches "ass" ("a class b" reads "aclass" and "classb"). A word written with a hyphen in the middle still splits into words ("so-forbidden-so" must match), so "cl-ass" matches "ass"; that is accepted.
-  - Digits are not mapped (no leetspeak), because "5 baskets" would otherwise read as "s baskets".
+- **Keyword filter: folding and two tiers (security M2, M-B, M-2, L-1, L-2; lead decision fix round 3).**
+  - Folding: text and words are folded alike.
+    - Invalid UTF-8 is refused (`InvalidArgumentException`, fail closed; a failed `preg_*` throws too).
+    - NFKC (fullwidth, styled, circled and squared letters).
+    - Apostrophes (U+0027, U+2019) removed ("it's" → "its").
+    - Format characters and other invisible fillers removed: `\p{Cf}`, the Hangul fillers, U+034F, U+17B4–17B5, U+180B–180F, U+FE00–FE0F, U+1BCA0–1BCA3, U+E0000–E0FFF.
+    - Accents removed (NFD, then `\p{Mn}` dropped).
+    - Upper-case lookalikes mapped (`UPPER_CONFUSABLES`: Greek, Cyrillic, Armenian, Cherokee, Lisu, Coptic capitals; Cherokee small letters are upper-cased first).
+    - Lower case, then lower-case lookalikes mapped (`CONFUSABLES`).
+    - The tables are used instead of ICU because `Spoofchecker::getSkeleton` needs PHP 8.4 and `Transliterator` Any-Latin maps by sound (ѕ → z), not by shape.
+  - Plain tier: the words of the folded text. A word or phrase found here gets its own action (block or review). Lookalikes, width, accents and invisible characters inside a word therefore still block.
+  - Derived tier: forms that glue pieces of the text together. A match here only holds the task for review (`moderation = held`), never blocks, because the same gluing sometimes joins ordinary words. The forms are:
+    - each space-separated chunk with its inner punctuation removed ("sha-bu");
+    - runs of two or more single letters joined, in place, and as a run a word may sit anywhere inside ("s h a b u", "buy a s h a b u");
+    - two neighbouring tokens joined ("sha bu", "shab u", "s habu"), unless one of them is a lone "a", "i" or "o", which are words in English, Filipino and Cebuano. So "put a new bulb" never reads "puta", "fix a hole" never reads "ahole", and "Kape o tubig" stays clean;
+    - three neighbouring tokens joined when one is a single letter and neither end is a lone a/i/o ("sh a bu", "sh ab u");
+    - a word mixing Latin with another script after folding.
+  - Derived forms are matched as whole words, or for a phrase as the text with that one join made in place ("buy sha bu" matches "buy shabu"). They are never matched as substrings, except inside a run of single letters. "class" never matches "ass".
+  - Accepted reviews: a lone letter other than a/i/o next to a word ("Plan B itch", "Silliman U gate") can be held when the joined form is a listed word.
+  - Out of scope: digits for letters (leetspeak, "sh4bu") and repeated letters ("shaaabu").
   - `StoreTaskRequest` refuses title, description, landmark or address that is not valid UTF-8, or that holds U+00AD, U+200B, U+2060, U+FEFF, the bidi embeddings and overrides U+202A–202E, or the isolates U+2066–2069 (422). The zero-width joiner U+200D and the variation selector U+FE0F stay allowed (lead decision), so emoji sequences such as a family or the rainbow flag work. The filter still removes every format character before matching.
 - **Rate limits (security M1).** `POST /tasks` and `POST /tasks/{ulid}/cancel` share one budget of 20 per user per hour (`task-writes`). Refused and blocked posts count too, so nobody can probe the word list. `GET /tasks/quote` allows 60 per user per minute (`task-quotes`). Each limit answers `429 TOO_MANY_REQUESTS` with `Retry-After`.
 

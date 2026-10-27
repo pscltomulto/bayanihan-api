@@ -11,18 +11,29 @@ use InvalidArgumentException;
 /**
  * Keyword filter over moderation_words (decision 0004 #8): whole words and
  * phrases, case-insensitive, punctuation ignored, every language list applies.
- * A block word beats a review word.
  *
- * Text and words are folded alike: invalid UTF-8 is refused, then NFKC, every
- * format character (\p{Cf}) removed, accents removed, upper-case lookalikes
- * mapped, lower case, lower-case lookalikes mapped. A word then matches when
- * any of these forms holds it:
- * - the words of the text ("sha-bu" reads "sha bu");
- * - each space-separated chunk with its inner punctuation removed ("sha-bu" → "shabu");
- * - a single letter or run of single letters joined to the word before or
- *   after it, as a whole word ("shab u", "s habu" → "shabu");
- * - anywhere inside a joined run of two or more single letters ("buy a s h a b u").
- * Plain words are never glued to each other, so "class" never matches "ass".
+ * Text and words are folded alike (fold()): invalid UTF-8 is refused, then NFKC,
+ * apostrophes removed ("it's" → "its"), format characters and other invisible
+ * fillers removed, accents removed, lookalike letters mapped to Latin, lower case.
+ *
+ * Two tiers (lead decision, fix round 3):
+ * - The plain words of the folded text. A word or phrase found here gets its
+ *   own action: block or review.
+ * - Derived forms, which glue pieces of text back together. They also glue
+ *   ordinary words now and then, so a match here only ever holds the task for
+ *   review, whatever the word's action:
+ *   - each space-separated chunk with its inner punctuation removed ("sha-bu");
+ *   - runs of two or more single letters joined ("s h a b u"), in place and as
+ *     a run that a word may sit anywhere inside ("buy a s h a b u");
+ *   - two neighbouring tokens joined ("sha bu", "shab u", "s habu"), unless one
+ *     of them is a lone "a", "i" or "o", which are words in English, Filipino
+ *     and Cebuano ("put a" stays apart from "puta");
+ *   - three neighbouring tokens joined when one is a single letter and neither
+ *     end is a lone "a", "i" or "o" ("sh a bu", "sh ab u");
+ *   - a token that mixes Latin with another script after folding.
+ * A derived form is matched as a whole word (or, for phrases, as the text with
+ * that one join made), never as a substring, except inside a run of single
+ * letters. So "class" never matches "ass".
  */
 class ModerationFilter
 {
@@ -46,6 +57,17 @@ class ModerationFilter
         'Ԁ' => 'D', 'Ԛ' => 'Q', 'Ԝ' => 'W', 'Ү' => 'Y', 'Ӏ' => 'I',
         // Armenian
         'Օ' => 'O', 'Ս' => 'U',
+        // Cherokee (small letters are upper-cased first, see fold())
+        'Ꭺ' => 'A', 'Ᏼ' => 'B', 'Ꮯ' => 'C', 'Ꭰ' => 'D', 'Ꭼ' => 'E', 'Ꮐ' => 'G', 'Ꮋ' => 'H', 'Ꭵ' => 'I',
+        'Ꭻ' => 'J', 'Ꮶ' => 'K', 'Ꮮ' => 'L', 'Ꮇ' => 'M', 'Ꮲ' => 'P', 'Ꮪ' => 'S', 'Ꮥ' => 'S', 'Ꭲ' => 'T',
+        'Ꮩ' => 'V', 'Ꮃ' => 'W', 'Ꮤ' => 'W', 'Ꮓ' => 'Z', 'Ꮒ' => 'H', 'Ꮟ' => 'B',
+        // Lisu
+        'ꓮ' => 'A', 'ꓐ' => 'B', 'ꓚ' => 'C', 'ꓓ' => 'D', 'ꓰ' => 'E', 'ꓝ' => 'F', 'ꓖ' => 'G', 'ꓧ' => 'H',
+        'ꓲ' => 'I', 'ꓙ' => 'J', 'ꓗ' => 'K', 'ꓡ' => 'L', 'ꓟ' => 'M', 'ꓠ' => 'N', 'ꓳ' => 'O', 'ꓑ' => 'P',
+        'ꓣ' => 'R', 'ꓢ' => 'S', 'ꓔ' => 'T', 'ꓴ' => 'U', 'ꓦ' => 'V', 'ꓪ' => 'W', 'ꓫ' => 'X', 'ꓬ' => 'Y', 'ꓜ' => 'Z',
+        // Coptic
+        'Ⲁ' => 'A', 'Ⲃ' => 'B', 'Ⲥ' => 'C', 'Ⲉ' => 'E', 'Ⲏ' => 'H', 'Ⲓ' => 'I', 'Ⲕ' => 'K', 'Ⲙ' => 'M',
+        'Ⲛ' => 'N', 'Ⲟ' => 'O', 'Ⲣ' => 'P', 'Ⲧ' => 'T', 'Ⲭ' => 'X', 'Ⲩ' => 'Y',
     ];
 
     /**
@@ -59,20 +81,36 @@ class ModerationFilter
         // Cyrillic
         'а' => 'a', 'в' => 'b', 'е' => 'e', 'ё' => 'e', 'і' => 'i', 'ї' => 'i', 'ј' => 'j', 'к' => 'k',
         'м' => 'm', 'н' => 'h', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'т' => 't', 'у' => 'y', 'х' => 'x',
-        'ѕ' => 's', 'һ' => 'h', 'ԁ' => 'd', 'ԛ' => 'q', 'ԝ' => 'w', 'ү' => 'y', 'ӏ' => 'l',
+        'ѕ' => 's', 'һ' => 'h', 'ԁ' => 'd', 'ԛ' => 'q', 'ԝ' => 'w', 'ү' => 'y', 'ӏ' => 'l', 'ъ' => 'b', 'ь' => 'b',
         // Greek
         'α' => 'a', 'β' => 'b', 'ε' => 'e', 'η' => 'n', 'ι' => 'i', 'κ' => 'k', 'ν' => 'v', 'ο' => 'o',
         'ρ' => 'p', 'τ' => 't', 'υ' => 'u', 'χ' => 'x', 'γ' => 'y', 'ω' => 'w', 'μ' => 'u', 'ϲ' => 'c', 'ϳ' => 'j',
         // Armenian
         'օ' => 'o', 'ս' => 'u', 'հ' => 'h', 'ց' => 'g', 'ո' => 'n', 'զ' => 'q',
+        // Coptic
+        'ⲁ' => 'a', 'ⲥ' => 'c', 'ⲉ' => 'e', 'ⲓ' => 'i', 'ⲕ' => 'k', 'ⲟ' => 'o', 'ⲣ' => 'p', 'ⲭ' => 'x',
         // Latin small capitals
         'ᴀ' => 'a', 'ʙ' => 'b', 'ᴄ' => 'c', 'ᴅ' => 'd', 'ᴇ' => 'e', 'ꜰ' => 'f', 'ɢ' => 'g', 'ʜ' => 'h',
         'ɪ' => 'i', 'ᴊ' => 'j', 'ᴋ' => 'k', 'ʟ' => 'l', 'ᴍ' => 'm', 'ɴ' => 'n', 'ᴏ' => 'o', 'ᴘ' => 'p',
         'ʀ' => 'r', 'ꜱ' => 's', 'ᴛ' => 't', 'ᴜ' => 'u', 'ᴠ' => 'v', 'ᴡ' => 'w', 'ʏ' => 'y', 'ᴢ' => 'z',
         // Other Latin letters without a decomposition
-        'ı' => 'i', 'ɩ' => 'i', 'ɑ' => 'a', 'ɡ' => 'g', 'ł' => 'l', 'ø' => 'o', 'đ' => 'd', 'ħ' => 'h',
+        'ı' => 'i', 'ɩ' => 'i', 'ɑ' => 'a', 'ɡ' => 'g', 'ł' => 'l', 'ø' => 'o', 'đ' => 'd', 'ħ' => 'h', 'ʂ' => 's', 'ꞩ' => 's',
         'ß' => 'ss', 'æ' => 'ae', 'œ' => 'oe',
     ];
+
+    /**
+     * Single letters that are words in English, Filipino or Cebuano; never glued
+     * to a neighbouring token on their own.
+     */
+    private const WORD_LETTERS = ['a', 'i', 'o'];
+
+    /**
+     * Fold, then strip: format characters and the invisible fillers and
+     * selectors that are not format characters (Hangul fillers, grapheme
+     * joiner, Khmer and Mongolian invisibles, variation selectors, shorthand
+     * format controls, tags).
+     */
+    private const INVISIBLE = '/[\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{034F}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{FE00}-\x{FE0F}\x{1BCA0}-\x{1BCA3}\x{E0000}-\x{E0FFF}]+/u';
 
     /**
      * @param  array<string, string|null>  $fields
@@ -80,19 +118,30 @@ class ModerationFilter
     public function check(array $fields): ModerationResult
     {
         $texts = array_map(fn (?string $text) => $text === null ? null : self::forms($text), $fields);
-        $matched = [ModerationAction::Block->value => [], ModerationAction::Review->value => []];
+        $block = [];
+        $review = [];
+
+        foreach ($texts as $field => $forms) {
+            if ($forms !== null && $forms['mixed']) {
+                $review[$field] = true;
+            }
+        }
 
         foreach ($this->words() as [$word, $action]) {
             foreach ($texts as $field => $forms) {
-                if ($forms !== null && self::holds($forms, $word)) {
-                    $matched[$action][$field] = true;
+                $tier = $forms === null ? null : self::holds($forms, $word);
+
+                if ($tier === ModerationResult::BLOCK && $action === ModerationAction::Block->value) {
+                    $block[$field] = true;
+                } elseif ($tier !== null) {
+                    $review[$field] = true;
                 }
             }
         }
 
-        foreach ([ModerationAction::Block->value => ModerationResult::BLOCK, ModerationAction::Review->value => ModerationResult::REVIEW] as $action => $result) {
-            if ($matched[$action] !== []) {
-                return new ModerationResult($result, array_values(array_filter(array_keys($fields), fn ($field) => isset($matched[$action][$field]))));
+        foreach ([ModerationResult::BLOCK => $block, ModerationResult::REVIEW => $review] as $result => $matched) {
+            if ($matched !== []) {
+                return new ModerationResult($result, array_values(array_filter(array_keys($fields), fn ($field) => isset($matched[$field]))));
             }
         }
 
@@ -131,72 +180,125 @@ class ModerationFilter
     }
 
     /**
-     * @param  array{padded: list<string>, runs: list<string>}  $forms
+     * Where the word is found: in the plain words (BLOCK tier), only in a
+     * derived form (REVIEW tier), or nowhere (null).
+     *
+     * @param  array{plain: string, derived: list<string>, joins: array<string, true>, runs: list<string>, mixed: bool}  $forms
      * @param  string  $word  normalized, padded with spaces
      */
-    private static function holds(array $forms, string $word): bool
+    private static function holds(array $forms, string $word): ?string
     {
-        foreach ($forms['padded'] as $form) {
-            if (str_contains($form, $word)) {
-                return true;
-            }
+        if (str_contains($forms['plain'], $word)) {
+            return ModerationResult::BLOCK;
         }
 
         $bare = trim($word);
 
         if (! str_contains($bare, ' ')) {
+            if (isset($forms['joins'][$bare])) {
+                return ModerationResult::REVIEW;
+            }
+
             foreach ($forms['runs'] as $run) {
                 if (str_contains($run, $bare)) {
-                    return true;
+                    return ModerationResult::REVIEW;
                 }
+            }
+
+            return null;
+        }
+
+        foreach ($forms['derived'] as $form) {
+            if (str_contains($form, $word)) {
+                return ModerationResult::REVIEW;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
      * The forms a word is matched against; see the class comment.
      *
-     * @return array{padded: list<string>, runs: list<string>}
+     * @return array{plain: string, derived: list<string>, joins: array<string, true>, runs: list<string>, mixed: bool}
      */
     private static function forms(string $text): array
     {
         $folded = self::fold($text);
         $words = self::split($folded);
+        $glued = array_values(array_filter(array_map(fn (string $chunk) => self::replace('/[^\p{L}\p{N}]+/u', '', $chunk), preg_split('/\s+/u', $folded) ?: []), fn (string $chunk) => $chunk !== ''));
 
-        $glued = array_map(fn (string $chunk) => self::replace('/[^\p{L}\p{N}]+/u', '', $chunk), preg_split('/\s+/u', $folded) ?: []);
+        [$tokens, $runs] = self::collapseRuns($words);
+        $joins = array_fill_keys([...$glued, ...array_filter($tokens, fn (string $token) => in_array($token, $runs, true))], true);
+        $derived = [' '.implode(' ', $glued).' ', ' '.implode(' ', $tokens).' '];
+        $count = count($tokens);
 
-        $runs = [];
-        $joined = [];
-        $count = count($words);
+        foreach ([2, 3] as $size) {
+            for ($i = 0; $i + $size <= $count; $i++) {
+                $window = array_slice($tokens, $i, $size);
 
-        for ($i = 0; $i < $count; $i++) {
-            if (! self::isLetter($words[$i])) {
-                continue;
-            }
-
-            $start = $i;
-            while ($i + 1 < $count && self::isLetter($words[$i + 1])) {
-                $i++;
-            }
-            $run = implode('', array_slice($words, $start, $i - $start + 1));
-
-            if ($i > $start) {
-                $runs[] = $run;
-            }
-            if ($start > 0) {
-                $joined[] = $words[$start - 1].$run;
-            }
-            if ($i + 1 < $count) {
-                $joined[] = $run.$words[$i + 1];
+                if (self::joinable($window)) {
+                    $joins[implode('', $window)] = true;
+                    $derived[] = ' '.implode(' ', [...array_slice($tokens, 0, $i), implode('', $window), ...array_slice($tokens, $i + $size)]).' ';
+                }
             }
         }
 
         return [
-            'padded' => [' '.implode(' ', $words).' ', ' '.implode(' ', $glued).' ', ' '.implode(' ', $joined).' '],
+            'plain' => ' '.implode(' ', $words).' ',
+            'derived' => $derived,
+            'joins' => $joins,
             'runs' => $runs,
+            'mixed' => array_filter($words, fn (string $word) => preg_match('/\p{Latin}/u', $word) === 1 && preg_match('/(?!\p{Latin})\p{L}/u', $word) === 1) !== [],
         ];
+    }
+
+    /**
+     * The words with each run of two or more single letters joined into one
+     * token, and the list of those joined runs.
+     *
+     * @param  list<string>  $words
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private static function collapseRuns(array $words): array
+    {
+        $tokens = [];
+        $runs = [];
+        $count = count($words);
+
+        for ($i = 0; $i < $count; $i++) {
+            $end = $i;
+            while (self::isLetter($words[$end]) && $end + 1 < $count && self::isLetter($words[$end + 1])) {
+                $end++;
+            }
+
+            if ($end > $i) {
+                $runs[] = $tokens[] = implode('', array_slice($words, $i, $end - $i + 1));
+                $i = $end;
+            } else {
+                $tokens[] = $words[$i];
+            }
+        }
+
+        return [$tokens, $runs];
+    }
+
+    /**
+     * Whether neighbouring tokens may be glued: two tokens unless one is a lone
+     * a/i/o; three tokens when one is a single letter and neither end is a lone a/i/o.
+     *
+     * @param  list<string>  $window
+     */
+    private static function joinable(array $window): bool
+    {
+        $wordLetter = fn (string $token) => in_array($token, self::WORD_LETTERS, true);
+
+        if (count($window) === 2) {
+            return ! $wordLetter($window[0]) && ! $wordLetter($window[1]);
+        }
+
+        return ! $wordLetter($window[0]) && ! $wordLetter($window[2])
+            && array_filter($window, fn (string $token) => self::isLetter($token)) !== [];
     }
 
     /**
@@ -230,8 +332,10 @@ class ModerationFilter
         }
 
         $text = (string) \Normalizer::normalize($text, \Normalizer::FORM_KC);
-        $text = self::replace('/\p{Cf}+/u', '', $text);
+        $text = self::replace(self::INVISIBLE, '', $text);
+        $text = self::replace("/['\x{2019}]+/u", '', $text);
         $text = self::replace('/\p{Mn}+/u', '', (string) \Normalizer::normalize($text, \Normalizer::FORM_D));
+        $text = (string) preg_replace_callback('/[\x{AB70}-\x{ABBF}]/u', fn (array $m) => mb_strtoupper($m[0]), $text);
 
         return strtr(mb_strtolower(strtr($text, self::UPPER_CONFUSABLES)), self::CONFUSABLES);
     }
