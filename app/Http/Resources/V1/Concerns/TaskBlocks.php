@@ -4,6 +4,7 @@ namespace App\Http\Resources\V1\Concerns;
 
 use App\Enums\Tier;
 use App\Models\Task;
+use App\Services\TaskService;
 use App\Support\Geo;
 use App\Support\Settings;
 use Illuminate\Support\Facades\Storage;
@@ -39,7 +40,8 @@ trait TaskBlocks
         return [
             'lat' => round($task->approx_location->latitude, 5),
             'lng' => round($task->approx_location->longitude, 5),
-            'radius_m' => (int) Settings::get('location.approx_offset_max_m'),
+            // The point may be reused for pins up to 50 m from its anchor, so the circle grows by that much to always hold the pin.
+            'radius_m' => (int) Settings::get('location.approx_offset_max_m') + TaskService::REUSE_RADIUS_M,
         ];
     }
 

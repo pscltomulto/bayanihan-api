@@ -27,7 +27,7 @@ it('shows an open clean task to a stranger without the poster-only keys or the e
         ->and($response->json('data.my_role'))->not->toBeIn(['poster', 'worker'])
         ->and(array_keys($response->json('data.poster')))->toEqualCanonicalizing(T::POSTER_BLOCK_KEYS)
         ->and($response->json('data.approx_location'))->toHaveKeys(['lat', 'lng', 'radius_m'])
-        ->and($response->json('data.approx_location.radius_m'))->toBe(300)
+        ->and($response->json('data.approx_location.radius_m'))->toBe(350)
         ->and($response->json('data.distance_km'))->toBeNull();
     T::assertNoExactPin($response);
 });

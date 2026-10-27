@@ -54,7 +54,7 @@ it('creates a task and returns exactly the poster view with the exact pin', func
         ->and($data['location']['lng'])->toEqualWithDelta(T::PIN_LNG, 0.000001)
         ->and($data['location']['landmark'])->toBe(T::LANDMARK)
         ->and($data['location']['address_text'])->toBe(T::ADDRESS)
-        ->and($data['approx_location']['radius_m'])->toBe(300);
+        ->and($data['approx_location']['radius_m'])->toBe(350);
 });
 
 it('stores the task open at version 0 with its exact pin, owner and idempotency key', function () {

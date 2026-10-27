@@ -222,7 +222,7 @@ A web console where the team approves IDs, settles disputes, handles reports and
 Every task has a map pin, but the public sees only an approximate area until a worker is accepted.
 
 - **Setting the pin:** defaults to the phone's GPS location; the poster drags it to the exact spot. A landmark field ("blue gate beside the mosque") helps where houses have no street numbers. The barangay is filled in from the nearest barangay center and can be changed.
-- **Privacy:** the feed and map show a ~300 m circle around a point 50–350 m from the real pin. The point is fixed per poster and location: it is drawn 100–300 m from the pin of the poster's first task at a place, and their later tasks within 50 m of that pin reuse it, so repeated posts can't be averaged. The exact pin and landmark unlock only for the accepted worker, and lock again 7 days after the task ends.
+- **Privacy:** the feed and map show a 350 m circle around a point 50–350 m from the real pin, so the circle always holds the pin. The point is fixed per poster and location: it is drawn 100–300 m from the pin of the poster's first task at a place, and their later tasks within 50 m of that pin reuse it, so repeated posts can't be averaged. The exact pin and landmark unlock only for the accepted worker, and lock again 7 days after the task ends.
 - **Map view:** pins for open tasks within the chosen radius, grouped when zoomed out; tapping one opens the task card. Distance on cards is measured to the approximate point and rounded to 0.1 km.
 - **Near me:** the phone's location is used on the device to sort and filter; it is not saved.
 - **Directions:** the accepted worker gets an "Open in Google Maps" button.
