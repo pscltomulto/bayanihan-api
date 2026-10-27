@@ -22,15 +22,19 @@ pest()->extend(TestCase::class)
 
 // Concurrency tests spawn separate PHP processes that must see committed rows,
 // so they truncate tables between tests instead of wrapping each test in a
-// transaction. The suite runs after Unit and Feature (phpunit.xml order).
+// transaction. DatabaseTruncation empties the tables before each test; they are
+// emptied after each one too, so a RefreshDatabase test run later in the same
+// process never sees their rows.
 pest()->extend(TestCase::class)
     ->use(DatabaseTruncation::class)
+    ->afterEach(fn () => $this->truncateTablesForAllConnections())
     ->in('Concurrency');
 
 // EXPLAIN tests seed hundreds of rows and run ANALYZE TABLE, which commits the
-// open transaction, so they truncate between tests like Concurrency.
+// open transaction, so they truncate before and after each test like Concurrency.
 pest()->extend(TestCase::class)
     ->use(DatabaseTruncation::class)
+    ->afterEach(fn () => $this->truncateTablesForAllConnections())
     ->in('QueryPlan');
 
 /*
