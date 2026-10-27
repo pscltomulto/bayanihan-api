@@ -19,18 +19,39 @@ class StoreTaskRequest extends FormRequest
      */
     public function rules(): array
     {
+        $text = $this->textRules();
+
         return [
-            'title' => ['required', 'string', 'not_regex:/\p{Cf}/u', 'min:5', 'max:60'],
-            'description' => ['required', 'string', 'not_regex:/\p{Cf}/u', 'min:20', 'max:1000'],
+            'title' => ['required', 'string', ...$text, 'min:5', 'max:60'],
+            'description' => ['required', 'string', ...$text, 'min:20', 'max:1000'],
             'category' => ['required', 'string', Rule::exists('categories', 'key')->where('active', true)],
             'points' => ['required', 'integer'],
             'deadline_at' => ['required', 'date_format:Y-m-d\TH:i:sp'],
             'lat' => ['required', 'numeric', 'between:-90,90'],
             'lng' => ['required', 'numeric', 'between:-180,180'],
             'location_source' => ['required', Rule::enum(LocationSource::class)],
-            'landmark' => ['nullable', 'string', 'not_regex:/\p{Cf}/u', 'max:120'],
-            'address_text' => ['nullable', 'string', 'not_regex:/\p{Cf}/u', 'max:200'],
+            'landmark' => ['nullable', 'string', ...$text, 'max:120'],
+            'address_text' => ['nullable', 'string', ...$text, 'max:200'],
             'barangay' => ['nullable', 'string', 'max:64'],
+        ];
+    }
+
+    /**
+     * Free text must be valid UTF-8 (so the keyword filter can't be skipped) and
+     * free of invisible characters that hide or reorder text. The zero-width
+     * joiner and variation selectors stay allowed, so emoji sequences work.
+     *
+     * @return list<mixed>
+     */
+    private function textRules(): array
+    {
+        return [
+            function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && ! mb_check_encoding($value, 'UTF-8')) {
+                    $fail('The :attribute must be valid UTF-8 text.');
+                }
+            },
+            'not_regex:/[\x{00AD}\x{200B}\x{2060}\x{FEFF}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u',
         ];
     }
 
@@ -40,10 +61,7 @@ class StoreTaskRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'title.not_regex' => 'Remove the invisible characters from the title.',
-            'description.not_regex' => 'Remove the invisible characters from the description.',
-            'landmark.not_regex' => 'Remove the invisible characters from the landmark.',
-            'address_text.not_regex' => 'Remove the invisible characters from the address.',
+            '*.not_regex' => 'Remove the invisible characters (zero-width spaces, direction controls) from the :attribute.',
             'deadline_at.date_format' => 'The deadline must be an ISO 8601 date and time, e.g. 2026-10-28T09:00:00Z.',
         ];
     }

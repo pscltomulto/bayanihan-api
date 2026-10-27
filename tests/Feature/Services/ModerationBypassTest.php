@@ -41,6 +41,22 @@ it('catches a disguised blocked word (:dataset)', function (string $text) {
     'letters with dashes' => ['May s-h-a-b-u dito'],
     'letters with mixed separators' => ['May s . h _ a / b * u dito'],
     'upper case spelled out' => ['May S.H.A.B.U dito'],
+    'hyphen inside the word' => ['May sha-bu dito'],
+    'dot inside the word' => ['May sha.bu dito'],
+    'underscore inside the word' => ['May sha_bu dito'],
+    'several separators inside the word' => ['May s-ha.b_u dito'],
+    'spelled out after a single-letter word' => ['buy a s h a b u'],
+    'spelled out after a stray letter' => ['x s-h-a-b-u'],
+    'last letter split off' => ['May shab u dito'],
+    'first letter split off' => ['May s habu dito'],
+    'Greek capital Eta' => ["May S\u{0397}ABU dito"],
+    'Greek capitals' => ["May S\u{0397}\u{0391}\u{0392}U dito"],
+    'Cyrillic capital Dze' => ["May \u{0405}HABU dito"],
+    'small capitals' => ["May \u{A731}\u{029C}\u{1D00}\u{0299}\u{1D1C} dito"],
+    'Armenian lookalikes' => ["May s\u{0570}abu dito"],
+    'Armenian u' => ["May shab\u{057D} dito"],
+    'Greek mu as u' => ["May shab\u{03BC} dito"],
+    'Latin alpha' => ["May sh\u{0251}bu dito"],
 ]);
 
 it('still does not match a blocked word inside a longer word (:dataset)', function (string $text) {
@@ -50,4 +66,11 @@ it('still does not match a blocked word inside a longer word (:dataset)', functi
     'passport' => 'Bring your passport photocopy to the office',
     'accented class' => 'Tutor for a Grade 5 clàss on Saturday',
     'spelled-out letters next to a longer word' => 'Plan A as backup, then sa class',
+    'a single letter before a word that contains it' => 'Grade a class reunion',
+    'a word with a hyphenated prefix' => 'Pick up the co-class notes',
+    'single letters around a word' => 'a class b',
 ]);
+
+it('fails closed on text that is not valid UTF-8', function () {
+    app(ModerationFilter::class)->check(['description' => "May sha\xC3\x28bu dito"]);
+})->throws(InvalidArgumentException::class);
