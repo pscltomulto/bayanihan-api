@@ -296,7 +296,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `points` | INT UNSIGNED | | ≥ 50; ≤ tier limit |
 | `fee` | INT UNSIGNED | | max(5%, 10), fixed at posting |
 | `approx_location` | POINT SRID 4326 | | 50–350 m from the exact pin, fixed per poster and location: drawn 100–300 m from an anchor task's pin, reused by the poster's later tasks within 50 m of that pin; SPATIAL INDEX |
-| `approx_anchor` | BOOLEAN | | Default false. True when this task's `approx_location` was drawn for its own pin; only anchors are reused (decision 0004) |
+| `approx_anchor` | BOOLEAN | | NOT NULL, no default (every insert chooses). True when this task's `approx_location` was drawn for its own pin; only anchors are reused (decision 0004) |
 | `location_source` | VARCHAR(16) | | `gps`, `manual` |
 | `checkin_flag` | BOOLEAN | | Worker checked in over 500 m from the pin |
 | `deadline_at` | TIMESTAMP | | 1 hour to 30 days ahead |
