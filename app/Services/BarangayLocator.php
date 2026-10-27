@@ -6,6 +6,8 @@ use App\Exceptions\Domain\OutsideServiceArea;
 use App\Models\Barangay;
 use App\Support\Geo;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
 /**
@@ -16,6 +18,8 @@ class BarangayLocator
 {
     /** About 55 km around the outermost barangay centers. */
     public const SERVICE_AREA_MARGIN_DEG = 0.5;
+
+    public const AREA_VERSION_KEY = 'barangays.service_area.version';
 
     /**
      * @return array{barangay: Barangay, distance_m: float}|null
@@ -83,6 +87,30 @@ class BarangayLocator
      * @return array{min_lat: float, max_lat: float, min_lng: float, max_lng: float}|null
      */
     public function serviceAreaBox(): ?array
+    {
+        $version = Cache::get(self::AREA_VERSION_KEY);
+
+        if (! is_string($version)) {
+            self::flushServiceArea();
+            $version = (string) Cache::get(self::AREA_VERSION_KEY);
+        }
+
+        // Cached as a one-element list so a cached null (no active barangay) is told apart from a miss.
+        return Cache::remember("barangays.service_area.{$version}", 3600, fn () => [$this->computeServiceAreaBox()])[0];
+    }
+
+    /**
+     * A new cache version; a reader that computed the old box stores it under the old key.
+     */
+    public static function flushServiceArea(): void
+    {
+        Cache::forever(self::AREA_VERSION_KEY, (string) Str::ulid());
+    }
+
+    /**
+     * @return array{min_lat: float, max_lat: float, min_lng: float, max_lng: float}|null
+     */
+    private function computeServiceAreaBox(): ?array
     {
         $row = Barangay::query()->where('active', true)
             ->selectRaw('MIN(ST_Latitude(center)) AS min_lat, MAX(ST_Latitude(center)) AS max_lat, MIN(ST_Longitude(center)) AS min_lng, MAX(ST_Longitude(center)) AS max_lng')
