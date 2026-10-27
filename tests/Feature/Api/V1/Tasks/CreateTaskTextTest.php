@@ -21,6 +21,12 @@ it('refuses invisible format characters in the task text with 422 (:dataset)', f
     'right-to-left isolate in the title' => ['title', "\u{2067}"],
     'pop directional isolate in the landmark' => ['landmark', "\u{2069}"],
     'byte order mark in the title' => ['title', "\u{FEFF}"],
+    'right-to-left mark in the title' => ['title', "\u{200F}"],
+    'Arabic letter mark in the description' => ['description', "\u{061C}"],
+    'tag letter in the landmark' => ['landmark', "\u{E0041}"],
+    'Hangul filler in the address' => ['address_text', "\u{3164}"],
+    'halfwidth Hangul filler in the title' => ['title', "\u{FFA0}"],
+    'zero-width non-joiner in the description' => ['description', "\u{200C}"],
 ]);
 
 it('accepts emoji sequences joined with a zero-width joiner (:dataset)', function (string $title) {

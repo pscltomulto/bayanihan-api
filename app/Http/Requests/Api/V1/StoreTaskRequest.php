@@ -38,8 +38,9 @@ class StoreTaskRequest extends FormRequest
 
     /**
      * Free text must be valid UTF-8 (so the keyword filter can't be skipped) and
-     * free of invisible characters that hide or reorder text. The zero-width
-     * joiner and variation selectors stay allowed, so emoji sequences work.
+     * free of invisible characters that hide or reorder text: every format
+     * character except the zero-width joiner, and the Hangul fillers. The joiner
+     * and variation selectors (not format characters) stay, so emoji sequences work.
      *
      * @return list<mixed>
      */
@@ -51,7 +52,7 @@ class StoreTaskRequest extends FormRequest
                     $fail('The :attribute must be valid UTF-8 text.');
                 }
             },
-            'not_regex:/[\x{00AD}\x{200B}\x{2060}\x{FEFF}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u',
+            'not_regex:/[^\P{Cf}\x{200D}]|[\x{115F}\x{1160}\x{3164}\x{FFA0}]/u',
         ];
     }
 
