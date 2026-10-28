@@ -18,15 +18,16 @@ it('writes one database row of the notification kind with exactly kind, title, b
 
     $row = DB::table('notifications')->sole();
     $data = json_decode($row->data, true);
+    ksort($data);
     expect($row->type)->toBe('new_applicant')
         ->and($row->notifiable_type)->toBe('user')
         ->and((int) $row->notifiable_id)->toBe($user->id)
         ->and(array_keys($data))->toEqualCanonicalizing(['kind', 'title', 'body', 'task_ulid'])
         ->and($data)->toBe([
-            'kind' => 'new_applicant',
-            'title' => 'New applicant',
             'body' => 'Ben S. applied to "Hugas ng kotse sa Rizal Boulevard"',
+            'kind' => 'new_applicant',
             'task_ulid' => '01JBF6Q2M8R4T6V8X0Z2B4D6F8',
+            'title' => 'New applicant',
         ]);
 });
 
