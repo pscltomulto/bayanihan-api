@@ -1,0 +1,107 @@
+<?php
+
+use App\Models\Setting;
+use App\Support\Settings;
+use Database\Seeders\SettingSeeder;
+use Illuminate\Support\Facades\DB;
+
+/*
+| The seeder merges with PHP's array union, which keeps every stored key. The
+| owner's cap of 15 therefore needs an explicit upgrade step: a stored value
+| equal to the old default (30) is replaced, any other stored value is an owner
+| edit and stays.
+*/
+
+function storedLimits(): array
+{
+    return json_decode((string) DB::table('settings')->where('key', 'limits')->value('value'), true);
+}
+
+function storeLimits(array $limits): void
+{
+    (new Setting)->forceFill(['key' => 'limits', 'value' => $limits])->save();
+}
+
+it('seeds a fresh database with a cap of 15 applicants and 3 application photos', function () {
+    (new SettingSeeder)->run();
+
+    expect(storedLimits()['max_applicants'])->toBe(15)
+        ->and(storedLimits()['max_application_photos'])->toBe(3);
+});
+
+it('replaces a stored 30 with 15, keeps an owner-changed max_shortlist and adds max_application_photos', function () {
+    storeLimits(['max_applicants' => 30, 'max_shortlist' => 7, 'tier1_max_task' => 777]);
+
+    (new SettingSeeder)->run();
+
+    $limits = storedLimits();
+    expect($limits['max_applicants'])->toBe(15)
+        ->and($limits['max_shortlist'])->toBe(7)
+        ->and($limits['tier1_max_task'])->toBe(777)
+        ->and($limits['max_application_photos'])->toBe(3);
+});
+
+it('keeps an owner value of 20 for max_applicants', function () {
+    storeLimits(['max_applicants' => 20]);
+
+    (new SettingSeeder)->run();
+
+    expect(storedLimits()['max_applicants'])->toBe(20);
+});
+
+it('keeps an owner value of 15 or 40 for max_applicants, anything but the old default (:dataset)', function (int $owner) {
+    storeLimits(['max_applicants' => $owner]);
+
+    (new SettingSeeder)->run();
+
+    expect(storedLimits()['max_applicants'])->toBe($owner);
+})->with([15, 40, 29, 31]);
+
+it('keeps an owner value of max_application_photos', function () {
+    storeLimits(['max_application_photos' => 2]);
+
+    (new SettingSeeder)->run();
+
+    expect(storedLimits()['max_application_photos'])->toBe(2);
+});
+
+it('changes nothing when the seeder runs a second time', function () {
+    storeLimits(['max_applicants' => 30, 'max_shortlist' => 7]);
+    (new SettingSeeder)->run();
+    $first = DB::table('settings')->orderBy('key')->get(['key', 'value'])->all();
+
+    (new SettingSeeder)->run();
+
+    expect(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first);
+});
+
+it('does not replace a 30 the owner typed again after the upgrade ran once', function () {
+    storeLimits(['max_applicants' => 30]);
+    (new SettingSeeder)->run();
+    expect(storedLimits()['max_applicants'])->toBe(15);
+
+    storeLimits(['max_applicants' => 25] + storedLimits());
+    (new SettingSeeder)->run();
+
+    expect(storedLimits()['max_applicants'])->toBe(25);
+});
+
+it('makes Settings::get see 15 right after the upgrade', function () {
+    storeLimits(['max_applicants' => 30]);
+    expect(Settings::get('limits.max_applicants'))->toBe(30);
+
+    (new SettingSeeder)->run();
+
+    expect(Settings::get('limits.max_applicants'))->toBe(15)
+        ->and(Settings::get('limits.max_application_photos'))->toBe(3);
+});
+
+it('does not touch the other settings groups when upgrading limits', function () {
+    (new Setting)->forceFill(['key' => 'fees', 'value' => ['rate_percent' => 7, 'max_applicants' => 30]])->save();
+
+    (new SettingSeeder)->run();
+
+    $fees = json_decode((string) DB::table('settings')->where('key', 'fees')->value('value'), true);
+    expect($fees['rate_percent'])->toBe(7)
+        ->and($fees['max_applicants'])->toBe(30);
+});
