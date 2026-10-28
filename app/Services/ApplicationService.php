@@ -8,6 +8,7 @@ use App\Enums\NotificationKind;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Enums\Tier;
+use App\Enums\UserStatus;
 use App\Exceptions\Domain\AlreadyApplied;
 use App\Exceptions\Domain\ApplicationNotPending;
 use App\Exceptions\Domain\ApplicationsClosed;
@@ -16,7 +17,9 @@ use App\Exceptions\Domain\DeadlinePassed;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\ReleasedFromTask;
+use App\Exceptions\Domain\TaskUnderReview;
 use App\Exceptions\Domain\TierTooLow;
+use App\Exceptions\Domain\WorkerUnavailable;
 use App\Models\Application;
 use App\Models\ApplicationMessage;
 use App\Models\ApplicationPhoto;
@@ -36,6 +39,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 use RuntimeException;
 use Throwable;
@@ -227,6 +231,78 @@ class ApplicationService
             ));
 
             return $message->setRelation('application', $application);
+        }, 3);
+    }
+
+    /**
+     * The poster picks a worker: the task is assigned, every other pending
+     * application becomes not_selected. No money moves (the points are already
+     * in escrow). A replay of the same pick returns the task unchanged.
+     */
+    public function accept(Application $application): Task
+    {
+        return DB::transaction(function () use ($application): Task {
+            $task = Task::query()->whereKey($application->task_id)->firstOrFail();
+            User::query()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+            $pending = Application::query()->where('task_id', $task->id)
+                ->where(fn ($q) => $q->where('status', ApplicationStatus::Pending)->orWhere('id', $application->id))
+                ->orderBy('id')->lockForUpdate()->get();
+            /** @var Application $application */
+            $application = $pending->firstWhere('id', $application->id);
+
+            if ($task->status === TaskStatus::Assigned && $task->worker_id === $application->worker_id && $application->status === ApplicationStatus::Accepted) {
+                return $task;
+            }
+
+            if ($task->status !== TaskStatus::Open) {
+                throw new InvalidTransition($task->status->value);
+            }
+
+            if ($task->moderation !== TaskModeration::Clean) {
+                throw new TaskUnderReview;
+            }
+
+            if ($task->deadline_at->isPast()) {
+                throw new DeadlinePassed;
+            }
+
+            if ($application->status !== ApplicationStatus::Pending) {
+                throw new ApplicationNotPending($application->status->value);
+            }
+
+            $worker = User::withTrashed()->whereKey($application->worker_id)->firstOrFail();
+
+            if ($worker->trashed() || $worker->status !== UserStatus::Active) {
+                throw new WorkerUnavailable;
+            }
+
+            $now = now();
+            $updated = Task::query()->whereKey($task->id)->where('status', TaskStatus::Open)->where('version', $task->version)->update([
+                'status' => TaskStatus::Assigned,
+                'worker_id' => $worker->id,
+                'accepted_at' => $now,
+                'applications_open' => false,
+                'applications_closed_reason' => ApplicationsClosedReason::Accepted,
+                'applicant_count' => 0,
+                'shortlist_count' => 0,
+                'version' => $task->version + 1,
+                'updated_at' => $now,
+            ]);
+
+            if ($updated !== 1) {
+                throw new LogicException('The locked open task changed under the lock.');
+            }
+
+            $application->forceFill(['status' => ApplicationStatus::Accepted, 'decided_at' => $now])->save();
+            $others = $pending->where('id', '!=', $application->id);
+            Application::query()->whereIn('id', $others->pluck('id'))->update(['status' => ApplicationStatus::NotSelected, 'decided_at' => $now, 'updated_at' => $now]);
+
+            $worker->notify(new TaskNotice(NotificationKind::Accepted, 'You got the task', "You were picked for \"{$task->title}\".", $task->ulid));
+            $notice = new TaskNotice(NotificationKind::NotSelected, 'Not selected', "Someone else was picked for \"{$task->title}\".", $task->ulid);
+            User::query()->whereIn('id', $others->pluck('worker_id'))->get()->each->notify($notice);
+
+            return $task->refresh();
         }, 3);
     }
 

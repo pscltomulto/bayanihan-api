@@ -8,6 +8,7 @@ use App\Http\Requests\Api\V1\StoreApplicationMessageRequest;
 use App\Http\Resources\V1\ApplicantResource;
 use App\Http\Resources\V1\ApplicationMessageResource;
 use App\Http\Resources\V1\MyApplicationResource;
+use App\Http\Resources\V1\TaskResource;
 use App\Models\Application;
 use App\Models\User;
 use App\Services\ApplicationService;
@@ -178,5 +179,36 @@ class ApplicationController extends Controller
             'worker_questions' => $application->worker_questions,
             'max_questions' => (int) Settings::get('limits.max_questions'),
         ];
+    }
+
+    /**
+     * Pick this worker
+     *
+     * Poster only, for a pending application while the task is open, clean and
+     * before its deadline (also after applications were closed). The task is
+     * assigned to the worker, every other pending applicant is told they were
+     * not selected, and the exact pin becomes visible to the worker. No points
+     * move. Sending the same pick again answers 200 and changes nothing. 60
+     * decisions per user per hour.
+     *
+     * @authenticated
+     *
+     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     *
+     * @response 200 scenario="The task, as on GET /tasks/{ulid}, now assigned with the worker block" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "status": "assigned", "applicant_count": 0, "applications_open": false, "applications_closed_reason": "accepted", "my_role": "poster", "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12}}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "This task can no longer be changed this way.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
+     * @response 409 {"message": "This application is no longer pending.", "code": "APPLICATION_NOT_PENDING", "errors": {"status": "withdrawn"}}
+     * @response 409 {"message": "This task is under review.", "code": "TASK_UNDER_REVIEW", "errors": {}}
+     * @response 409 {"message": "The deadline for this task has passed.", "code": "DEADLINE_PASSED", "errors": {}}
+     * @response 409 {"message": "This worker can't take tasks right now.", "code": "WORKER_UNAVAILABLE", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function accept(Application $application, ApplicationService $applications): TaskResource
+    {
+        Gate::authorize('accept', $application);
+
+        return new TaskResource($applications->accept($application));
     }
 }
