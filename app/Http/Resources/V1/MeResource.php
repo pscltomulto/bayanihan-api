@@ -4,6 +4,7 @@ namespace App\Http\Resources\V1;
 
 use App\Models\Category;
 use App\Models\User;
+use App\Services\StandingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Storage;
@@ -48,6 +49,7 @@ class MeResource extends JsonResource
                 'rating_count' => $user->stats->rating_count ?? 0,
                 'tasks_done' => $user->stats->tasks_done ?? 0,
                 'tasks_posted' => $user->stats->tasks_posted ?? 0,
+                'standing' => $user->stats->standing ?? StandingService::MAX,
             ],
             'created_at' => $user->created_at?->toIso8601ZuluString(),
         ];
