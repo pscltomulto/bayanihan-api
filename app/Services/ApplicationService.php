@@ -18,6 +18,7 @@ use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\ReleasedFromTask;
 use App\Exceptions\Domain\TierTooLow;
 use App\Models\Application;
+use App\Models\ApplicationMessage;
 use App\Models\ApplicationPhoto;
 use App\Models\Task;
 use App\Models\TaskReleasedWorker;
@@ -179,6 +180,53 @@ class ApplicationService
             }
 
             return $task;
+        }, 3);
+    }
+
+    /**
+     * One question before the pick, at most limits.max_questions per side.
+     * Contact details are masked and only the masked text is stored; the other
+     * side is told without the text.
+     */
+    public function postMessage(User $sender, Application $application, string $body): ApplicationMessage
+    {
+        return DB::transaction(function () use ($sender, $application, $body): ApplicationMessage {
+            $task = Task::query()->whereKey($application->task_id)->lockForUpdate()->firstOrFail();
+            $application = Application::query()->whereKey($application->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status !== TaskStatus::Open) {
+                throw new InvalidTransition($task->status->value, 'Questions close once a worker is picked.');
+            }
+
+            if ($application->status !== ApplicationStatus::Pending) {
+                throw new ApplicationNotPending($application->status->value);
+            }
+
+            if ($this->moderation->check(['body' => $body])->action === ModerationResult::BLOCK) {
+                throw new ContentBlocked(['body']);
+            }
+
+            $fromWorker = $sender->id === $application->worker_id;
+            $counter = $fromWorker ? 'worker_questions' : 'poster_questions';
+            $max = (int) Settings::get('limits.max_questions');
+
+            if ($application->{$counter} >= $max) {
+                throw new LimitReached('max_questions', $max);
+            }
+
+            $message = (new ApplicationMessage)->forceFill([
+                'application_id' => $application->id,
+                'sender_id' => $sender->id,
+                'body' => $this->masker->mask($body),
+            ]);
+            $message->save();
+            $application->forceFill([$counter => $application->{$counter} + 1])->save();
+
+            User::query()->findOrFail($fromWorker ? $task->poster_id : $application->worker_id)->notify(new TaskNotice(
+                NotificationKind::QuestionReceived, 'New question', "You have a new question about \"{$task->title}\".", $task->ulid,
+            ));
+
+            return $message->setRelation('application', $application);
         }, 3);
     }
 

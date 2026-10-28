@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ShortlistApplicationRequest;
+use App\Http\Requests\Api\V1\StoreApplicationMessageRequest;
 use App\Http\Resources\V1\ApplicantResource;
+use App\Http\Resources\V1\ApplicationMessageResource;
 use App\Http\Resources\V1\MyApplicationResource;
 use App\Models\Application;
 use App\Models\User;
@@ -105,5 +107,76 @@ class ApplicationController extends Controller
             'shortlist_count' => $application->task->shortlist_count,
             'max_shortlist' => (int) Settings::get('limits.max_shortlist'),
         ]]);
+    }
+
+    /**
+     * List the questions
+     *
+     * The questions between the poster and this applicant, oldest first, with
+     * how many each side has asked. Both sides can still read them after the
+     * pick.
+     *
+     * @authenticated
+     *
+     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     *
+     * @response 200 {"data": [{"from": "worker", "body": "Pwede po ba 7am?", "created_at": "2026-10-28T05:20:00Z"}, {"from": "poster", "body": "Oo naman.", "created_at": "2026-10-28T05:31:00Z"}], "meta": {"poster_questions": 1, "worker_questions": 1, "max_questions": 3}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     */
+    public function messages(Request $request, Application $application): JsonResponse
+    {
+        Gate::authorize('view', $application);
+
+        $messages = $application->messages()->orderBy('created_at')->orderBy('id')->get();
+        $messages->each->setRelation('application', $application);
+
+        return new JsonResponse([
+            'data' => ApplicationMessageResource::collection($messages)->resolve($request),
+            'meta' => $this->questionCounts($application),
+        ]);
+    }
+
+    /**
+     * Ask a question
+     *
+     * Before the pick, the poster and the applicant may each send up to 3
+     * short messages. Phone numbers, links and emails are hidden. The other
+     * side is told, without the text. 30 messages per user per hour.
+     *
+     * @authenticated
+     *
+     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     *
+     * @bodyParam body string required At most 300 characters. Example: Pwede po ba 7am?
+     *
+     * @response 201 {"data": {"from": "worker", "body": "Pwede po ba 7am?", "created_at": "2026-10-28T05:20:00Z"}, "meta": {"poster_questions": 0, "worker_questions": 1, "max_questions": 3}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "You have reached the limit for this.", "code": "LIMIT_REACHED", "errors": {"limit": "max_questions", "max": 3}}
+     * @response 409 {"message": "Questions close once a worker is picked.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
+     * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["body"]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function storeMessage(StoreApplicationMessageRequest $request, Application $application, ApplicationService $applications): JsonResponse
+    {
+        /** @var User $sender */
+        $sender = $request->user();
+        $message = $applications->postMessage($sender, $application, (string) $request->validated('body'));
+
+        return new JsonResponse([
+            'data' => (new ApplicationMessageResource($message))->resolve($request),
+            'meta' => $this->questionCounts($message->application),
+        ], 201);
+    }
+
+    /**
+     * @return array{poster_questions: int, worker_questions: int, max_questions: int}
+     */
+    private function questionCounts(Application $application): array
+    {
+        return [
+            'poster_questions' => $application->poster_questions,
+            'worker_questions' => $application->worker_questions,
+            'max_questions' => (int) Settings::get('limits.max_questions'),
+        ];
     }
 }
