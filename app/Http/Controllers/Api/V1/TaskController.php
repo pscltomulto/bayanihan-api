@@ -32,7 +32,8 @@ class TaskController extends Controller
      * deadline are listed, your own included (is_mine). With lat and lng the
      * feed is limited to radius_km (default 5) and sorted nearest first unless
      * sort=newest; distance_km is measured to each task's approximate point.
-     * Without a location the sort is newest and distance_km is null. Your
+     * Without a location the sort is newest and distance_km is null. Tasks of
+     * posters in good standing come first, then the chosen sort applies. Your
      * location is never stored. 120 requests per user per minute.
      *
      * @authenticated

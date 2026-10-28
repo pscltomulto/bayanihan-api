@@ -10,9 +10,10 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The one cursor scheme of the task lists (decision 0004, fix round 1): a
- * keyset on public values only (distance or created_at, then ulid), signed
- * with the app key for one list (and, for the viewer's own lists, one viewer;
- * feed cursors are public positions any viewer may use). Anything else is a 422.
+ * keyset on public values only (the feed's standing band, distance or
+ * created_at, then ulid), signed with the app key for one list (and, for the
+ * viewer's own lists, one viewer; feed cursors are public positions any viewer
+ * may use). Anything else is a 422.
  *
  * Format: base64url(JSON {"k": [...]}) "." base64url(HMAC-SHA256, 16 bytes).
  */

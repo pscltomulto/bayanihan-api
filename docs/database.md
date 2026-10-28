@@ -594,7 +594,7 @@ WHERE t.status = 'open' AND t.moderation = 'clean' AND t.deadline_at > NOW()
   AND t.deleted_at IS NULL
   AND MBRContains(ST_GeomFromText(:box_wkt, 4326, 'axis-order=long-lat'), t.approx_location)
 HAVING distance_m <= :radius_m
-ORDER BY distance_m, t.ulid
+ORDER BY t.standing_band DESC, distance_m, t.ulid
 LIMIT 21;   -- per_page + 1
 
 -- Applicants, Best match
