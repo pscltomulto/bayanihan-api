@@ -67,6 +67,11 @@ class TaskPolicy
         return $this->posterOnly($user, $task);
     }
 
+    public function closeApplications(User $user, Task $task): Response
+    {
+        return $this->posterOnly($user, $task);
+    }
+
     private function posterOnly(User $user, Task $task): Response
     {
         $view = $this->view($user, $task);

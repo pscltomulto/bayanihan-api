@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ShortlistApplicationRequest;
 use App\Http\Resources\V1\ApplicantResource;
 use App\Http\Resources\V1\MyApplicationResource;
 use App\Models\Application;
 use App\Models\User;
 use App\Services\ApplicationService;
+use App\Support\Settings;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -69,5 +72,38 @@ class ApplicationController extends Controller
         $applications->withdraw($worker, $application);
 
         return response()->noContent();
+    }
+
+    /**
+     * Star an applicant
+     *
+     * Poster only, for a pending application while the task is open (also
+     * after applications were closed). Send the value you want, so a retry
+     * can't flip it back. At most 5 starred. The applicant never sees the
+     * star. 60 decisions per user per hour.
+     *
+     * @authenticated
+     *
+     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     *
+     * @bodyParam shortlisted boolean required true to star, false to remove the star. Example: true
+     *
+     * @response 200 {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "shortlisted": true, "shortlist_count": 1, "max_shortlist": 5}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "You have reached the limit for this.", "code": "LIMIT_REACHED", "errors": {"limit": "max_shortlist", "max": 5}}
+     * @response 409 {"message": "This application is no longer pending.", "code": "APPLICATION_NOT_PENDING", "errors": {"status": "withdrawn"}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function shortlist(ShortlistApplicationRequest $request, Application $application, ApplicationService $applications): JsonResponse
+    {
+        $application = $applications->setShortlisted($application, $request->boolean('shortlisted'));
+
+        return new JsonResponse(['data' => [
+            'ulid' => $application->ulid,
+            'shortlisted' => $application->shortlisted,
+            'shortlist_count' => $application->task->shortlist_count,
+            'max_shortlist' => (int) Settings::get('limits.max_shortlist'),
+        ]]);
     }
 }

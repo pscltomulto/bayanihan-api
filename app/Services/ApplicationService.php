@@ -14,6 +14,7 @@ use App\Exceptions\Domain\ApplicationsClosed;
 use App\Exceptions\Domain\ContentBlocked;
 use App\Exceptions\Domain\DeadlinePassed;
 use App\Exceptions\Domain\InvalidTransition;
+use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\ReleasedFromTask;
 use App\Exceptions\Domain\TierTooLow;
 use App\Models\Application;
@@ -124,6 +125,60 @@ class ApplicationService
             User::query()->findOrFail($task->poster_id)->notify(new TaskNotice(
                 NotificationKind::ApplicantWithdrew, 'An applicant withdrew', "{$worker->display_name} withdrew from \"{$task->title}\"", $task->ulid,
             ));
+        }, 3);
+    }
+
+    /**
+     * Star or unstar a pending application while the task is open. Sending the
+     * current value again changes nothing.
+     */
+    public function setShortlisted(Application $application, bool $shortlisted): Application
+    {
+        return DB::transaction(function () use ($application, $shortlisted): Application {
+            $task = Task::query()->whereKey($application->task_id)->lockForUpdate()->firstOrFail();
+            $application = Application::query()->whereKey($application->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status !== TaskStatus::Open) {
+                throw new InvalidTransition($task->status->value);
+            }
+
+            if ($application->status !== ApplicationStatus::Pending) {
+                throw new ApplicationNotPending($application->status->value);
+            }
+
+            if ($application->shortlisted !== $shortlisted) {
+                $max = (int) Settings::get('limits.max_shortlist');
+
+                if ($shortlisted && $task->shortlist_count >= $max) {
+                    throw new LimitReached('max_shortlist', $max);
+                }
+
+                $application->forceFill(['shortlisted' => $shortlisted])->save();
+                $task->forceFill(['shortlist_count' => $task->shortlist_count + ($shortlisted ? 1 : -1)])->save();
+            }
+
+            return $application->setRelation('task', $task);
+        }, 3);
+    }
+
+    /**
+     * Stop new applications for good. The poster can still pick from the
+     * pending applicants. Closing again changes nothing.
+     */
+    public function closeApplications(Task $task): Task
+    {
+        return DB::transaction(function () use ($task): Task {
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status !== TaskStatus::Open) {
+                throw new InvalidTransition($task->status->value);
+            }
+
+            if ($task->applications_closed_reason !== ApplicationsClosedReason::PosterClosed) {
+                $task->forceFill(['applications_open' => false, 'applications_closed_reason' => ApplicationsClosedReason::PosterClosed])->save();
+            }
+
+            return $task;
         }, 3);
     }
 

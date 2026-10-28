@@ -7,11 +7,13 @@ use App\Http\Requests\Api\V1\ApplicantListRequest;
 use App\Http\Requests\Api\V1\StoreApplicationRequest;
 use App\Http\Resources\V1\ApplicantResource;
 use App\Http\Resources\V1\MyApplicationResource;
+use App\Http\Resources\V1\TaskResource;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ApplicationService;
 use App\Support\Settings;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Applications
@@ -99,5 +101,29 @@ class TaskApplicationController extends Controller
                 'max_shortlist' => (int) Settings::get('limits.max_shortlist'),
             ],
         ]);
+    }
+
+    /**
+     * Close applications
+     *
+     * Poster only, while the task is open. No one can apply after this, and it
+     * can't be undone; you can still pick from the pending applicants. Closing
+     * again answers 200 and changes nothing. 60 decisions per user per hour.
+     *
+     * @authenticated
+     *
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @response 200 scenario="The task, as on GET /tasks/{ulid}, with applications_open false and applications_closed_reason poster_closed" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "status": "open", "applications_open": false, "applications_closed_reason": "poster_closed"}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "This task can no longer be changed this way.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function close(Task $task, ApplicationService $applications): TaskResource
+    {
+        Gate::authorize('closeApplications', $task);
+
+        return new TaskResource($applications->closeApplications($task));
     }
 }
