@@ -2,10 +2,10 @@
 
 namespace App\Queries;
 
-use App\Models\Task;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -59,44 +59,49 @@ final class PageCursor
 
     /**
      * Run $query (already filtered and ordered past the cursor) for one page and
-     * build the next cursor from the last task with $keysOf.
+     * build the next cursor from the last row with $keysOf.
      *
-     * @param  Builder<Task>  $query
-     * @param  Closure(Task): list<string>  $keysOf
-     * @return array{0: Collection<int, Task>, 1: string|null}
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  Closure(TModel): list<string>  $keysOf
+     * @return array{0: Collection<int, TModel>, 1: string|null}
      */
     public static function page(Builder $query, int $perPage, string $scope, ?int $viewerId, Closure $keysOf): array
     {
-        $tasks = $query->limit($perPage + 1)->get();
+        $rows = $query->limit($perPage + 1)->get();
 
-        if ($tasks->count() <= $perPage) {
-            return [$tasks, null];
+        if ($rows->count() <= $perPage) {
+            return [$rows, null];
         }
 
-        $tasks = $tasks->take($perPage)->values();
-        /** @var Task $last */
-        $last = $tasks->last();
+        $rows = $rows->take($perPage)->values();
+        /** @var TModel $last */
+        $last = $rows->last();
 
-        return [$tasks, self::encode($scope, $viewerId, $keysOf($last))];
+        return [$rows, self::encode($scope, $viewerId, $keysOf($last))];
     }
 
     /**
-     * Newest first on (created_at, ulid), both descending, after the cursor.
+     * Newest first on (created_at, ulid) of the query's table, both descending, after the cursor.
      *
-     * @param  Builder<Task>  $query
-     * @return array{0: Collection<int, Task>, 1: string|null}
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return array{0: Collection<int, TModel>, 1: string|null}
      */
     public static function newestPage(Builder $query, int $perPage, ?string $cursor, string $scope, ?int $viewerId): array
     {
-        $query->orderByDesc('tasks.created_at')->orderByDesc('tasks.ulid');
+        $table = $query->getModel()->getTable();
+        $query->orderByDesc("{$table}.created_at")->orderByDesc("{$table}.ulid");
 
         if ($cursor !== null) {
             [$createdAt, $ulid] = self::decode($cursor, $scope, $viewerId, 2);
-            $query->where(fn (Builder $q) => $q->where('tasks.created_at', '<', $createdAt)
-                ->orWhere(fn (Builder $q) => $q->where('tasks.created_at', $createdAt)->where('tasks.ulid', '<', $ulid)));
+            $query->where(fn (Builder $q) => $q->where("{$table}.created_at", '<', $createdAt)
+                ->orWhere(fn (Builder $q) => $q->where("{$table}.created_at", $createdAt)->where("{$table}.ulid", '<', $ulid)));
         }
 
-        return self::page($query, $perPage, $scope, $viewerId, fn (Task $task) => [(string) $task->getRawOriginal('created_at'), $task->ulid]);
+        return self::page($query, $perPage, $scope, $viewerId, fn (Model $row) => [(string) $row->getRawOriginal('created_at'), (string) $row->getAttribute('ulid')]);
     }
 
     private static function sign(string $scope, ?int $viewerId, string $payload): string

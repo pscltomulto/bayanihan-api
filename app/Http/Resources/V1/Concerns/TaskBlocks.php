@@ -4,6 +4,7 @@ namespace App\Http\Resources\V1\Concerns;
 
 use App\Enums\Tier;
 use App\Models\Task;
+use App\Models\User;
 use App\Services\TaskService;
 use App\Support\Geo;
 use App\Support\Settings;
@@ -55,15 +56,23 @@ trait TaskBlocks
      */
     protected function posterBlock(Task $task): array
     {
-        $poster = $task->poster;
+        return $this->userBlock($task->poster);
+    }
 
+    /**
+     * The public block of a poster or a picked worker.
+     *
+     * @return array{ulid: string, display_name: string|null, photo_url: string|null, verified: bool, rating_avg: string, rating_count: int}
+     */
+    protected function userBlock(User $user): array
+    {
         return [
-            'ulid' => $poster->ulid,
-            'display_name' => $poster->display_name,
-            'photo_url' => $poster->photo_path === null ? null : Storage::disk('public')->url($poster->photo_path),
-            'verified' => $poster->tier === Tier::IdVerified,
-            'rating_avg' => $poster->stats->rating_avg ?? '0.0',
-            'rating_count' => $poster->stats->rating_count ?? 0,
+            'ulid' => $user->ulid,
+            'display_name' => $user->display_name,
+            'photo_url' => $user->photo_path === null ? null : Storage::disk('public')->url($user->photo_path),
+            'verified' => $user->tier === Tier::IdVerified,
+            'rating_avg' => $user->stats->rating_avg ?? '0.0',
+            'rating_count' => $user->stats->rating_count ?? 0,
         ];
     }
 }

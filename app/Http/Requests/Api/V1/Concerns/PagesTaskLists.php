@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Api\V1\Concerns;
 
 /**
- * per_page and cursor of the task lists (feed, /me/tasks, /me/jobs).
+ * per_page and cursor of the task lists (feed, /me/tasks, /me/jobs, /me/applications).
  */
 trait PagesTaskLists
 {

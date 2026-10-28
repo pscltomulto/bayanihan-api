@@ -3,6 +3,7 @@
 namespace App\Http\Resources\V1;
 
 use App\Http\Resources\V1\Concerns\TaskBlocks;
+use App\Models\Application;
 use App\Models\Task;
 use App\Models\TaskLocation;
 use App\Models\User;
@@ -12,9 +13,11 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
 
 /**
  * The task detail. The exact pin (location) goes only to viewers allowed by
- * TaskPolicy::viewExactLocation (golden rule 7); moderation and the cancel
- * fields only to the poster. distance_km is measured to approx_location from
- * $origin, when given.
+ * TaskPolicy::viewExactLocation (golden rule 7); moderation, the cancel
+ * fields and the applications bookkeeping only to the poster. worker is the
+ * picked worker for the poster and that worker; my_application is the
+ * viewer's own application, never the poster's. distance_km is measured to
+ * approx_location from $origin, when given.
  *
  * @property Task $resource
  */
@@ -57,6 +60,10 @@ class TaskResource extends JsonResource
             'photos' => TaskPhotoResource::collection($task->taskPhotos)->resolve($request),
             'poster' => $this->posterBlock($task),
             'my_role' => $isPoster ? 'poster' : ($isWorker ? 'worker' : null),
+            'worker' => ($isPoster || $isWorker) && $task->worker !== null ? $this->userBlock($task->worker->loadMissing('stats')) : null,
+            'my_application' => $viewer === null || $isPoster ? null : $this->myApplication($task, $viewer),
+            'applications_closed_reason' => $this->when($isPoster, fn () => $task->applications_closed_reason?->value),
+            'reopen_count' => $this->when($isPoster, fn () => $task->reopen_count),
             'location' => $this->when($viewer?->can('viewExactLocation', $task) ?? false, function () use ($task) {
                 /** @var TaskLocation $location */
                 $location = $task->location;
@@ -72,5 +79,15 @@ class TaskResource extends JsonResource
             'cancelled_at' => $this->when($isPoster, fn () => $task->cancelled_at?->toIso8601ZuluString()),
             'created_at' => $task->created_at?->toIso8601ZuluString(),
         ];
+    }
+
+    /**
+     * @return array{ulid: string, status: string}|null
+     */
+    private function myApplication(Task $task, User $viewer): ?array
+    {
+        $application = Application::query()->where('task_id', $task->id)->where('worker_id', $viewer->id)->first(['ulid', 'status']);
+
+        return $application === null ? null : ['ulid' => $application->ulid, 'status' => $application->status->value];
     }
 }

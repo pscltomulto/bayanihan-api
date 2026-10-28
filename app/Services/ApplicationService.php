@@ -9,6 +9,7 @@ use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Enums\Tier;
 use App\Exceptions\Domain\AlreadyApplied;
+use App\Exceptions\Domain\ApplicationNotPending;
 use App\Exceptions\Domain\ApplicationsClosed;
 use App\Exceptions\Domain\ContentBlocked;
 use App\Exceptions\Domain\DeadlinePassed;
@@ -88,6 +89,42 @@ class ApplicationService
 
             throw $e;
         }
+    }
+
+    /**
+     * The worker takes back a pending application. A retry is a no-op; a slot
+     * freed on a task closed as full opens applications again. Standing is
+     * not touched (decision 0005).
+     */
+    public function withdraw(User $worker, Application $application): void
+    {
+        DB::transaction(function () use ($worker, $application): void {
+            $task = Task::query()->whereKey($application->task_id)->lockForUpdate()->firstOrFail();
+            $application = Application::query()->whereKey($application->id)->lockForUpdate()->firstOrFail();
+
+            if ($application->status === ApplicationStatus::Withdrawn) {
+                return;
+            }
+
+            if ($application->status !== ApplicationStatus::Pending) {
+                throw new ApplicationNotPending($application->status->value);
+            }
+
+            $starred = $application->shortlisted;
+            $application->forceFill(['status' => ApplicationStatus::Withdrawn, 'decided_at' => now(), 'shortlisted' => false])->save();
+
+            $count = $task->applicant_count - 1;
+            $reopen = $task->applications_closed_reason === ApplicationsClosedReason::Full && $count < (int) Settings::get('limits.max_applicants');
+
+            $task->forceFill([
+                'applicant_count' => $count,
+                'shortlist_count' => $task->shortlist_count - ($starred ? 1 : 0),
+            ] + ($reopen ? ['applications_open' => true, 'applications_closed_reason' => null] : []))->save();
+
+            User::query()->findOrFail($task->poster_id)->notify(new TaskNotice(
+                NotificationKind::ApplicantWithdrew, 'An applicant withdrew', "{$worker->display_name} withdrew from \"{$task->title}\"", $task->ulid,
+            ));
+        }, 3);
     }
 
     /**

@@ -3,8 +3,71 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\V1\ApplicantResource;
+use App\Http\Resources\V1\MyApplicationResource;
+use App\Models\Application;
+use App\Models\User;
+use App\Services\ApplicationService;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Applications
  */
-class ApplicationController extends Controller {}
+class ApplicationController extends Controller
+{
+    /**
+     * Show an application
+     *
+     * The applicant sees their own view (no distance, star or score); the
+     * task's poster sees the applicant view with the worker block. Anyone else
+     * gets 404.
+     *
+     * @authenticated
+     *
+     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     *
+     * @response 200 scenario="As the applicant" {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}
+     * @response 200 scenario="As the poster" {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "distance_km": 0.6, "category_done": 3, "shortlisted": false, "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 21}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     */
+    public function show(Request $request, Application $application): MyApplicationResource|ApplicantResource
+    {
+        Gate::authorize('view', $application);
+        /** @var User $viewer */
+        $viewer = $request->user();
+
+        return $viewer->id === $application->worker_id
+            ? new MyApplicationResource($application->load(['task', 'photos']))
+            : new ApplicantResource($application->load(['worker.stats', 'photos']));
+    }
+
+    /**
+     * Withdraw my application
+     *
+     * Only while it is pending. A retry answers 204 again and changes nothing.
+     * A task closed as full opens again when a slot frees up. You can't apply
+     * to the same task again. 20 applies and withdrawals per user per hour.
+     *
+     * @authenticated
+     *
+     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     *
+     * @response 204 scenario="Withdrawn"
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "This application is no longer pending.", "code": "APPLICATION_NOT_PENDING", "errors": {"status": "accepted"}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function destroy(Request $request, Application $application, ApplicationService $applications): Response
+    {
+        Gate::authorize('withdraw', $application);
+        /** @var User $worker */
+        $worker = $request->user();
+
+        $applications->withdraw($worker, $application);
+
+        return response()->noContent();
+    }
+}
