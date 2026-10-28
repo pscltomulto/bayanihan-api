@@ -44,7 +44,7 @@ it('returns the owner fields of a fresh tier 0 user', function () {
         'missing' => ['photo', 'barangay', 'bio'],
         'skills' => [],
         'verification' => null,
-        'stats' => ['rating_avg' => '0.0', 'rating_count' => 0, 'tasks_done' => 0, 'tasks_posted' => 0],
+        'stats' => ['rating_avg' => '0.0', 'rating_count' => 0, 'tasks_done' => 0, 'tasks_posted' => 0, 'standing' => 100],
     ])->and($response->json('data.created_at'))->toMatch(AuthFixtures::ISO_Z);
 });
 
@@ -108,7 +108,7 @@ it('returns the stats from user_stats with rating_avg as a one decimal string', 
 
     $this->withToken(AuthFixtures::token($user))->getJson('/api/v1/me')
         ->assertOk()
-        ->assertJsonPath('data.stats', ['rating_avg' => '4.8', 'rating_count' => 12, 'tasks_done' => 15, 'tasks_posted' => 3]);
+        ->assertJsonPath('data.stats', ['rating_avg' => '4.8', 'rating_count' => 12, 'tasks_done' => 15, 'tasks_posted' => 3, 'standing' => 100]);
 });
 
 it('lets a suspended user read their profile and see the reason', function () {

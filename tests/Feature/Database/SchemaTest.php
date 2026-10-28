@@ -60,8 +60,8 @@ function expectedSchema(): array
             'user_id' => $big, 'rating_avg' => 'decimal(2,1)', 'rating_count' => $uint, 'rating_sum' => $uint,
             'tasks_done' => $uint, 'tasks_posted' => $uint, 'tasks_cancelled' => $uint, 'dropouts' => $uint,
             'disputes_opened' => $uint, 'disputes_lost' => $uint, 'reports_received' => $uint,
-            'last_completed_at' => $tsN, 'updated_at' => $ts,
-        ], pk: ['user_id'], index: [['rating_avg', 'rating_count']]),
+            'last_completed_at' => $tsN, 'standing' => 'tinyint unsigned', 'updated_at' => $ts,
+        ], pk: ['user_id'], index: [['rating_avg', 'rating_count'], ['standing']]),
 
         'user_skills' => $table([
             'user_id' => $big, 'category_id' => $big,
@@ -160,12 +160,12 @@ function expectedSchema(): array
             'proof_submitted_at' => $tsN, 'completed_at' => $tsN, 'cancelled_at' => $tsN,
             'auto_release_at' => $tsN, 'completed_by' => 'varchar(16)?', 'proof_note' => 'varchar(300)?',
             'moderation' => 'varchar(16)', 'report_count' => 'smallint unsigned', 'poster_rated' => $bool,
-            'worker_rated' => $bool, 'version' => $uint, 'create_key' => 'varchar(64)?',
+            'worker_rated' => $bool, 'version' => $uint, 'create_key' => 'varchar(64)?', 'standing_band' => 'tinyint unsigned',
             ...$createdUpdatedDeletedN,
         ], unique: [['ulid'], ['poster_id', 'create_key']], index: [
-            ['status', 'moderation', 'created_at', 'ulid'],
-            ['status', 'moderation', 'category_id', 'created_at', 'ulid'],
-            ['status', 'moderation', 'barangay_id', 'created_at', 'ulid'],
+            ['status', 'moderation', 'standing_band', 'created_at', 'ulid'],
+            ['status', 'moderation', 'category_id', 'standing_band', 'created_at', 'ulid'],
+            ['status', 'moderation', 'barangay_id', 'standing_band', 'created_at', 'ulid'],
             ['poster_id', 'created_at', 'ulid'],
             ['worker_id', 'status'],
             ['worker_id', 'created_at', 'ulid'],

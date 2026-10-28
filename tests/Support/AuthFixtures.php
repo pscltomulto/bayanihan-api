@@ -25,6 +25,9 @@ final class AuthFixtures
         'suspended_reason', 'profile_complete', 'missing', 'skills', 'verification', 'stats', 'created_at',
     ];
 
+    /** Keys of GET /me stats; standing is an int and only the user themselves ever sees it. */
+    public const ME_STATS_KEYS = ['rating_avg', 'rating_count', 'tasks_done', 'tasks_posted', 'standing'];
+
     /** Keys of the PublicUser resource (GET /users/{ulid}); an allowlist, nothing else may appear. */
     public const PUBLIC_USER_KEYS = [
         'ulid', 'display_name', 'photo_url', 'bio', 'barangay', 'verified',

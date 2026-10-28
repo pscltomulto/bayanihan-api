@@ -47,10 +47,15 @@ final class TaskFixtures
         'ulid', 'title', 'description', 'category', 'points', 'fee', 'worker_receives', 'barangay', 'approx_location',
         'distance_km', 'deadline_at', 'status', 'moderation', 'applicant_count', 'applications_open', 'photos', 'poster',
         'my_role', 'location', 'cancel_reason', 'cancelled_at', 'created_at',
+        'worker', 'my_application', 'applications_closed_reason', 'reopen_count',
     ];
 
-    /** Task keys only the poster may receive. */
-    public const POSTER_ONLY_KEYS = ['moderation', 'cancel_reason', 'cancelled_at', 'location'];
+    /**
+     * Task keys only the poster may receive. worker and my_application are always
+     * present: worker is null unless the viewer is the poster or the accepted
+     * worker, my_application is null for the poster and for non-applicants.
+     */
+    public const POSTER_ONLY_KEYS = ['moderation', 'cancel_reason', 'cancelled_at', 'location', 'applications_closed_reason', 'reopen_count'];
 
     /** Keys of the TaskCard resource (feed). */
     public const CARD_KEYS = [
