@@ -177,7 +177,8 @@ class TaskService
 
     /**
      * The poster cancels an open task (held included) and gets the whole escrow
-     * back; pending applications expire (decision 0005 #16). A repeat of a
+     * back; pending applications expire (decision 0005 #16). A task that had
+     * any application or was reopened costs the poster standing. A repeat of a
      * cancel that already went through writes nothing (decision 0004 #2); any
      * other status is an invalid transition.
      */
@@ -207,6 +208,10 @@ class TaskService
 
             $pending = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Pending)->orderBy('id')->lockForUpdate()->get();
             Application::query()->whereIn('id', $pending->pluck('id'))->update(['status' => ApplicationStatus::Expired, 'decided_at' => $now, 'updated_at' => $now]);
+
+            if ($task->reopen_count > 0 || Application::query()->where('task_id', $task->id)->exists()) {
+                $this->standing->penalise($task->poster_id, StandingReason::PosterCancelled, $task);
+            }
 
             $this->wallets->refundPoster($task);
 
