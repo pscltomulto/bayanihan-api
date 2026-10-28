@@ -97,7 +97,7 @@ it('sets first_applicant_at once, on the first application', function () {
 it('computes distance_m on the server to the approximate point, never to the exact pin', function () {
     $task = applyTask();
     $approx = $task->approx_location;
-    [$lat, $lng] = T::destination($approx->latitude, $approx->longitude, 700, 45);
+    [$lat, $lng] = T::destination($approx->latitude, $approx->longitude, 700, 135);
     $worker = A::worker();
 
     A::apply($worker, $task, ['lat' => $lat, 'lng' => $lng])->assertCreated();
@@ -235,9 +235,10 @@ it('tells the poster of a new applicant after commit, without the note, a phone 
 
 it('moves no points: the ledger rows and every wallet stay as they were', function () {
     $task = A::lockedTask();
+    $worker = A::worker();
     $before = W::state();
 
-    A::apply(A::worker(), $task)->assertCreated();
+    A::apply($worker, $task)->assertCreated();
 
     expect(W::state())->toBe($before);
     $this->artisan('ledger:check')->assertExitCode(0);
