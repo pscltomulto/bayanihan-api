@@ -177,8 +177,9 @@ class TaskService
 
     /**
      * The poster cancels an open task (held included) and gets the whole escrow
-     * back. A repeat of a cancel that already went through writes nothing
-     * (decision 0004 #2); any other status is an invalid transition.
+     * back; pending applications expire (decision 0005 #16). A repeat of a
+     * cancel that already went through writes nothing (decision 0004 #2); any
+     * other status is an invalid transition.
      */
     public function cancel(Task $task): Task
     {
@@ -194,24 +195,23 @@ class TaskService
                 throw new InvalidTransition($task->status->value, 'Only an open task can be cancelled.');
             }
 
-            $updated = Task::query()
-                ->whereKey($task->id)
-                ->where('status', TaskStatus::Open)
-                ->where('version', $task->version)
-                ->update([
-                    'status' => TaskStatus::Cancelled,
-                    'cancel_reason' => TaskCancelReason::PosterCancelled,
-                    'cancelled_at' => now(),
-                    'applications_open' => false,
-                    'version' => $task->version + 1,
-                    'updated_at' => now(),
-                ]);
+            $now = now();
+            $this->guardedUpdate($task, TaskStatus::Open, [
+                'status' => TaskStatus::Cancelled,
+                'cancel_reason' => TaskCancelReason::PosterCancelled,
+                'cancelled_at' => $now,
+                'applications_open' => false,
+                'applicant_count' => 0,
+                'shortlist_count' => 0,
+            ]);
 
-            if ($updated !== 1) {
-                throw new LogicException('The locked open task changed under the lock.');
-            }
+            $pending = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Pending)->orderBy('id')->lockForUpdate()->get();
+            Application::query()->whereIn('id', $pending->pluck('id'))->update(['status' => ApplicationStatus::Expired, 'decided_at' => $now, 'updated_at' => $now]);
 
             $this->wallets->refundPoster($task);
+
+            $notice = new TaskNotice(NotificationKind::Cancelled, 'Task cancelled', "\"{$task->title}\" was cancelled.", $task->ulid);
+            User::query()->whereIn('id', $pending->pluck('worker_id'))->get()->each->notify($notice);
 
             return $task->refresh();
         }, 3);
