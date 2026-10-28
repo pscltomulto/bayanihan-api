@@ -62,6 +62,11 @@ class TaskPolicy
         return $user->id === $task->poster_id ? Response::deny() : Response::allow();
     }
 
+    public function viewApplications(User $user, Task $task): Response
+    {
+        return $this->posterOnly($user, $task);
+    }
+
     private function posterOnly(User $user, Task $task): Response
     {
         $view = $this->view($user, $task);

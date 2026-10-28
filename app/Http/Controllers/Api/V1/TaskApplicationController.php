@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ApplicantListRequest;
 use App\Http\Requests\Api\V1\StoreApplicationRequest;
+use App\Http\Resources\V1\ApplicantResource;
 use App\Http\Resources\V1\MyApplicationResource;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ApplicationService;
+use App\Support\Settings;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -57,5 +60,43 @@ class TaskApplicationController extends Controller
         $application = $applications->apply($worker, $task, $data, $request->photos());
 
         return (new MyApplicationResource($application))->response()->setStatusCode(201);
+    }
+
+    /**
+     * List the applicants
+     *
+     * Poster only. The whole list in one response (at most 16 rows). sort:
+     * best_match (default), rating, experience (jobs in this category, then all
+     * jobs), nearest (no distance last) or earliest; ties go to who applied
+     * first. status=active (default) lists pending and accepted; all adds not
+     * selected. verified_only keeps ID-verified workers; min_rating keeps
+     * workers rated that many stars or more.
+     *
+     * @authenticated
+     *
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @queryParam sort string best_match, rating, experience, nearest or earliest. Example: best_match
+     * @queryParam status string active or all. Example: active
+     * @queryParam verified_only boolean Only ID-verified workers. Example: 0
+     * @queryParam min_rating integer 1 to 5. Example: 4
+     *
+     * @response 200 {"data": [{"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "distance_km": 0.6, "category_done": 3, "shortlisted": false, "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 21}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}], "meta": {"sort": "best_match", "count": 1, "shortlist_count": 0, "max_shortlist": 5}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     */
+    public function index(ApplicantListRequest $request, Task $task): JsonResponse
+    {
+        $applicants = $request->applicantList()->get();
+
+        return new JsonResponse([
+            'data' => ApplicantResource::collection($applicants)->resolve($request),
+            'meta' => [
+                'sort' => $request->sort(),
+                'count' => $applicants->count(),
+                'shortlist_count' => $task->shortlist_count,
+                'max_shortlist' => (int) Settings::get('limits.max_shortlist'),
+            ],
+        ]);
     }
 }
