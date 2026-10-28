@@ -1,0 +1,220 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ApplicationsClosedReason;
+use App\Enums\ApplicationStatus;
+use App\Enums\NotificationKind;
+use App\Enums\TaskModeration;
+use App\Enums\TaskStatus;
+use App\Enums\Tier;
+use App\Exceptions\Domain\AlreadyApplied;
+use App\Exceptions\Domain\ApplicationsClosed;
+use App\Exceptions\Domain\ContentBlocked;
+use App\Exceptions\Domain\DeadlinePassed;
+use App\Exceptions\Domain\InvalidTransition;
+use App\Exceptions\Domain\ReleasedFromTask;
+use App\Exceptions\Domain\TierTooLow;
+use App\Models\Application;
+use App\Models\ApplicationPhoto;
+use App\Models\Task;
+use App\Models\TaskReleasedWorker;
+use App\Models\User;
+use App\Models\UserCategoryStat;
+use App\Models\UserStats;
+use App\Notifications\TaskNotice;
+use App\Support\Geo;
+use App\Support\JpegImage;
+use App\Support\Settings;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use MatanYadaev\EloquentSpatial\Objects\Point;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Applications to a task. Lock order (decision 0005): the poster's users row,
+ * the task row, application rows, user_stats; each method takes a prefix.
+ */
+class ApplicationService
+{
+    public const PHOTO_DISK = 'applications';
+
+    public const PHOTO_MAX_SIDE = 1600;
+
+    public const LOCAL_TIMEZONE = 'Asia/Manila';
+
+    public function __construct(
+        private readonly ModerationFilter $moderation,
+        private readonly ContactMasker $masker,
+    ) {}
+
+    /**
+     * Apply to an open task. The photos are re-encoded and written before the
+     * transaction; any failure deletes them again.
+     *
+     * @param  array{earliest_start_at: string, note?: string|null, lat?: float|int|string|null, lng?: float|int|string|null}  $data  validated request fields
+     * @param  list<UploadedFile>  $photos
+     */
+    public function apply(User $worker, Task $task, array $data, array $photos): Application
+    {
+        $ulid = (string) Str::ulid();
+        $paths = [];
+
+        try {
+            foreach ($photos as $i => $photo) {
+                $path = "applications/{$ulid}/".Str::random(40).'.jpg';
+
+                if (! Storage::disk(self::PHOTO_DISK)->put($path, JpegImage::reencode($photo, "photos.{$i}", self::PHOTO_MAX_SIDE))) {
+                    throw new RuntimeException('The photo could not be stored.');
+                }
+
+                $paths[] = $path;
+            }
+
+            return DB::transaction(fn (): Application => $this->insert($worker, $task, $data, $ulid, $paths), 3);
+        } catch (UniqueConstraintViolationException) {
+            $this->deletePhotos($paths);
+            $existing = Application::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->value('ulid');
+
+            throw new AlreadyApplied((string) $existing);
+        } catch (Throwable $e) {
+            $this->deletePhotos($paths);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  array{earliest_start_at: string, note?: string|null, lat?: float|int|string|null, lng?: float|int|string|null}  $data
+     * @param  list<string>  $paths
+     */
+    private function insert(User $worker, Task $task, array $data, string $ulid, array $paths): Application
+    {
+        $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+        if ($worker->tier === Tier::PhoneVerified) {
+            throw new TierTooLow('Complete your profile before applying.');
+        }
+
+        if ($task->status !== TaskStatus::Open || $task->moderation !== TaskModeration::Clean) {
+            throw $task->status === TaskStatus::Assigned
+                ? new ApplicationsClosed(ApplicationsClosedReason::Accepted)
+                : new InvalidTransition($task->status->value);
+        }
+
+        if (TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->exists()) {
+            throw new ReleasedFromTask;
+        }
+
+        $existing = Application::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->value('ulid');
+
+        if ($existing !== null) {
+            throw new AlreadyApplied((string) $existing);
+        }
+
+        if (! $task->applications_open) {
+            throw new ApplicationsClosed($task->applications_closed_reason ?? ApplicationsClosedReason::PosterClosed);
+        }
+
+        $now = now();
+
+        if ($task->deadline_at->lessThanOrEqualTo($now)) {
+            throw new DeadlinePassed;
+        }
+
+        $start = $this->earliestStart($data['earliest_start_at'], $task, $now);
+        $note = $this->note($data['note'] ?? null);
+
+        $stats = UserStats::query()->whereKey($worker->id)->firstOrFail();
+        $categoryDone = (int) UserCategoryStat::query()->where('user_id', $worker->id)->where('category_id', $task->category_id)->value('completed_count');
+        $distance = isset($data['lat'], $data['lng'])
+            ? (int) round(Geo::distance(new Point((float) $data['lat'], (float) $data['lng'], 4326), $task->approx_location))
+            : null;
+
+        $application = (new Application)->forceFill([
+            'ulid' => $ulid,
+            'task_id' => $task->id,
+            'worker_id' => $worker->id,
+            'note' => $note,
+            'earliest_start_at' => $start,
+            'distance_m' => $distance,
+            'category_done' => $categoryDone,
+            'match_score' => MatchScore::compute($stats->rating_count > 0 ? $stats->rating_avg : null, $stats->rating_count, $stats->tasks_done, $categoryDone, $distance, $start, $task->deadline_at, $now),
+            'shortlisted' => false,
+            'poster_questions' => 0,
+            'worker_questions' => 0,
+            'status' => ApplicationStatus::Pending,
+        ]);
+        $application->save();
+
+        foreach ($paths as $sort => $path) {
+            (new ApplicationPhoto)->forceFill(['application_id' => $application->id, 'path' => $path, 'sort' => $sort])->save();
+        }
+
+        $max = (int) Settings::get('limits.max_applicants');
+        $count = $task->applicant_count + 1;
+        $full = $count >= $max;
+
+        $task->forceFill([
+            'applicant_count' => $count,
+            'first_applicant_at' => $task->first_applicant_at ?? $now,
+        ] + ($full ? ['applications_open' => false, 'applications_closed_reason' => ApplicationsClosedReason::Full] : []))->save();
+
+        $poster = User::query()->findOrFail($task->poster_id);
+        $poster->notify(new TaskNotice(NotificationKind::NewApplicant, 'New applicant', "{$worker->display_name} applied to \"{$task->title}\"", $task->ulid));
+
+        if ($full) {
+            $poster->notify(new TaskNotice(NotificationKind::ApplicationsFull, 'Applications full', "{$count} people applied to \"{$task->title}\". Pick one or close the task.", $task->ulid));
+        }
+
+        return $application->setRelation('task', $task)->load('photos');
+    }
+
+    /**
+     * A start before now counts as now; before today in Manila, or at or after
+     * the deadline, is refused.
+     */
+    private function earliestStart(string $value, Task $task, Carbon $now): Carbon
+    {
+        $start = Carbon::parse($value)->utc();
+
+        if ($start->lessThan($now->copy()->setTimezone(self::LOCAL_TIMEZONE)->startOfDay())) {
+            throw ValidationException::withMessages(['earliest_start_at' => 'The start time cannot be before today.']);
+        }
+
+        if ($start->greaterThanOrEqualTo($task->deadline_at)) {
+            throw ValidationException::withMessages(['earliest_start_at' => 'The start time must be before the task deadline.']);
+        }
+
+        return $start->lessThan($now) ? $now->copy() : $start;
+    }
+
+    private function note(?string $note): ?string
+    {
+        if ($note === null || $note === '') {
+            return null;
+        }
+
+        if ($this->moderation->check(['note' => $note])->action === ModerationResult::BLOCK) {
+            throw new ContentBlocked(['note']);
+        }
+
+        return $this->masker->mask($note);
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function deletePhotos(array $paths): void
+    {
+        if ($paths !== []) {
+            Storage::disk(self::PHOTO_DISK)->delete($paths);
+        }
+    }
+}

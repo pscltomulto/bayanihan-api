@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\StoreApplicationRequest;
+use App\Http\Resources\V1\MyApplicationResource;
+use App\Models\Task;
+use App\Models\User;
+use App\Services\ApplicationService;
+use Illuminate\Http\JsonResponse;
+
+/**
+ * @group Applications
+ *
+ * Applying to tasks and choosing a worker.
+ */
+class TaskApplicationController extends Controller
+{
+    /**
+     * Apply to a task
+     *
+     * Multipart form. Once per task, while it is open, clean, taking
+     * applications and before its deadline; at most 15 pending applicants (the
+     * 15th closes applications as full). Phone numbers, links and emails in
+     * the note are hidden. The optional lat and lng are used only to measure
+     * the distance to the task's approximate point and are never stored.
+     * Photos are re-encoded without EXIF and shown through 30-minute signed
+     * URLs to you and the poster. 20 applies and withdrawals per user per hour.
+     *
+     * @authenticated
+     *
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @bodyParam earliest_start_at string required When you can start, ISO 8601 with a zone; a time before now means now. Example: 2026-10-29T01:00:00Z
+     * @bodyParam note string A short note to the poster, at most 300 characters. Example: Kaya ko po ito bukas ng umaga.
+     * @bodyParam lat number Your latitude, sent with lng. Example: 9.3068
+     * @bodyParam lng number Your longitude, sent with lat. Example: 123.3054
+     * @bodyParam photos file[] Up to 3 photos of similar past work: jpg, png or webp, at most 5 MB each. No-example
+     *
+     * @response 201 {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [{"url": "http://localhost:8000/api/v1/applications/01JBG2A7K3M5N7P9Q1R3S5T7V9/photos/0?expires=1761620400&signature=3f1c...", "sort": 0}], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}
+     * @response 403 {"message": "You can't apply again to a task you dropped out of.", "code": "RELEASED_FROM_TASK", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "You already applied to this task.", "code": "ALREADY_APPLIED", "errors": {"application": "01JBG2A7K3M5N7P9Q1R3S5T7V9"}}
+     * @response 409 {"message": "This task is no longer taking applications.", "code": "APPLICATIONS_CLOSED", "errors": {"reason": "full"}}
+     * @response 409 {"message": "The deadline for this task has passed.", "code": "DEADLINE_PASSED", "errors": {}}
+     * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["note"]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function store(StoreApplicationRequest $request, Task $task, ApplicationService $applications): JsonResponse
+    {
+        /** @var User $worker */
+        $worker = $request->user();
+        /** @var array{earliest_start_at: string, note?: string|null, lat?: float|int|string|null, lng?: float|int|string|null} $data */
+        $data = $request->safe()->except('photos');
+
+        $application = $applications->apply($worker, $task, $data, $request->photos());
+
+        return (new MyApplicationResource($application))->response()->setStatusCode(201);
+    }
+}

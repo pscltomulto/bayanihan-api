@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\LocationSource;
+use App\Http\Requests\Api\V1\Concerns\ChecksFreeText;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -14,6 +15,8 @@ use Illuminate\Validation\Validator;
  */
 class StoreTaskRequest extends FormRequest
 {
+    use ChecksFreeText;
+
     /**
      * @return array<string, mixed>
      */
@@ -33,26 +36,6 @@ class StoreTaskRequest extends FormRequest
             'landmark' => ['nullable', 'string', ...$text, 'max:120'],
             'address_text' => ['nullable', 'string', ...$text, 'max:200'],
             'barangay' => ['nullable', 'string', 'max:64'],
-        ];
-    }
-
-    /**
-     * Free text must be valid UTF-8 (so the keyword filter can't be skipped) and
-     * free of invisible characters that hide or reorder text: every format
-     * character except the zero-width joiner, and the Hangul fillers. The joiner
-     * and variation selectors (not format characters) stay, so emoji sequences work.
-     *
-     * @return list<mixed>
-     */
-    private function textRules(): array
-    {
-        return [
-            function (string $attribute, mixed $value, Closure $fail): void {
-                if (is_string($value) && ! mb_check_encoding($value, 'UTF-8')) {
-                    $fail('The :attribute must be valid UTF-8 text.');
-                }
-            },
-            'not_regex:/[^\P{Cf}\x{200D}]|[\x{115F}\x{1160}\x{3164}\x{FFA0}]/u',
         ];
     }
 

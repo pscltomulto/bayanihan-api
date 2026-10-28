@@ -90,7 +90,7 @@ class Application extends Model
      */
     public function photos(): HasMany
     {
-        return $this->hasMany(ApplicationPhoto::class);
+        return $this->hasMany(ApplicationPhoto::class)->orderBy('sort')->chaperone();
     }
 
     /**

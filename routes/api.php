@@ -1,10 +1,14 @@
 <?php
 
+use App\Http\Controllers\Api\V1\ApplicationController;
+use App\Http\Controllers\Api\V1\ApplicationPhotoController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\MeApplicationController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MeTaskController;
+use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskPhotoController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -20,6 +24,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('auth/otp/request', [AuthController::class, 'requestOtp'])->name('auth.otp.request');
     Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp'])->name('auth.otp.verify');
 
+    // No auth: the temporary signed URL is the permission (decision 0005 #10).
+    Route::get('applications/{application}/photos/{sort}', [ApplicationPhotoController::class, 'show'])
+        ->whereUlid('application')->whereNumber('sort')->middleware('signed')->name('applications.photos.show');
+
     Route::middleware(['auth:sanctum', RejectClosedAccount::class, TouchLastActive::class])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');
         Route::post('auth/tokens/revoke-all', [AuthController::class, 'revokeAllTokens'])->name('auth.tokens.revoke-all');
@@ -33,6 +41,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('tasks/quote', [TaskController::class, 'quote'])->middleware('throttle:task-quotes')->name('tasks.quote');
         Route::get('tasks', [TaskController::class, 'index'])->middleware('throttle:feed')->name('tasks.index');
         Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->name('tasks.show');
+        Route::get('tasks/{task}/applications', [TaskApplicationController::class, 'index'])->whereUlid('task')->name('tasks.applications.index');
+        Route::get('applications/{application}', [ApplicationController::class, 'show'])->whereUlid('application')->name('applications.show');
+        Route::get('applications/{application}/messages', [ApplicationController::class, 'messages'])->whereUlid('application')->name('applications.messages.index');
+        Route::get('me/applications', [MeApplicationController::class, 'index'])->name('me.applications.index');
 
         // Suspended users are read-only (decision 0003 #2).
         Route::middleware(EnsureUserIsActive::class)->group(function () {
@@ -50,6 +62,21 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('tasks/{task}/photos', [TaskPhotoController::class, 'store'])
                 ->middleware('throttle:task-photo-uploads')
                 ->name('tasks.photos.store');
+
+            Route::post('tasks/{task}/applications', [TaskApplicationController::class, 'store'])
+                ->whereUlid('task')->middleware('throttle:applications')->name('tasks.applications.store');
+            Route::post('tasks/{task}/applications/close', [TaskApplicationController::class, 'close'])
+                ->whereUlid('task')->middleware('throttle:application-decisions')->name('tasks.applications.close');
+            Route::post('tasks/{task}/withdraw', [TaskController::class, 'withdraw'])
+                ->whereUlid('task')->middleware('throttle:application-decisions')->name('tasks.withdraw');
+            Route::delete('applications/{application}', [ApplicationController::class, 'destroy'])
+                ->whereUlid('application')->middleware('throttle:applications')->name('applications.destroy');
+            Route::post('applications/{application}/shortlist', [ApplicationController::class, 'shortlist'])
+                ->whereUlid('application')->middleware('throttle:application-decisions')->name('applications.shortlist');
+            Route::post('applications/{application}/accept', [ApplicationController::class, 'accept'])
+                ->whereUlid('application')->middleware('throttle:application-decisions')->name('applications.accept');
+            Route::post('applications/{application}/messages', [ApplicationController::class, 'storeMessage'])
+                ->whereUlid('application')->middleware('throttle:application-messages')->name('applications.messages.store');
         });
     });
 });

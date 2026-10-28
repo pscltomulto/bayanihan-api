@@ -98,6 +98,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('task-quotes', fn (Request $request) => Limit::perMinute(60)->by('task-quotes:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('feed', fn (Request $request) => Limit::perMinute(120)->by('feed:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('task-photo-uploads', fn (Request $request) => Limit::perHour(30)->by('task-photo:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('applications', fn (Request $request) => Limit::perHour(20)->by('applications:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('application-messages', fn (Request $request) => Limit::perHour(30)->by('application-messages:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('application-decisions', fn (Request $request) => Limit::perHour(60)->by('application-decisions:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
