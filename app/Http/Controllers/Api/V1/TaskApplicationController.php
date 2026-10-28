@@ -65,7 +65,8 @@ class TaskApplicationController extends Controller
     /**
      * List the applicants
      *
-     * Poster only. The whole list in one response (at most 16 rows). sort:
+     * Poster only. The whole list in one response (at most 16 rows). Workers
+     * in good standing come first, then the chosen sort applies. sort:
      * best_match (default), rating, experience (jobs in this category, then all
      * jobs), nearest (no distance last) or earliest; ties go to who applied
      * first. status=active (default) lists pending and accepted; all adds not
