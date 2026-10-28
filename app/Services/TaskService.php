@@ -6,6 +6,7 @@ use App\Enums\ApplicationsClosedReason;
 use App\Enums\ApplicationStatus;
 use App\Enums\LocationSource;
 use App\Enums\NotificationKind;
+use App\Enums\StandingReason;
 use App\Enums\TaskCancelReason;
 use App\Enums\TaskModeration;
 use App\Enums\TaskPhotoKind;
@@ -60,6 +61,7 @@ class TaskService
         private readonly FeeCalculator $fees,
         private readonly BarangayLocator $barangays,
         private readonly ModerationFilter $moderation,
+        private readonly StandingService $standing,
     ) {}
 
     /**
@@ -244,6 +246,7 @@ class TaskService
             $released->forceFill(['status' => ApplicationStatus::Released, 'decided_at' => $now, 'shortlisted' => false])->save();
             (new TaskReleasedWorker)->forceFill(['task_id' => $task->id, 'worker_id' => $worker->id, 'reason' => $reason, 'released_at' => $now])->save();
             UserStats::query()->whereKey($worker->id)->update(['dropouts' => DB::raw('dropouts + 1'), 'updated_at' => $now]);
+            $this->standing->penalise($worker->id, StandingReason::WorkerDropout, $task);
 
             $waiting = $applications->filter(fn (Application $a) => in_array($a->status, [ApplicationStatus::Pending, ApplicationStatus::NotSelected], true));
 
