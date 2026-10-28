@@ -60,6 +60,7 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property CompletedBy|null $completed_by
  * @property string|null $proof_note
  * @property TaskModeration $moderation
+ * @property int $standing_band
  * @property int $report_count
  * @property bool $poster_rated
  * @property bool $worker_rated
@@ -78,9 +79,9 @@ class Task extends Model
 
     /**
      * The exact pin relation never serializes; resources expose it to permitted viewers only.
-     * create_key is the poster's Idempotency-Key and approx_anchor is internal; neither leaves the server.
+     * create_key is the poster's Idempotency-Key; approx_anchor and standing_band are internal. None leaves the server.
      */
-    protected $hidden = ['location', 'create_key', 'approx_anchor'];
+    protected $hidden = ['location', 'create_key', 'approx_anchor', 'standing_band'];
 
     /**
      * @return list<string>
@@ -124,6 +125,7 @@ class Task extends Model
             'auto_release_at' => 'datetime',
             'completed_by' => CompletedBy::class,
             'moderation' => TaskModeration::class,
+            'standing_band' => 'integer',
             'report_count' => 'integer',
             'poster_rated' => 'boolean',
             'worker_rated' => 'boolean',

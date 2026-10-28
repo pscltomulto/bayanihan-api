@@ -22,6 +22,7 @@ use App\Models\Task;
 use App\Models\TaskLocation;
 use App\Models\TaskPhoto;
 use App\Models\User;
+use App\Models\UserStats;
 use App\Support\Geo;
 use App\Support\JpegImage;
 use App\Support\Settings;
@@ -115,6 +116,7 @@ class TaskService
                 'deadline_at' => $deadline,
                 'status' => TaskStatus::Open,
                 'moderation' => $verdict->action === ModerationResult::REVIEW ? TaskModeration::Held : TaskModeration::Clean,
+                'standing_band' => StandingService::band((int) UserStats::query()->whereKey($poster->id)->valueOrFail('standing')),
                 'version' => 0,
                 'create_key' => $createKey,
             ]);

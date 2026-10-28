@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\StandingService;
 use Database\Factories\UserStatsFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int $disputes_lost
  * @property int $reports_received
  * @property Carbon|null $last_completed_at
+ * @property int $standing
  * @property Carbon|null $updated_at
  */
 class UserStats extends Model
@@ -57,7 +60,18 @@ class UserStats extends Model
             'disputes_lost' => 'integer',
             'reports_received' => 'integer',
             'last_completed_at' => 'datetime',
+            'standing' => 'integer',
         ];
+    }
+
+    /**
+     * Below the fair band: listed for admin review (Phase 8), never blocked.
+     *
+     * @param  Builder<UserStats>  $query
+     */
+    public function scopeFlaggedForReview(Builder $query): void
+    {
+        $query->where('standing', '<', StandingService::BAND_FAIR_MIN);
     }
 
     /**

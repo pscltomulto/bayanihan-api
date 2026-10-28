@@ -31,6 +31,7 @@ class UserStatsFactory extends Factory
             'disputes_lost' => 0,
             'reports_received' => 0,
             'last_completed_at' => null,
+            'standing' => 100,
         ];
     }
 }

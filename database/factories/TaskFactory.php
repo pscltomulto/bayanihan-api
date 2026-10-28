@@ -58,6 +58,7 @@ class TaskFactory extends Factory
             'deadline_at' => now()->addDays(3),
             'status' => TaskStatus::Open,
             'moderation' => TaskModeration::Clean,
+            'standing_band' => 2,
         ];
     }
 
