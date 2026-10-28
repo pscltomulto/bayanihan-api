@@ -19,7 +19,7 @@ function storedLimits(): array
 
 function storeLimits(array $limits): void
 {
-    (new Setting)->forceFill(['key' => 'limits', 'value' => $limits])->save();
+    (Setting::query()->find('limits') ?? new Setting)->forceFill(['key' => 'limits', 'value' => $limits])->save();
 }
 
 it('seeds a fresh database with a cap of 15 applicants and 3 application photos', function () {
@@ -75,7 +75,7 @@ it('changes nothing when the seeder runs a second time', function () {
     expect(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first);
 });
 
-it('does not replace a 30 the owner typed again after the upgrade ran once', function () {
+it('keeps a cap the owner edits after the upgrade ran once', function () {
     storeLimits(['max_applicants' => 30]);
     (new SettingSeeder)->run();
     expect(storedLimits()['max_applicants'])->toBe(15);
