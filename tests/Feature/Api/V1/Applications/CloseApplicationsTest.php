@@ -104,7 +104,7 @@ it('refuses a suspended poster with 403 ACCOUNT_SUSPENDED and requires authentic
     $task->poster->forceFill(['status' => UserStatus::Suspended])->save();
 
     assertErrorShape(A::close($task->poster, $task), 403, 'ACCOUNT_SUSPENDED');
-    $this->postJson("/api/v1/tasks/{$task->ulid}/applications/close")->assertUnauthorized();
+    A::guest()->postJson("/api/v1/tasks/{$task->ulid}/applications/close")->assertUnauthorized();
     expect($task->fresh()->applications_open)->toBeTrue();
 });
 

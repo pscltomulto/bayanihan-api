@@ -286,7 +286,7 @@ it('answers 404 for an unknown application and 401 without a token', function ()
     $w = acceptWorld();
 
     A::accept($w['task']->poster, '01JBF6Q2M8R4T6V8X0Z2B4D6F8')->assertNotFound();
-    $this->postJson("/api/v1/applications/{$w['application']->ulid}/accept")->assertUnauthorized();
+    A::guest()->postJson("/api/v1/applications/{$w['application']->ulid}/accept")->assertUnauthorized();
 });
 
 it('leaves exactly one accepted application, belonging to the worker of the task', function () {

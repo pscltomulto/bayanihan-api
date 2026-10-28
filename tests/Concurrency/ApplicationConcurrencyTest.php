@@ -171,7 +171,7 @@ it('leaves no pending application on an assigned task when an accept races a new
         ->and(Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Pending)->count())->toBe(0);
 
     if ($results[1]['ok']) {
-        expect(Application::query()->where('worker_id', $newcomer->id)->value('status'))->toBe('not_selected');
+        expect(Application::query()->where('worker_id', $newcomer->id)->value('status'))->toBe(ApplicationStatus::NotSelected);
     } else {
         expect(Application::query()->where('worker_id', $newcomer->id)->count())->toBe(0);
     }

@@ -80,7 +80,7 @@ it('lets a suspended user read an application and their application list', funct
 it('requires authentication', function () {
     $application = A::application(A::task(T::poster(0)), A::worker());
 
-    $this->getJson("/api/v1/applications/{$application->ulid}")->assertUnauthorized();
+    A::guest()->getJson("/api/v1/applications/{$application->ulid}")->assertUnauthorized();
 });
 
 // --- GET /me/applications -----------------------------------------------------------------
@@ -178,7 +178,7 @@ it('refuses a bad status or per_page with 422 (:dataset)', function (array $quer
 
 it('lists nothing for a worker with no applications and requires authentication', function () {
     expect(A::mine(A::worker())->assertOk()->json('data'))->toBe([]);
-    $this->getJson('/api/v1/me/applications')->assertUnauthorized();
+    A::guest()->getJson('/api/v1/me/applications')->assertUnauthorized();
 });
 
 it('still lists an application whose task is no longer open, with its small task block', function () {

@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Settings;
+use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -80,6 +81,14 @@ final class ApplicationFixtures
      *
      * @param  array<string, mixed>  $stats
      */
+    /** A request with no bearer token, even after earlier calls in the same test set one. */
+    public static function guest(): TestCase
+    {
+        app('auth')->forgetGuards();
+
+        return test()->withoutToken();
+    }
+
     public static function worker(int $tier = 1, ?int $standing = null, array $stats = []): User
     {
         $user = T::poster(0, $tier);

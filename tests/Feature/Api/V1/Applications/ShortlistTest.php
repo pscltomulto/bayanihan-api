@@ -148,7 +148,7 @@ it('answers 404 for an unknown application and 401 without a token', function ()
     [$task] = shortlistWorld(1);
 
     A::shortlist($task->poster, '01JBF6Q2M8R4T6V8X0Z2B4D6F8')->assertNotFound();
-    $this->postJson('/api/v1/applications/01JBF6Q2M8R4T6V8X0Z2B4D6F8/shortlist', ['shortlisted' => true])->assertUnauthorized();
+    A::guest()->postJson('/api/v1/applications/01JBF6Q2M8R4T6V8X0Z2B4D6F8/shortlist', ['shortlisted' => true])->assertUnauthorized();
 });
 
 it('never shows the star to the applicant, changes no standing and moves no points', function () {

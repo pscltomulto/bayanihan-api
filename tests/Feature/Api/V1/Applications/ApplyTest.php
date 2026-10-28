@@ -247,7 +247,7 @@ it('moves no points: the ledger rows and every wallet stay as they were', functi
 it('requires authentication', function () {
     $task = applyTask();
 
-    $this->postJson("/api/v1/tasks/{$task->ulid}/applications", A::applyBody())->assertUnauthorized();
+    A::guest()->postJson("/api/v1/tasks/{$task->ulid}/applications", A::applyBody())->assertUnauthorized();
     expect(Application::query()->count())->toBe(0);
 });
 

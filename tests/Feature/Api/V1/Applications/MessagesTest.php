@@ -182,8 +182,8 @@ it('answers 404 for an unknown application and 401 without a token', function ()
 
     A::messages($worker, '01JBF6Q2M8R4T6V8X0Z2B4D6F8')->assertNotFound();
     A::message($worker, '01JBF6Q2M8R4T6V8X0Z2B4D6F8', 'Hello')->assertNotFound();
-    $this->getJson('/api/v1/applications/01JBF6Q2M8R4T6V8X0Z2B4D6F8/messages')->assertUnauthorized();
-    $this->postJson('/api/v1/applications/01JBF6Q2M8R4T6V8X0Z2B4D6F8/messages', ['body' => 'Hello'])->assertUnauthorized();
+    A::guest()->getJson('/api/v1/applications/01JBF6Q2M8R4T6V8X0Z2B4D6F8/messages')->assertUnauthorized();
+    A::guest()->postJson('/api/v1/applications/01JBF6Q2M8R4T6V8X0Z2B4D6F8/messages', ['body' => 'Hello'])->assertUnauthorized();
 });
 
 it('refuses a body with a block word with 422 CONTENT_BLOCKED on body, stores nothing and counts nothing', function () {

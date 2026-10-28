@@ -226,7 +226,7 @@ it('answers 404 to a stranger for an assigned task and 401 without a token', fun
     [$task] = A::assigned(T::poster(0), A::worker());
 
     assertErrorShape(A::applicants(A::worker(), $task), 404, 'NOT_FOUND');
-    $this->getJson("/api/v1/tasks/{$task->ulid}/applications")->assertUnauthorized();
+    A::guest()->getJson("/api/v1/tasks/{$task->ulid}/applications")->assertUnauthorized();
 });
 
 it('lets a suspended poster read the list', function () {

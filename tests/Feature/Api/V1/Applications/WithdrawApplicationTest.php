@@ -151,6 +151,6 @@ it('answers 404 for an unknown or malformed application ulid and 401 without a t
     A::withdrawApplication($worker, '01JBF6Q2M8R4T6V8X0Z2B4D6F8')->assertNotFound();
     A::withdrawApplication($worker, 'not-a-ulid')->assertNotFound();
     [, , $application] = withdrawWorld();
-    $this->deleteJson("/api/v1/applications/{$application->ulid}")->assertUnauthorized();
-    expect(Application::query()->whereKey($application->id)->value('status'))->toBe('pending');
+    A::guest()->deleteJson("/api/v1/applications/{$application->ulid}")->assertUnauthorized();
+    expect(Application::query()->whereKey($application->id)->value('status'))->toBe(ApplicationStatus::Pending);
 });

@@ -373,7 +373,7 @@ it('refuses a suspended worker with 403 ACCOUNT_SUSPENDED and requires authentic
     $w['worker']->forceFill(['status' => UserStatus::Suspended])->save();
 
     assertErrorShape(A::dropout($w['worker'], $w['task']), 403, 'ACCOUNT_SUSPENDED');
-    $this->postJson("/api/v1/tasks/{$w['task']->ulid}/withdraw")->assertUnauthorized();
+    A::guest()->postJson("/api/v1/tasks/{$w['task']->ulid}/withdraw")->assertUnauthorized();
     expect($w['task']->fresh()->status)->toBe(TaskStatus::Assigned);
 });
 
