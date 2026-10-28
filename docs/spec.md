@@ -136,7 +136,7 @@ Many workers can apply to the same open task; the poster compares them side by s
 
 - "I can do this" opens a short form: a note (max 300 characters), when they can start (today, tomorrow or a date), and up to 3 photos of similar past work.
 - Only Tier 1+ users who are not the poster can apply, once per task. A worker can withdraw any time before being picked.
-- Up to 30 applicants per task (the `limits` setting). After that the task shows "Full". The poster can also close applications early.
+- Up to 15 applicants per task (the `limits` setting). After that the task shows "Full". The poster can also close applications early.
 - Workers see how many have applied ("8 applied") but not other applicants' notes.
 
 **Choosing (poster)**
@@ -313,7 +313,7 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | --- | --- | --- |
 | `WalletService` | Called by other services | The only code that writes `wallets` and `ledger_entries`; locks rows with `SELECT … FOR UPDATE` |
 | `TaskService::create` | `POST /tasks` | Checks tier limit and keyword filter, locks points, saves task, exact location and photos |
-| `ApplicationService::apply` | `POST /tasks/{task}/applications` | Checks tier, cap of 30, not own task, not a released worker; stores distance and match score |
+| `ApplicationService::apply` | `POST /tasks/{task}/applications` | Checks tier, cap of 15, not own task, not a released worker; stores distance and match score |
 | `ApplicationService::accept` | `POST /applications/{application}/accept` | Locks the task row, assigns the worker, marks others `not_selected`, shares the pin, opens chat |
 | `TaskService::start` / `submitProof` | `POST /tasks/{task}/start`, `/proof` | Records check-in location; proof sets `auto_release_at` = now + 24 h |
 | `TaskService::confirm` | `POST /tasks/{task}/confirm` | Releases escrow, pays the worker, takes the fee |

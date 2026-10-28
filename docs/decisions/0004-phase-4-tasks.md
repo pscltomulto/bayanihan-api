@@ -145,5 +145,4 @@
 - `limits`: add `task_deadline_min_minutes: 60`, `task_deadline_max_days: 30`, `max_task_photos: 4`.
 - `tasks`: add `create_key VARCHAR(64) NULL`, UNIQUE(`poster_id`, `create_key`).
 - spec §8: photos are uploaded through `POST /tasks/{ulid}/photos` after create, not inside `TaskService::create`.
-- database.md feed sample: replace `ST_Buffer` / `ST_SRID(POINT(lng, lat))` with a polygon built from the four corners of the bounding box and `ST_GeomFromText(..., 4326, 'axis-order=long-lat')`.
 - Error codes: `POINTS_OVER_TIER_LIMIT`, `CONTENT_BLOCKED`, `OUTSIDE_SERVICE_AREA`, `LIMIT_REACHED`, `INVALID_TRANSITION`.

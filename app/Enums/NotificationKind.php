@@ -27,4 +27,5 @@ enum NotificationKind: string
     case VerificationResult = 'verification_result';
     case RateReminder = 'rate_reminder';
     case NewSignIn = 'new_sign_in';
+    case StandingLowered = 'standing_lowered';
 }

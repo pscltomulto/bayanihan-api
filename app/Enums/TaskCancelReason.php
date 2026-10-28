@@ -10,4 +10,5 @@ enum TaskCancelReason: string
     case NoStart = 'no_start';
     case DisputeRefund = 'dispute_refund';
     case AdminRemoved = 'admin_removed';
+    case WorkerDropout = 'worker_dropout';
 }

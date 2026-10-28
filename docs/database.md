@@ -261,7 +261,7 @@ Starting values:
 | Key | Value |
 | --- | --- |
 | `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
-| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":30,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5}` |
+| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5}` |
 | `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
@@ -302,7 +302,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `deadline_at` | TIMESTAMP | | 1 hour to 30 days ahead |
 | `status` | VARCHAR(32) | | `open`, `assigned`, `in_progress`, `proof_submitted`, `disputed`, `completed`, `cancelled` |
 | `cancel_reason` | VARCHAR(32) | Yes | `poster_cancelled`, `expired`, `mutual`, `no_start`, `dispute_refund`, `admin_removed` |
-| `applicant_count` | SMALLINT UNSIGNED | | Pending applicants; max 30 |
+| `applicant_count` | SMALLINT UNSIGNED | | Pending applicants; max 15 |
 | `shortlist_count` | TINYINT UNSIGNED | | Max 5 |
 | `applications_open` | BOOLEAN | | |
 | `applications_closed_reason` | VARCHAR(32) | Yes | `full`, `poster_closed`, `accepted` |
@@ -584,14 +584,18 @@ The app never talks to MySQL directly: every read and write goes through the API
 **Key queries**
 
 ```sql
--- Feed: open tasks within 5 km, nearest first
-SELECT t.*, ST_Distance_Sphere(t.approx_location, ST_SRID(POINT(:lng, :lat), 4326)) AS distance_m
+-- Feed: open tasks within :radius_m, nearest first (TaskFeedQuery)
+SELECT t.*,
+       ST_Distance_Sphere(t.approx_location,
+                          ST_GeomFromText(:origin_wkt, 4326, 'axis-order=long-lat'),
+                          6371008.8) AS distance_m          -- Geo::EARTH_RADIUS_M
 FROM tasks t
-WHERE t.status = 'open' AND t.moderation = 'clean'
-  AND MBRContains(ST_Buffer(ST_SRID(POINT(:lng, :lat), 4326), :radius_deg), t.approx_location)
+WHERE t.status = 'open' AND t.moderation = 'clean' AND t.deadline_at > NOW()
+  AND t.deleted_at IS NULL
+  AND MBRContains(ST_GeomFromText(:box_wkt, 4326, 'axis-order=long-lat'), t.approx_location)
 HAVING distance_m <= :radius_m
-ORDER BY distance_m
-LIMIT 30;
+ORDER BY distance_m, t.ulid
+LIMIT 21;   -- per_page + 1
 
 -- Applicants, Best match
 SELECT * FROM applications
@@ -604,4 +608,4 @@ WHERE status = 'proof_submitted' AND auto_release_at <= NOW()
 LIMIT 100;
 ```
 
-The bounding box (`MBRContains`) lets MySQL use the spatial index, then `ST_Distance_Sphere` trims the result to the exact radius. Test the feed query on real data early; `ST_Buffer` on SRID 4326 points is not supported in every MySQL 8 release, so if it fails on your server, build the box from four computed corner points instead.
+`:origin_wkt` is `POINT(lng lat)`; `:box_wkt` is a `POLYGON` from the four corners of `Geo::boundingBox` (Δlat = r / 111,320, Δlng = r / (111,320 · cos lat), clamped at the poles and ±180). `MBRContains` uses the SPATIAL index, `ST_Distance_Sphere` with the same earth radius as `Geo::distance` trims the corners, and the axis order is explicit because SRID 4326 is latitude-first by default.
