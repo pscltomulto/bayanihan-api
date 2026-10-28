@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Models\Task;
+use App\Models\TaskReleasedWorker;
 use App\Models\User;
 use Illuminate\Auth\Access\Response;
 
@@ -70,6 +71,21 @@ class TaskPolicy
     public function closeApplications(User $user, Task $task): Response
     {
         return $this->posterOnly($user, $task);
+    }
+
+    /**
+     * The accepted worker, or a worker already released from this task so a
+     * retry answers 200 (decision 0005).
+     */
+    public function withdraw(User $user, Task $task): Response
+    {
+        if ($user->id === $task->worker_id || TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $user->id)->exists()) {
+            return Response::allow();
+        }
+
+        $view = $this->view($user, $task);
+
+        return $view->denied() ? $view : Response::deny();
     }
 
     private function posterOnly(User $user, Task $task): Response

@@ -7,6 +7,8 @@ use App\Http\Requests\Api\V1\ShowTaskRequest;
 use App\Http\Requests\Api\V1\StoreTaskRequest;
 use App\Http\Requests\Api\V1\TaskFeedRequest;
 use App\Http\Requests\Api\V1\TaskQuoteRequest;
+use App\Http\Requests\Api\V1\WithdrawFromTaskRequest;
+use App\Http\Resources\V1\MyApplicationResource;
 use App\Http\Resources\V1\TaskCardResource;
 use App\Http\Resources\V1\TaskResource;
 use App\Models\Barangay;
@@ -198,5 +200,35 @@ class TaskController extends Controller
         Gate::authorize('cancel', $task);
 
         return new TaskResource($tasks->cancel($task));
+    }
+
+    /**
+     * Drop out of a task
+     *
+     * The accepted worker gives the task back before starting. The task opens
+     * again for the poster with the applicants who were not picked (at most
+     * twice); the third dropout cancels the task and refunds the poster. You
+     * can't apply to this task again. The reason is seen only by admins. A
+     * retry answers 200 and changes nothing. 60 decisions per user per hour.
+     *
+     * @authenticated
+     *
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @bodyParam reason string Why, at most 255 characters. Example: Nagkasakit po ako, pasensya na.
+     *
+     * @response 200 {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "released", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": "2026-10-29T00:10:00Z"}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "You can only drop out before the task starts.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function withdraw(WithdrawFromTaskRequest $request, Task $task, TaskService $tasks): MyApplicationResource
+    {
+        /** @var User $worker */
+        $worker = $request->user();
+        $reason = $request->validated('reason');
+
+        return new MyApplicationResource($tasks->releaseWorker($worker, $task, $reason === null ? null : (string) $reason));
     }
 }

@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\ApplicationsClosedReason;
+use App\Enums\ApplicationStatus;
 use App\Enums\LocationSource;
+use App\Enums\NotificationKind;
 use App\Enums\TaskCancelReason;
 use App\Enums\TaskModeration;
 use App\Enums\TaskPhotoKind;
@@ -17,12 +20,15 @@ use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\PointsOverTierLimit;
 use App\Exceptions\Domain\TierTooLow;
+use App\Models\Application;
 use App\Models\Category;
 use App\Models\Task;
 use App\Models\TaskLocation;
 use App\Models\TaskPhoto;
+use App\Models\TaskReleasedWorker;
 use App\Models\User;
 use App\Models\UserStats;
+use App\Notifications\TaskNotice;
 use App\Support\Geo;
 use App\Support\JpegImage;
 use App\Support\Settings;
@@ -207,6 +213,101 @@ class TaskService
 
             return $task->refresh();
         }, 3);
+    }
+
+    /**
+     * The accepted worker drops out before starting (decision 0005 #1, #2).
+     * The task reopens with the not-selected applicants back in the running,
+     * at most limits.max_reopens times; the dropout after that cancels the
+     * task with a full refund. A retry returns the released application and
+     * writes nothing.
+     */
+    public function releaseWorker(User $worker, Task $task, ?string $reason): Application
+    {
+        return DB::transaction(function () use ($worker, $task, $reason): Application {
+            User::query()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if (TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->exists()) {
+                return Application::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->firstOrFail()->load(['task', 'photos']);
+            }
+
+            if ($task->status !== TaskStatus::Assigned || $task->worker_id !== $worker->id) {
+                throw new InvalidTransition($task->status->value, 'You can only drop out before the task starts.');
+            }
+
+            $applications = Application::query()->where('task_id', $task->id)->orderBy('id')->lockForUpdate()->get();
+            /** @var Application $released */
+            $released = $applications->firstWhere('worker_id', $worker->id);
+            $now = now();
+
+            $released->forceFill(['status' => ApplicationStatus::Released, 'decided_at' => $now, 'shortlisted' => false])->save();
+            (new TaskReleasedWorker)->forceFill(['task_id' => $task->id, 'worker_id' => $worker->id, 'reason' => $reason, 'released_at' => $now])->save();
+            UserStats::query()->whereKey($worker->id)->update(['dropouts' => DB::raw('dropouts + 1'), 'updated_at' => $now]);
+
+            $waiting = $applications->filter(fn (Application $a) => in_array($a->status, [ApplicationStatus::Pending, ApplicationStatus::NotSelected], true));
+
+            if ($task->reopen_count >= (int) Settings::get('limits.max_reopens')) {
+                $this->guardedUpdate($task, TaskStatus::Assigned, [
+                    'status' => TaskStatus::Cancelled,
+                    'cancel_reason' => TaskCancelReason::WorkerDropout,
+                    'cancelled_at' => $now,
+                    'worker_id' => null,
+                    'applications_open' => false,
+                    'applicant_count' => 0,
+                    'shortlist_count' => 0,
+                ]);
+                Application::query()->whereIn('id', $waiting->pluck('id'))->update(['status' => ApplicationStatus::Expired, 'decided_at' => $now, 'updated_at' => $now]);
+                $this->wallets->refundPoster($task);
+
+                $notice = new TaskNotice(NotificationKind::Cancelled, 'Task cancelled', "\"{$task->title}\" was cancelled.", $task->ulid);
+                User::query()->whereIn('id', [$task->poster_id, ...$waiting->pluck('worker_id')])->get()->each->notify($notice);
+
+                return $released->setRelation('task', $task->refresh())->load('photos');
+            }
+
+            $restored = $applications->filter(fn (Application $a) => $a->status === ApplicationStatus::NotSelected);
+            Application::query()->whereIn('id', $restored->pluck('id'))->update(['status' => ApplicationStatus::Pending, 'decided_at' => null, 'updated_at' => $now]);
+            $pending = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Pending);
+            $count = (clone $pending)->count();
+            $full = $count >= (int) Settings::get('limits.max_applicants');
+
+            $this->guardedUpdate($task, TaskStatus::Assigned, [
+                'status' => TaskStatus::Open,
+                'worker_id' => null,
+                'accepted_at' => null,
+                'reopen_count' => $task->reopen_count + 1,
+                'applicant_count' => $count,
+                'shortlist_count' => (clone $pending)->where('shortlisted', true)->count(),
+                'applications_open' => ! $full,
+                'applications_closed_reason' => $full ? ApplicationsClosedReason::Full : null,
+                'standing_band' => StandingService::band((int) UserStats::query()->whereKey($task->poster_id)->valueOrFail('standing')),
+            ]);
+
+            User::query()->findOrFail($task->poster_id)->notify(new TaskNotice(
+                NotificationKind::TaskReopened, 'Task reopened', "Your worker dropped out of \"{$task->title}\". Pick someone else.", $task->ulid,
+            ));
+            $notice = new TaskNotice(NotificationKind::TaskReopened, 'Task reopened', "You're back in the running for \"{$task->title}\".", $task->ulid);
+            User::query()->whereIn('id', $restored->pluck('worker_id'))->get()->each->notify($notice);
+
+            return $released->setRelation('task', $task->refresh())->load('photos');
+        }, 3);
+    }
+
+    /**
+     * UPDATE ... WHERE status = ? AND version = ?, bumping version. Under the
+     * task row lock it can't miss, so a miss is a bug.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function guardedUpdate(Task $task, TaskStatus $from, array $values): void
+    {
+        $updated = Task::query()->whereKey($task->id)->where('status', $from)->where('version', $task->version)
+            ->update($values + ['version' => $task->version + 1, 'updated_at' => now()]);
+
+        if ($updated !== 1) {
+            throw new LogicException('The locked task changed under the lock.');
+        }
     }
 
     /**
