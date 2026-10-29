@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 5 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; --blue:#8fb3e0; --node:#0e0d0b; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; white-space:pre; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .chg { border-color: var(--warn); color: var(--warn); }
+  .new { border-color: var(--ok); color: var(--ok); }
+  .q { border-left: 3px solid var(--warn); }
+  .warn { color: var(--warn); } .ok { color: var(--ok); } .neg { color: var(--neg); }
+  .m { font-weight:700; font-family: ui-monospace, monospace; }
+  .get { color: var(--ok); } .post { color: var(--gold); } .del { color: var(--neg); }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; }
+  .step { flex:1 1 170px; background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
+  .step b { display:block; color: var(--gold); margin-bottom:4px; }
+  .arrow { align-self:center; color: var(--muted); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: var(--gold); }
+  .yes { color: var(--ok); font-weight:600; } .no { color: var(--neg); font-weight:600; }
+  svg { width:100%; height:auto; display:block; }
+  svg .node { fill: var(--node); stroke: var(--line); stroke-width: 1.5; }
+  svg .node.hot { stroke: var(--gold); }
+  svg .node.end { stroke: var(--neg); }
+  svg .node.later { stroke-dasharray: 5 4; }
+  svg .nlabel { fill: var(--text); font: 600 14px ui-monospace, monospace; text-anchor: middle; }
+  svg .elabel { fill: var(--muted); font: 12px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; }
+  svg .edge { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  svg .edge.main { stroke: var(--gold); }
+  svg .edge.back { stroke: var(--ok); }
+  svg .edge.bad { stroke: var(--neg); }
+  svg .edge.later { stroke-dasharray: 5 4; }
+  svg .ah { fill: var(--muted); } svg .ah.main { fill: var(--gold); } svg .ah.back { fill: var(--ok); } svg .ah.bad { fill: var(--neg); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 5: Applications and choosing a worker</h1>
+  <p class="muted">Run <code>phase-5</code> · branch <code>team/phase-5</code> (from <code>team/phase-4</code> <code>6e9d38b</code>) · workers apply, the poster compares and picks one, and a worker who drops out before starting sends the task back to the remaining applicants.</p>
+
+  <div class="card">
+    <strong>Done when</strong> (BUILD_PLAN): tests cover every limit, the accept race (two accepts at once, exactly one wins) and the reopen flow.
+    <p class="muted" style="margin-bottom:0">Not in this phase: start, proof, confirm, the chat endpoints and Reverb channel, FCM push, the expiry and pick-reminder jobs (Phase 6); cancelling after acceptance by mutual agreement or no-start, ratings and recent reviews on the profile, reports (Phase 7); admin screens (Phase 8). <strong>No points move when a worker is accepted:</strong> the escrow was locked when the task was posted (spec §3).</p>
+  </div>
+
+  <h2>1. Scope</h2>
+  <div class="wrap"><table>
+    <tr><th>Piece</th><th>What gets built</th></tr>
+    <tr><td><code>ApplicationService::apply</code></td><td>"I can do this". Checks the tier, own task, released worker, open applications, the cap of 15 and the deadline. Runs the keyword filter and contact masking on the note. Computes <code>distance_m</code>, <code>category_done</code> and <code>match_score</code> on the server, and stores up to 3 past-work photos. Sets <code>first_applicant_at</code>. The 15th applicant closes applications (<code>full</code>).</td></tr>
+    <tr><td><code>ApplicationService::withdraw</code></td><td>The worker withdraws a <code>pending</code> application at any time before being picked.</td></tr>
+    <tr><td><code>ApplicantListQuery</code></td><td>The poster's applicant list. Sorts: best match, rating, experience, nearest, earliest. Filters: ID-verified only, minimum rating.</td></tr>
+    <tr><td><code>ApplicationService::setShortlisted</code>, <code>closeApplications</code></td><td>Star up to 5 applicants. Close applications early.</td></tr>
+    <tr><td><code>ApplicationService::postMessage</code></td><td>Questions before acceptance: up to 3 per side, phone numbers, links and emails masked.</td></tr>
+    <tr><td><code>ApplicationService::accept</code></td><td>Locks the task, assigns the worker, marks every other pending application <code>not_selected</code>, closes applications (<code>accepted</code>), bumps <code>version</code>, and notifies everyone. The exact pin becomes visible to that worker through the existing <code>TaskPolicy::viewExactLocation</code>.</td></tr>
+    <tr><td><code>TaskService::releaseWorker</code></td><td>The accepted worker drops out before Start. The application becomes <code>released</code>, a <code>task_released_workers</code> row is added, <code>user_stats.dropouts</code> goes up by 1, the task returns to <code>open</code> (at most 2 reopens), and the <code>not_selected</code> applications go back to <code>pending</code>.</td></tr>
+    <tr><td><code>TaskService::cancel</code> <span class="badge chg">changed</span></td><td>The Phase 4 cancel also ends the task's pending applications (<code>expired</code>, Q16) and notifies those applicants.</td></tr>
+    <tr><td><code>StandingService</code> <span class="badge new">owner 2026-10-28</span></td><td>Standing (0–100, start 100): −10 for a poster who cancels a task people applied to and for every worker dropout, +2 per completed task from Phase 6. Lower standing ranks the poster's tasks lower in the feed and the worker lower in applicant lists. See §13.</td></tr>
+    <tr><td><code>MatchScore</code>, <code>ContactMasker</code>, <code>TaskNotice</code></td><td>Pure score function; phone, email and link masking, reusable by the Phase 6 chat; one database notification class for every task event.</td></tr>
+    <tr><td>Policies and resources</td><td><code>ApplicationPolicy</code> (404 for anyone but the poster and that applicant), new <code>TaskPolicy</code> abilities, <code>ApplicantResource</code> (poster's view), <code>MyApplicationResource</code> (worker's view), <code>ApplicationMessageResource</code>. <code>TaskResource</code> gains <code>worker</code>, <code>my_application</code>, <code>applications_closed_reason</code> and <code>reopen_count</code>.</td></tr>
+  </table></div>
+
+  <h3>Settings this phase reads</h3>
+  <div class="wrap"><table>
+    <tr><th>Key</th><th>Value</th><th>Used for</th></tr>
+    <tr><td><code>limits.max_applicants</code></td><td>15 <span class="ok">(owner: was 30)</span></td><td>Most pending applicants on a task. The 15th closes applications with reason <code>full</code>.</td></tr>
+    <tr><td><code>limits.max_shortlist</code></td><td>5</td><td>Most starred applicants per task</td></tr>
+    <tr><td><code>limits.max_questions</code></td><td>3</td><td>Messages per side per application, before acceptance</td></tr>
+    <tr><td><code>limits.max_reopens</code></td><td>2</td><td>How many times a task can go back to open after a dropout (Q2 for the third)</td></tr>
+    <tr><td><span class="badge new">new</span> <code>limits.max_application_photos</code></td><td>3</td><td>Past-work photos per application (spec §5.4). Same pattern as <code>max_task_photos</code>.</td></tr>
+    <tr><td><code>location.approx_offset_max_m</code></td><td>300</td><td>Not read for the score; listed because <code>distance_m</code> is measured to the approximate point, which is 50–350 m from the pin</td></tr>
+  </table></div>
+  <p class="muted">The new key is added by <code>SettingSeeder</code>, which merges missing keys and never overwrites values you changed. The match-score weights (40/25/20/15) and scales are constants in <code>MatchScore</code>, not settings, because the spec fixes them (Q4). The rate limits are hard-coded in <code>AppServiceProvider</code>, as in Phase 4 (Q21).</p>
+
+  <h2>2. Endpoints (<code>/api/v1</code>, JSON, Sanctum token)</h2>
+  <div class="wrap"><table>
+    <tr><th>Method · path</th><th>Who</th><th>Input</th><th>Success</th><th>Errors</th></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/applications</td><td>active, tier ≥ 1, not the poster</td><td>multipart: <code>earliest_start_at</code>, <code>note?</code> (≤ 300), <code>lat?</code>, <code>lng?</code>, <code>photos[]?</code> (≤ 3, jpg/png/webp, 5 MB each)</td><td>201 MyApplication</td><td>403 <code>TIER_TOO_LOW</code> / <code>ACCOUNT_SUSPENDED</code> / <code>RELEASED_FROM_TASK</code> / <code>FORBIDDEN</code> (own task) · 404 · 409 <code>ALREADY_APPLIED</code> / <code>APPLICATIONS_CLOSED</code> / <code>DEADLINE_PASSED</code> · 422 <code>VALIDATION_FAILED</code> / <code>CONTENT_BLOCKED</code> · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /tasks/{ulid}/applications</td><td>poster</td><td><code>sort</code> (best_match | rating | experience | nearest | earliest), <code>verified_only</code>, <code>min_rating</code> (1–5), <code>status</code> (active | all)</td><td>200 <code>{data: [Applicant], meta}</code></td><td>403 · 404 · 422</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/applications/close</td><td>poster, active</td><td>—</td><td>200 Task</td><td>403 · 404 · 409 <code>INVALID_TRANSITION</code> (not open) · 429</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/withdraw</td><td>the accepted worker, active</td><td><code>reason?</code> (≤ 255, admins only)</td><td>200 MyApplication (<code>status: released</code>)</td><td>403 · 404 · 409 <code>INVALID_TRANSITION</code> (started or later) · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /applications/{ulid} <span class="badge new">Q18</span></td><td>that worker or the poster</td><td>—</td><td>200 MyApplication (worker) or Applicant (poster)</td><td>404</td></tr>
+    <tr><td><span class="m del">DELETE</span> /applications/{ulid}</td><td>that worker, active</td><td>—</td><td>204 (also on a retry)</td><td>403 (poster) · 404 · 409 <code>APPLICATION_NOT_PENDING</code> · 429</td></tr>
+    <tr><td><span class="m post">POST</span> /applications/{ulid}/shortlist</td><td>poster, active</td><td><code>{"shortlisted": true|false}</code> (Q7)</td><td>200 <code>{ulid, shortlisted, shortlist_count, max_shortlist}</code></td><td>403 · 404 · 409 <code>LIMIT_REACHED</code> / <code>APPLICATION_NOT_PENDING</code> / <code>INVALID_TRANSITION</code> · 422 · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /applications/{ulid}/messages</td><td>poster or that worker</td><td>—</td><td>200 <code>{data: [Message], meta}</code></td><td>404</td></tr>
+    <tr><td><span class="m post">POST</span> /applications/{ulid}/messages</td><td>poster or that worker, active</td><td><code>body</code> (1–300)</td><td>201 Message</td><td>404 · 409 <code>LIMIT_REACHED</code> / <code>APPLICATION_NOT_PENDING</code> / <code>INVALID_TRANSITION</code> · 422 <code>CONTENT_BLOCKED</code> · 429</td></tr>
+    <tr><td><span class="m post">POST</span> /applications/{ulid}/accept</td><td>poster, active</td><td>—</td><td>200 Task (<code>status: assigned</code>, <code>worker</code>); 200 again on a retry of the same accept</td><td>403 · 404 · 409 <code>INVALID_TRANSITION</code> / <code>APPLICATION_NOT_PENDING</code> / <code>WORKER_UNAVAILABLE</code> / <code>DEADLINE_PASSED</code> / <code>TASK_UNDER_REVIEW</code> · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /me/applications <span class="badge new">Q18</span></td><td>signed in</td><td><code>status?</code> (active | closed), <code>cursor</code>, <code>per_page</code></td><td>200 <code>{data: [MyApplication], meta: {next_cursor}}</code></td><td>422</td></tr>
+    <tr><td><span class="m get">GET</span> /applications/{ulid}/photos/{sort} <span class="badge new">Q10</span></td><td>anyone holding the signed URL (30 min)</td><td>signed query</td><td>200 image/jpeg</td><td>403 (bad or expired signature) · 404</td></tr>
+  </table></div>
+  <p class="muted"><em>active</em> means not suspended (<code>EnsureUserIsActive</code>). Anyone who is not the poster or that applicant gets <code>404</code> on an application, never <code>403</code>, the same masking as <code>TaskPolicy</code>. Route keys are ulids. Messages carry no id at all (<code>application_messages</code> has no ulid). The applicant list and the messages are bounded (at most 15 pending plus one accepted applicant; at most 6 messages), so they come back in one page with no cursor (Q19).</p>
+
+  <h3>Request and response examples</h3>
+  <div class="grid">
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/applications</summary>
+<pre>Content-Type: multipart/form-data
+earliest_start_at = 2026-10-29T00:00:00Z
+note      = Kaya ko po ito bukas ng umaga. May sariling
+            balde at sabon. Tawag lang 0917 000 1234.
+lat       = 9.3102      (optional, never stored)
+lng       = 123.3021
+photos[0] = carwash-piapi.jpg</pre>
+<pre>201
+{"data": {
+  "ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9",
+  "status": "pending",
+  "note": "Kaya ko po ito bukas ng umaga. May sariling balde at sabon. Tawag lang [number hidden].",
+  "earliest_start_at": "2026-10-29T00:00:00Z",
+  "photos": [{"url": "https://api.bayanihan.test/api/v1/applications/01JBG2A7K3M5N7P9Q1R3S5T7V9/photos/0?expires=1761650000&amp;signature=3f9a…", "sort": 0}],
+  "poster_questions": 0, "worker_questions": 0, "max_questions": 3,
+  "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-30T09:00:00Z"},
+  "created_at": "2026-10-28T03:10:00Z", "decided_at": null
+}}</pre>
+      <p class="muted">The worker never sees their own <code>match_score</code>, <code>distance_km</code> or whether they were starred (Q5).</p></details>
+    </div>
+    <div class="card">
+      <details open><summary>Apply errors</summary>
+<pre>409 {"message": "You already applied to this task.",
+     "code": "ALREADY_APPLIED",
+     "errors": {"application": "01JBG2A7K3M5N7P9Q1R3S5T7V9"}}
+
+409 {"message": "This task is no longer taking applications.",
+     "code": "APPLICATIONS_CLOSED",
+     "errors": {"reason": "full"}}        // full | poster_closed | accepted
+
+403 {"message": "You can't apply again to a task you dropped out of.",
+     "code": "RELEASED_FROM_TASK", "errors": {}}
+
+409 {"message": "The deadline for this task has passed.",
+     "code": "DEADLINE_PASSED", "errors": {}}
+
+422 {"message": "Pick a start time before the task deadline.",
+     "code": "VALIDATION_FAILED",
+     "errors": {"earliest_start_at": ["Pick a start time before the task deadline."]}}
+
+422 {"message": "This post contains words that are not allowed.",
+     "code": "CONTENT_BLOCKED", "errors": {"fields": ["note"]}}</pre></details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m get">GET</span> /tasks/01JBF6…/applications?sort=best_match&amp;verified_only=1&amp;min_rating=4</summary>
+<pre>200
+{"data": [{
+  "ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9",
+  "status": "pending",
+  "note": "Kaya ko po ito bukas ng umaga. …",
+  "earliest_start_at": "2026-10-29T00:00:00Z",
+  "distance_km": 0.6,
+  "category_done": 3,
+  "shortlisted": true,
+  "photos": [{"url": "https://…/photos/0?expires=…&amp;signature=…", "sort": 0}],
+  "poster_questions": 1, "worker_questions": 1, "max_questions": 3,
+  "worker": {"ulid": "01JB4C7D9F1G3H5J7K9M1N3P5Q", "display_name": "Ben S.",
+             "photo_url": null, "verified": true,
+             "rating_avg": "4.8", "rating_count": 12, "tasks_done": 21},
+  "created_at": "2026-10-28T03:10:00Z", "decided_at": null
+}],
+ "meta": {"sort": "best_match", "count": 1,
+          "shortlist_count": 1, "max_shortlist": 5}}</pre>
+      <p class="muted">Never: phone, legal name, birth date, tier number, status, the worker's coordinates, <code>match_score</code>, internal ids. "Tap for full profile" uses the existing <code>GET /users/{ulid}</code>.</p></details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /applications/01JBG2…/messages</summary>
+<pre>{"body": "Pwede po ba 7am? Message me sa fb.com/ben.s.dgte o 0917-000-1234"}</pre>
+<pre>201
+{"data": {"from": "worker",
+          "body": "Pwede po ba 7am? Message me sa [link hidden] o [number hidden]",
+          "created_at": "2026-10-28T03:15:00Z"},
+ "meta": {"poster_questions": 1, "worker_questions": 2, "max_questions": 3}}
+
+409 {"message": "You have reached the limit for this.",
+     "code": "LIMIT_REACHED",
+     "errors": {"limit": "max_questions", "max": 3}}
+
+409 {"message": "Questions close once a worker is picked.",
+     "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}</pre></details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /applications/01JBG2…/shortlist</summary>
+<pre>{"shortlisted": true}
+
+200 {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "shortlisted": true,
+              "shortlist_count": 2, "max_shortlist": 5}}
+
+409 {"message": "You have reached the limit for this.",
+     "code": "LIMIT_REACHED",
+     "errors": {"limit": "max_shortlist", "max": 5}}</pre></details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /applications/01JBG2…/accept</summary>
+<pre>200
+{"data": {
+  "ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8",
+  "title": "Hugas ng kotse sa Rizal Boulevard",
+  "status": "assigned",
+  "applicant_count": 0,
+  "applications_open": false,
+  "applications_closed_reason": "accepted",
+  "reopen_count": 0,
+  "worker": {"ulid": "01JB4C7D9F1G3H5J7K9M1N3P5Q", "display_name": "Ben S.",
+             "photo_url": null, "verified": true,
+             "rating_avg": "4.8", "rating_count": 12},
+  "my_role": "poster",
+  "location": {"lat": 9.30712, "lng": 123.30891,
+               "landmark": "Blue gate beside the sari-sari store",
+               "address_text": "Purok 3, Daro"},
+  … the other Task keys from Phase 4 …
+}}
+
+409 {"message": "A worker was already picked for this task.",
+     "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
+409 {"message": "This application is no longer pending.",
+     "code": "APPLICATION_NOT_PENDING", "errors": {"status": "withdrawn"}}
+409 {"message": "This worker can't take tasks right now.",
+     "code": "WORKER_UNAVAILABLE", "errors": {}}</pre></details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JBF6…/withdraw (accepted worker)</summary>
+<pre>{"reason": "Nagkasakit po ako, pasensya na."}
+
+200 {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "released",
+              "decided_at": "2026-10-28T06:40:00Z", … MyApplication keys …}}
+
+409 {"message": "You can't drop out after starting the task.",
+     "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}</pre>
+      <p class="muted">A retry after it went through returns the same 200 and writes nothing.</p></details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JBF6…/applications/close</summary>
+<pre>200 {"data": {… Task …, "applications_open": false,
+              "applications_closed_reason": "poster_closed"}}</pre>
+      <p class="muted">Closing twice is a 200 no-op. The poster can still pick from the pending applicants. There is no "reopen applications" endpoint (Q25).</p></details>
+    </div>
+  </div>
+
+  <h2>3. State machines</h2>
+  <h3>Application status</h3>
+  <div class="card">
+    <svg viewBox="0 0 900 385" role="img" aria-label="Application states: pending goes to accepted, not_selected, withdrawn or expired; accepted goes to released; not_selected returns to pending when the task reopens">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah main" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah back" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ax" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah bad" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+      <!-- edges -->
+      <path class="edge main" d="M200,160 C280,120 300,75 378,68" marker-end="url(#am)"/>
+      <text class="elabel" x="300" y="92">poster accepts this one</text>
+      <path class="edge" d="M200,178 L378,178" marker-end="url(#a)"/>
+      <text class="elabel" x="290" y="170">another one accepted</text>
+      <path class="edge back" d="M380,196 C320,250 260,250 202,196" marker-end="url(#ab)"/>
+      <text class="elabel" x="292" y="262" style="fill:var(--ok)">accepted worker drops out → task reopens</text>
+      <path class="edge" d="M200,192 C280,250 300,295 378,298" marker-end="url(#a)"/>
+      <text class="elabel" x="245" y="300">worker withdraws</text>
+      <path class="edge bad" d="M130,202 L130,288" marker-end="url(#ax)"/>
+      <text class="elabel" x="130" y="355">poster cancels the task (Q16)</text>
+      <text class="elabel" x="130" y="371">or deadline passes (Phase 6 job)</text>
+      <path class="edge bad" d="M522,65 L698,65" marker-end="url(#ax)"/>
+      <text class="elabel" x="610" y="55">drops out before Start</text>
+      <path class="edge later" d="M450,92 L450,128 M450,128 L650,128" />
+      <text class="elabel" x="700" y="132">stays accepted through Phase 6+</text>
+      <!-- nodes -->
+      <rect class="node hot" x="60" y="152" width="140" height="48" rx="10"/><text class="nlabel" x="130" y="181">pending</text>
+      <rect class="node hot" x="380" y="42" width="140" height="48" rx="10"/><text class="nlabel" x="450" y="71">accepted</text>
+      <rect class="node end" x="700" y="42" width="140" height="48" rx="10"/><text class="nlabel" x="770" y="71">released</text>
+      <rect class="node" x="380" y="154" width="140" height="48" rx="10"/><text class="nlabel" x="450" y="183">not_selected</text>
+      <rect class="node end" x="380" y="274" width="140" height="48" rx="10"/><text class="nlabel" x="450" y="303">withdrawn</text>
+      <rect class="node end" x="60" y="290" width="140" height="48" rx="10"/><text class="nlabel" x="130" y="319">expired</text>
+    </svg>
+    <p class="muted" style="margin-bottom:0">Red borders are final. <code>released</code> also adds a <code>task_released_workers</code> row, so that worker can never apply to this task again. Only <code>not_selected</code> ever goes back (to <code>pending</code>, on reopen). <code>withdrawn</code> is final too: a worker applies once per task (Q12).</p>
+  </div>
+
+  <h3>Task transitions this phase adds</h3>
+  <div class="card">
+    <svg viewBox="0 0 900 300" role="img" aria-label="Task transitions: open to assigned on accept, assigned back to open on worker withdraw up to two times, assigned to cancelled on the third dropout, open to cancelled on poster cancel, assigned to in_progress in Phase 6">
+      <defs>
+        <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="bm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah main" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="bb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah back" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="bx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah bad" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+      <path class="edge main" d="M200,90 C300,40 360,40 458,82" marker-end="url(#bm)"/>
+      <text class="elabel" x="330" y="38" style="fill:var(--gold)">accept · version+1 · applications close (accepted)</text>
+      <path class="edge back" d="M460,118 C360,165 300,165 202,118" marker-end="url(#bb)"/>
+      <text class="elabel" x="330" y="175" style="fill:var(--ok)">worker withdraws, reopen_count &lt; 2 · version+1</text>
+      <path class="edge bad" d="M130,124 L130,218" marker-end="url(#bx)"/>
+      <text class="elabel" x="130" y="285">poster cancels (Phase 4, refund)</text>
+      <path class="edge bad" d="M520,124 C520,200 420,235 222,240" marker-end="url(#bx)"/>
+      <text class="elabel" x="470" y="230" style="fill:var(--neg)">3rd dropout · refund (Q2)</text>
+      <path class="edge later" d="M582,100 L698,100" marker-end="url(#b)"/>
+      <text class="elabel" x="640" y="90">Start (Phase 6)</text>
+      <rect class="node hot" x="60" y="76" width="140" height="48" rx="10"/><text class="nlabel" x="130" y="105">open</text>
+      <rect class="node hot" x="460" y="76" width="120" height="48" rx="10"/><text class="nlabel" x="520" y="105">assigned</text>
+      <rect class="node later" x="700" y="76" width="150" height="48" rx="10"/><text class="nlabel" x="775" y="105">in_progress</text>
+      <rect class="node end" x="60" y="220" width="160" height="44" rx="10"/><text class="nlabel" x="140" y="247">cancelled</text>
+    </svg>
+  </div>
+
+  <h3><code>applications_open</code> flag</h3>
+  <div class="wrap"><table>
+    <tr><th>Event</th><th><code>applications_open</code></th><th><code>applications_closed_reason</code></th></tr>
+    <tr><td>Task posted</td><td>true</td><td>null</td></tr>
+    <tr><td>The 15th pending applicant</td><td>false</td><td><code>full</code> · notify poster <code>applications_full</code></td></tr>
+    <tr><td>A pending applicant withdraws while <code>full</code> (Q6)</td><td>true again</td><td>null</td></tr>
+    <tr><td>Poster closes early</td><td>false</td><td><code>poster_closed</code> (one way, Q25)</td></tr>
+    <tr><td>Accept</td><td>false</td><td><code>accepted</code></td></tr>
+    <tr><td>Reopen after a dropout</td><td>true, or false with <code>full</code> if 15 are pending again</td><td>null or <code>full</code></td></tr>
+    <tr><td>Poster cancels (Phase 4, unchanged)</td><td>false</td><td>null</td></tr>
+  </table></div>
+  <p class="muted"><code>applicant_count</code> always equals the number of <code>pending</code> applications (database.md: "pending applicants"). It is written in the same transaction as every status change, so a test can assert the invariant after every step. <code>shortlist_count</code> is likewise the number of pending applications with a star. <code>version</code> goes up on every task status change (accept, reopen, cancel), not on counter changes.</p>
+
+  <h2>4. Accept: locking and races</h2>
+  <div class="flow">
+    <div class="step"><b>1 · Poster's users row</b><code>FOR UPDATE</code>. The same first lock as <code>TaskService::cancel</code>, so accept and cancel queue behind each other.</div><span class="arrow">→</span>
+    <div class="step"><b>2 · Task row</b><code>FOR UPDATE</code>. Re-read the status: <code>open</code>, <code>moderation = clean</code>, deadline in the future. A replay (task already assigned to this same application's worker) returns 200 and writes nothing.</div><span class="arrow">→</span>
+    <div class="step"><b>3 · Application rows</b>The chosen one <code>FOR UPDATE</code>: it must belong to this task and be <code>pending</code>. Its worker must be active and not deleted.</div><span class="arrow">→</span>
+    <div class="step"><b>4 · Writes</b><code>UPDATE tasks … WHERE status='open' AND version=?</code>: assigned, <code>worker_id</code>, <code>accepted_at</code>, applications closed (<code>accepted</code>), <code>applicant_count = 0</code>, version+1. Chosen → <code>accepted</code>. Every other pending → <code>not_selected</code>, with <code>decided_at</code>.</div><span class="arrow">→</span>
+    <div class="step"><b>5 · After commit</b>Notify the worker <code>accepted</code> and each other applicant <code>not_selected</code>. No ledger rows. No chat row (Q14).</div>
+  </div>
+  <p class="muted"><strong>Global lock order for this phase</strong>, extending decisions 0002 and 0004: the poster's <code>users</code> row → the task row → application rows (ascending id) → <code>user_stats</code> (atomic <code>+1</code>, no read) → wallets (only inside <code>WalletService</code>). Every Phase 5 write takes a prefix of this order, so no two can deadlock. Each runs in <code>DB::transaction(…, 3)</code>.</p>
+
+  <div class="wrap"><table>
+    <tr><th>Race (real processes, <code>TaskRace</code> READY/GO barrier)</th><th>Who wins</th><th>The loser gets</th><th>Proved by</th></tr>
+    <tr><td>Two accepts of <em>different</em> applications</td><td>The first to lock the poster row</td><td>409 <code>INVALID_TRANSITION</code> <code>{status: assigned}</code></td><td>Exactly one <code>accepted</code>; the rest <code>not_selected</code>; <code>version</code> + 1 exactly once; <code>worker_id</code> = the winner's worker</td></tr>
+    <tr><td>Two accepts of the <em>same</em> application (double tap)</td><td>The first</td><td>200 with the same task, no writes</td><td>One <code>accepted</code> notification</td></tr>
+    <tr><td>Accept vs poster cancel</td><td>Whichever locks the poster row first</td><td>Cancel loses: 409 <code>INVALID_TRANSITION</code> <code>{status: assigned}</code>. Accept loses: 409 <code>INVALID_TRANSITION</code> <code>{status: cancelled}</code></td><td>Either assigned with no refund group, or cancelled with exactly one refund group and no accepted application. <code>ledger:check</code> clean</td></tr>
+    <tr><td>Accept vs the worker withdrawing that application</td><td>Whichever locks the task row first</td><td>Withdraw loses: 409 <code>APPLICATION_NOT_PENDING</code> <code>{status: accepted}</code>. Accept loses: 409 <code>APPLICATION_NOT_PENDING</code> <code>{status: withdrawn}</code></td><td>Never an <code>assigned</code> task whose application is <code>withdrawn</code></td></tr>
+    <tr><td>Accept vs a new apply</td><td>Either</td><td>Apply loses: 409 <code>APPLICATIONS_CLOSED</code> <code>{reason: accepted}</code>. Apply wins: the new application ends <code>not_selected</code></td><td>No <code>pending</code> application on an assigned task</td></tr>
+    <tr><td>8 applies for the last 2 slots</td><td>The first 2</td><td>409 <code>APPLICATIONS_CLOSED</code> <code>{reason: full}</code></td><td><code>applicant_count</code> = cap, closed reason <code>full</code></td></tr>
+    <tr><td>6 shortlist stars at once with 4 used</td><td>1</td><td>409 <code>LIMIT_REACHED</code></td><td><code>shortlist_count</code> = 5</td></tr>
+    <tr><td>4 messages at once from one side with 2 left</td><td>2</td><td>409 <code>LIMIT_REACHED</code></td><td>Counter = 3, exactly 3 rows from that side</td></tr>
+    <tr><td>Worker withdraw vs poster cancel (assigned task)</td><td>Cancel always 409 (assigned)</td><td>—</td><td>After withdraw the task is open again and cancel then works</td></tr>
+  </table></div>
+
+  <h2>5. Worker drops out (<code>POST /tasks/{ulid}/withdraw</code>)</h2>
+  <div class="flow">
+    <div class="step"><b>Check</b>Lock poster row → task row. Must be <code>assigned</code> and <code>worker_id</code> = caller. <code>in_progress</code> or later → 409. A retry (caller already in <code>task_released_workers</code> for this task) → 200, no writes.</div><span class="arrow">→</span>
+    <div class="step"><b>Release</b>Their application → <code>released</code>, star cleared. Insert <code>task_released_workers</code> (task, worker, reason, <code>released_at</code>). <code>user_stats.dropouts</code> + 1.</div><span class="arrow">→</span>
+    <div class="step"><b>Reopen</b> (<code>reopen_count</code> &lt; 2)<br><code>open</code>, <code>worker_id</code> and <code>accepted_at</code> cleared, <code>reopen_count</code> + 1, version + 1. Every <code>not_selected</code> → <code>pending</code> (<code>decided_at</code> null). Recount <code>applicant_count</code> and <code>shortlist_count</code>; applications open unless 15 are pending.</div><span class="arrow">→</span>
+    <div class="step"><b>Notify</b>Poster: <code>task_reopened</code>. Restored applicants: <code>task_reopened</code> ("You're back in the running").</div>
+  </div>
+  <div class="card q">
+    <strong>The third dropout (Q2).</strong> With <code>reopen_count</code> already at 2, the default is to cancel the task and refund the poster in full in the same transaction (<code>WalletService::refundPoster</code>, key <code>settle:task:{id}</code>). <code>cancel_reason</code> becomes a new value <code>worker_dropout</code> (VARCHAR enum, no migration). The poster and the remaining applicants are notified with <code>cancelled</code>, and pending or not-selected applications become <code>expired</code>. The released worker still gets the dropout.
+  </div>
+  <p class="muted">Nothing is refunded on a normal reopen: the escrow stays locked for the next pick. The released worker loses the exact pin the moment <code>worker_id</code> is cleared (<code>TaskPolicy::viewExactLocation</code> checks <code>worker_id</code>). They have already seen it, so that can't be undone, which is one reason dropouts are counted. If the deadline has already passed when the worker drops out, the task still reopens, and the Phase 6 expiry job refunds it (Q17).</p>
+
+  <h2>6. Match score, distance and category_done (server only)</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Inputs, all read on the server at apply time</h3>
+      <ul>
+        <li><code>rating_avg</code>, <code>rating_count</code>, <code>tasks_done</code>: the worker's <code>user_stats</code> row.</li>
+        <li><code>category_done</code>: <code>user_category_stats.completed_count</code> for the task's category (0 if there is no row). Stored on the application.</li>
+        <li><code>distance_m</code>: from the optional <code>lat</code>/<code>lng</code> the app sends to the task's <strong><code>approx_location</code></strong>, never to the exact pin (database.md). <code>ST</code> math matches <code>Geo::distance</code>. The coordinates are not stored; they must be inside the service area box, as for the feed. With no location, <code>distance_m</code> is null.</li>
+        <li><code>earliest_start_at</code> vs now and the task deadline.</li>
+      </ul>
+      <p class="muted">Client fields named <code>match_score</code>, <code>distance_m</code>, <code>category_done</code>, <code>status</code> or <code>shortlisted</code> are ignored (golden rule 8).</p>
+    </div>
+    <div class="card">
+      <h3>Formula (<code>MatchScore::compute</code>, 0–100)</h3>
+<pre>new worker (rating_count = 0 and tasks_done = 0) → 50
+
+r = rating_count &gt; 0 ? rating_avg / 5 : 0.5
+c = min(category_done, 5) / 5
+d = distance_m === null ? 0 : max(0, 1 − distance_m / 10 000)
+e = window ≤ 0 ? 0 : max(0, 1 − lead / window)
+    lead   = max(0, earliest_start − now)
+    window = deadline − now
+
+score = round(40·r + 25·c + 20·d + 15·e), clamped 0–100</pre>
+      <p class="muted">Integers only leave the function. Stored once, never recomputed: the score shows the worker at the time they applied.</p>
+    </div>
+    <div class="card">
+      <h3>Worked example: ₱300 car wash in Daro, deadline in 3 days</h3>
+      <table>
+        <tr><th>Applicant</th><th>Inputs</th><th>Score</th></tr>
+        <tr><td>Ben S. (Piapi)</td><td>4.8★ (12), 3 car washes, 0.6 km, can start now</td><td>38.4 + 15 + 18.8 + 15 = <strong>87</strong></td></tr>
+        <tr><td>Dodong T. (Bantayan)</td><td>4.2★ (5), 0 car washes, 4.2 km, tomorrow</td><td>33.6 + 0 + 11.6 + 10 = <strong>55</strong></td></tr>
+        <tr><td>Carla M. (Calindagan)</td><td>new, no ratings, no tasks done</td><td><strong>50</strong> (starter score)</td></tr>
+        <tr><td>Ella V. (Taclobo)</td><td>3.9★ (8), 1 car wash, no location sent, in 2 days</td><td>31.2 + 5 + 0 + 5 = <strong>41</strong></td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Privacy of distance</h3>
+      Measuring to the approximate point means a worker can learn nothing about the pin from their own distance, and the poster only learns how far the applicant was from a point that is public anyway. Measuring to the exact pin would be more accurate (up to 350 m better) but would put a pin-derived number into a response. <strong>Not done.</strong> Distance and score are never shown to the worker (Q5).
+      <p class="warn" style="margin-bottom:0">Flag: the coordinates come from the phone, so a worker can fake being close and gain up to 20 points. Golden rule 8 says never trust the client for distance. The server computes the number, but the input is still the client's (Q3).</p>
+    </div>
+  </div>
+  <h3>Sorts and filters</h3>
+  <div class="wrap"><table>
+    <tr><th><code>sort</code></th><th>Order (ties: <code>created_at</code> asc, then <code>ulid</code>)</th><th>Index</th></tr>
+    <tr><td><code>best_match</code> (default)</td><td><code>match_score</code> desc</td><td>(<code>task_id</code>, <code>status</code>, <code>match_score</code>)</td></tr>
+    <tr><td><code>rating</code></td><td>live <code>user_stats.rating_avg</code> desc, <code>rating_count</code> desc</td><td>join; at most 16 rows</td></tr>
+    <tr><td><code>experience</code></td><td><code>category_done</code> desc, then live <code>tasks_done</code> desc</td><td>join</td></tr>
+    <tr><td><code>nearest</code></td><td><code>distance_m</code> asc, no distance last</td><td>(<code>task_id</code>, <code>status</code>, <code>distance_m</code>)</td></tr>
+    <tr><td><code>earliest</code></td><td><code>earliest_start_at</code> asc</td><td>(<code>task_id</code>, <code>status</code>, <code>earliest_start_at</code>)</td></tr>
+  </table></div>
+  <p class="muted"><code>verified_only=1</code> keeps tier 2 workers. <code>min_rating=4</code> keeps <code>rating_avg ≥ 4.0</code> (spec: "4 stars and up"; new workers drop out of this filter). <code>status=active</code> (default) is pending + accepted; <code>all</code> adds not_selected. Withdrawn, released and expired applications are never listed to the poster.</p>
+
+  <h2>7. Contact masking (notes and messages)</h2>
+  <div class="wrap"><table>
+    <tr><th>Masked</th><th>Example in</th><th>Stored and shown</th></tr>
+    <tr><td>PH mobile, any spacing</td><td><code>0917 000 1234</code>, <code>0917-000-1234</code>, <code>+63 917 000 1234</code>, <code>639170001234</code>, <code>9170001234</code>, <code>0 9 1 7 0 0 0 1 2 3 4</code></td><td><code>[number hidden]</code></td></tr>
+    <tr><td>Landline, 7+ digits</td><td><code>(035) 422-0000</code>, <code>422 0000</code></td><td><code>[number hidden]</code></td></tr>
+    <tr><td>Links</td><td><code>https://…</code>, <code>www.…</code>, <code>fb.com/ben.s</code>, <code>m.me/…</code>, <code>wa.me/…</code>, <code>t.me/…</code>, <code>bit.ly/…</code>, any <code>word.tld/…</code></td><td><code>[link hidden]</code></td></tr>
+    <tr><td>Emails</td><td><code>ben.s@gmail.com</code></td><td><code>[email hidden]</code></td></tr>
+    <tr><td class="ok">Not masked</td><td><code>₱1,500</code>, <code>300 points</code>, <code>7:30am</code>, <code>2026-10-29</code>, <code>10/29/2026</code>, <code>Purok 3</code>, <code>2 sedans</code></td><td>as typed</td></tr>
+  </table></div>
+  <p class="muted">The rule for numbers: a run of 7 or more digits, where only spaces, dots, dashes and parentheses (and a leading <code>+</code>) separate them, is a phone number. A slash never joins digits, and an ISO or slashed date is left alone. Only the masked text is stored; the original is never written anywhere (Q8). Spelled-out numbers ("zero nine one seven…") are not caught. Reports in Phase 7 handle those. <code>ContactMasker</code> lives in <code>app/Services</code> so the Phase 6 chat reuses it. The keyword filter runs on the note and on messages too: a block word gives 422 <code>CONTENT_BLOCKED</code>; a review word is let through, because applications have no held state (Q9).</p>
+
+  <h2>8. When the accepted worker sees the exact pin</h2>
+  <div class="wrap"><table>
+    <tr><th>Moment</th><th>Pin, landmark, address</th><th>Why</th></tr>
+    <tr><td>Applying, waiting, asking questions</td><td class="no">No</td><td>Applicants are "anyone else" in <code>TaskPolicy::viewExactLocation</code>; <code>distance_m</code> uses the approximate point</td></tr>
+    <tr><td>From the accept commit</td><td class="yes">Yes</td><td><code>worker_id</code> is set and <code>task_locations.hidden_at</code> is null. No code change: Phase 4's gate already allows it</td></tr>
+    <tr><td>After dropping out</td><td class="no">No</td><td><code>worker_id</code> is cleared in the same transaction</td></tr>
+    <tr><td>7 days after the task ends</td><td class="no">No</td><td>Phase 6 sets <code>hidden_at</code></td></tr>
+    <tr><td>Not selected, withdrawn, expired</td><td class="no">No</td><td>The task is no longer open, so <code>TaskPolicy::view</code> gives them 404 on the task. Their application still shows its status and a small task block (title, points, deadline)</td></tr>
+  </table></div>
+
+  <h2>9. Notifications</h2>
+  <div class="wrap"><table>
+    <tr><th><code>kind</code></th><th>To</th><th>When</th><th>Example title · body</th></tr>
+    <tr><td><code>new_applicant</code></td><td>poster</td><td>each apply</td><td>New applicant · Ben S. applied to "Hugas ng kotse sa Rizal Boulevard"</td></tr>
+    <tr><td><code>applications_full</code></td><td>poster</td><td>the 15th applicant</td><td>Applications full · 15 people applied. Pick one or close the task.</td></tr>
+    <tr><td><code>applicant_withdrew</code></td><td>poster</td><td>a pending application is withdrawn</td><td>An applicant withdrew · Dodong T. withdrew from "…"</td></tr>
+    <tr><td><code>question_received</code></td><td>the other side</td><td>each message</td><td>New question · Ana R. sent you a question about "…" (never the message text)</td></tr>
+    <tr><td><code>accepted</code></td><td>chosen worker</td><td>accept</td><td>You got the job · Ana R. picked you for "…". The exact location is now in the task.</td></tr>
+    <tr><td><code>not_selected</code></td><td>every other pending applicant</td><td>accept</td><td>Not selected · Someone else was picked for "…"</td></tr>
+    <tr><td><code>task_reopened</code></td><td>poster, and restored applicants</td><td>dropout with reopen</td><td>Task reopened · Your worker dropped out. Pick someone else. / You're back in the running for "…"</td></tr>
+    <tr><td><code>cancelled</code></td><td>pending applicants (poster cancel); poster and applicants (3rd dropout)</td><td>cancel</td><td>Task cancelled · "…" was cancelled.</td></tr>
+    <tr><td><code>standing_lowered</code> <span class="badge new">new kind</span></td><td>the penalised user</td><td>a cancel after applications; every dropout</td><td>Standing lowered · You dropped out of a task after being picked. Your standing is now 80 of 100. (own class <code>StandingLowered</code>, data adds <code>reason</code> and <code>standing</code>)</td></tr>
+  </table></div>
+  <p class="muted"><strong>Database channel only in this phase</strong> (one <code>App\Notifications\TaskNotice</code> class, <code>databaseType</code> = kind, data <code>{kind, title, body, task_ulid}</code> per database.md). It is queued with <code>afterCommit()</code>, so a rolled-back accept never notifies. Phase 6 adds FCM by adding a channel to <code>via()</code>. Titles and bodies are English; the app can localise by <code>kind</code> (Q13). No body ever holds a phone, the pin, the landmark, a note or a message.</p>
+
+  <h2>10. Money</h2>
+  <div class="wrap"><table>
+    <tr><th>Event</th><th>Ledger</th></tr>
+    <tr><td>Apply, withdraw, shortlist, message, close, <strong>accept</strong></td><td class="ok">None. The ₱300 has been locked since posting (<code>lock:task:{id}</code>). Tests assert the ledger row count and every wallet are unchanged.</td></tr>
+    <tr><td>Dropout with reopen</td><td class="ok">None. The escrow stays locked for the next pick.</td></tr>
+    <tr><td>Third dropout (Q2) or poster cancel</td><td><code>refund</code> legs under <code>settle:task:{id}</code> (Phase 2 key). Group sums to 0; a retried request replays.</td></tr>
+  </table></div>
+
+  <p class="muted">Standing (§13) never touches wallets or the ledger.</p>
+
+  <h2>11. Privacy matrix</h2>
+  <div class="wrap"><table>
+    <tr><th>Data</th><th>Poster</th><th>That applicant</th><th>Other applicants</th><th>Anyone else</th></tr>
+    <tr><td>How many applied (<code>applicant_count</code>)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes, while the task is open</td></tr>
+    <tr><td>Application: note, start, photos, questions count</td><td class="yes">Yes</td><td class="yes">Yes (own)</td><td class="no">404</td><td class="no">404</td></tr>
+    <tr><td><code>distance_km</code>, <code>category_done</code></td><td class="yes">Yes</td><td class="no">No</td><td class="no">404</td><td class="no">404</td></tr>
+    <tr><td><code>shortlisted</code></td><td class="yes">Yes</td><td class="no">No (poster's private star)</td><td class="no">404</td><td class="no">404</td></tr>
+    <tr><td><code>match_score</code></td><td class="no">No (sort only)</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Applicant profile block</td><td class="yes">Public fields only</td><td>—</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Messages</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">404</td><td class="no">404</td></tr>
+    <tr><td>Past-work photos</td><td class="yes">30-min signed URL</td><td class="yes">30-min signed URL</td><td class="no">No URL issued</td><td class="no">No URL issued</td></tr>
+    <tr><td>Standing (number or band)</td><td class="no">No</td><td class="no">No</td><td class="no">No</td><td class="no">Only the user, on <code>GET /me</code>; admins in Phase 8</td></tr>
+    <tr><td>Dropout reason</td><td class="no">No</td><td class="yes">Sent it</td><td class="no">No</td><td class="no">Admins (Phase 8)</td></tr>
+    <tr><td>Phone, legal name, birth date, tier number, coordinates sent at apply</td><td class="no">Never</td><td class="no">Never</td><td class="no">Never</td><td class="no">Never</td></tr>
+  </table></div>
+  <p class="muted">A leak sweep test (like Phase 4's <code>PrivacySweepTest</code>) calls every Phase 5 endpoint as each role and searches the JSON for the pin strings, phones, legal names, the sent coordinates, <code>match_score</code> and numeric ids.</p>
+
+  <h2>12. Rate limits</h2>
+  <div class="wrap"><table>
+    <tr><th>Limiter</th><th>Routes</th><th>Limit</th></tr>
+    <tr><td><code>applications</code> <span class="badge new">new</span></td><td>apply, withdraw application</td><td>20 per user per hour (refused applies count)</td></tr>
+    <tr><td><code>application-messages</code> <span class="badge new">new</span></td><td>POST messages</td><td>30 per user per hour</td></tr>
+    <tr><td><code>application-decisions</code> <span class="badge new">new</span></td><td>shortlist, accept, close applications, worker withdraw</td><td>60 per user per hour</td></tr>
+  </table></div>
+  <p class="muted">Every limit answers 429 <code>TOO_MANY_REQUESTS</code> with <code>Retry-After</code>. Reads (lists, messages, show) are not limited, matching <code>GET /tasks/{ulid}</code>.</p>
+
+  <h2>13. Standing <span class="badge new">Owner-approved 2026-10-28</span></h2>
+  <div class="card">
+    <strong>Standing</strong> is your "grading points": a 0–100 behaviour score per user. It is <em>not</em> wallet points, never money, never in the ledger, and separate from ratings and the match score. In code, JSON and notifications it is always called <code>standing</code>, never "points".
+  </div>
+  <div class="wrap"><table>
+    <tr><th>Rule</th><th>What happens</th></tr>
+    <tr><td>Start</td><td>Everyone starts at <strong>100</strong>. Stored as <code>user_stats.standing</code> (TINYINT, default 100), next to <code>dropouts</code> and the other per-user counters.</td></tr>
+    <tr><td>Poster cancels</td><td><strong>−10</strong> when the task had at least 1 application (any status, counted at cancel time) or was reopened. Cancelling a fresh task nobody applied to costs nothing. Cancelling after a worker was picked also costs −10, but that cancel only exists from Phase 7.</td></tr>
+    <tr><td>Worker drops out after being picked</td><td><strong>−10</strong> every time. On the third dropout, which cancels the task (Q2), the <em>worker</em> loses standing and the poster does not.</td></tr>
+    <tr><td>No change</td><td>Withdrawing a pending application, not being picked, closing applications, a repeated request, the deadline expiring (S3).</td></tr>
+    <tr><td>Floor and cap</td><td>Never below 0, never above 100. Each change is one SQL statement (<code>IF(standing &gt;= 10, standing − 10, 0)</code> / <code>LEAST(standing + 2, 100)</code>), so two penalties at the same moment both count.</td></tr>
+    <tr><td>Recovery</td><td><strong>+2</strong> per completed task, up to 100. Completing a task is Phase 6: <code>StandingService::reward()</code> is built and tested now, and Phase 6 calls it (worker and poster, S1).</td></tr>
+    <tr><td>Below 50</td><td>Flagged for admin review. No new column: a query (<code>standing &lt; 50</code>, indexed) that the Phase 8 queue reads. No automatic ban; posting and applying still work.</td></tr>
+    <tr><td>Notification</td><td><code>standing_lowered</code> to the user, with the reason and the new value: "You dropped out of a task after being picked. Your standing is now 80 of 100."</td></tr>
+    <tr><td>Who sees it</td><td>Only the user, on <code>GET /me</code> (<code>stats.standing</code>). Other users see neither the number nor a band. Admins see it in Phase 8. The order of lists hints at a coarse band; that is accepted.</td></tr>
+    <tr><td>Collusion</td><td>No pair tracking (your choice: "standing penalty only"). Agreeing in the app and then working off-app is discouraged only by the penalty and by ratings, jobs done and standing recovery counting only completed tasks. Recorded in decision 0005.</td></tr>
+  </table></div>
+
+  <h3>The effect: ranking only, by band</h3>
+  <div class="wrap"><table>
+    <tr><th>Band</th><th>Standing</th><th>Feed and applicant list</th></tr>
+    <tr><td class="ok">2 · good</td><td>80–100</td><td>Listed first</td></tr>
+    <tr><td class="warn">1 · fair</td><td>50–79</td><td>After every band 2</td></tr>
+    <tr><td class="neg">0 · low</td><td>0–49</td><td>Last, and flagged for review</td></tr>
+  </table></div>
+  <p class="muted">Two penalties (100 → 80) change nothing visible; the third (70) moves the user down; five completed tasks bring 70 back to 80. The band is the <strong>first sort key</strong>. Inside a band, Nearest, Newest and every applicant sort work exactly as before.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Feed: band stored on the task (recommended)</h3>
+      <ul>
+        <li>New column <code>tasks.standing_band</code> (0–2), set from the poster's standing when they post.</li>
+        <li><strong>Kept fresh:</strong> right after any standing change commits, one statement re-reads the poster's standing and updates the band on their open and assigned tasks (at most 5 open). It runs after the commit, not inside it, so it can never deadlock with another task's transaction.</li>
+        <li>New indexes put the band right after status and moderation: <code>tasks_feed_band_index</code> (status, moderation, standing_band, created_at, ulid), plus the category and barangay versions. They replace the Phase 4 three.</li>
+        <li>Newest reads that index backwards with no sort step; the EXPLAIN test now expects <code>tasks_feed_band_index</code> and no filesort. Radius queries still use the spatial index, unchanged.</li>
+        <li>The signed cursor carries the band as its first key (<code>[band, created_at, ulid]</code> or <code>[band, distance, ulid]</code>); paging across a band boundary is tested. Old Phase 4 cursors are refused (422) once, and the app restarts from page 1.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Why not a live join to <code>user_stats</code></h3>
+      Always exact, but the first sort key would sit in another table. MySQL then has to sort every matching open task on every page (a filesort), which breaks the Phase 4 EXPLAIN guarantee and gets slower as the town grows. Storing the band only at posting time would be cheap but stale for up to 30 days. Stored and refreshed after each change keeps both: index order and current values.
+      <p class="muted" style="margin-bottom:0">Residual: if the server dies between the commit and the refresh, a task keeps its old band until the poster's next standing change or post. Recorded in 0005.</p>
+    </div>
+  </div>
+
+  <h3>Worked example: the feed near Daro, sort Nearest</h3>
+  <div class="wrap"><table>
+    <tr><th>#</th><th>Task</th><th>Poster (standing → band)</th><th>Distance</th><th>Posted</th></tr>
+    <tr><td>1</td><td>Hugas ng kotse sa Rizal Boulevard</td><td>Ana R. (100 → 2)</td><td>1.1 km</td><td>1 day ago</td></tr>
+    <tr><td>2</td><td>Linis ng bakuran, Bantayan</td><td>Ana R. (100 → 2)</td><td>4.0 km</td><td>2 h ago</td></tr>
+    <tr><td>3</td><td>Laba ng damit, Piapi</td><td>Rico D. (70 → 1)</td><td>0.2 km</td><td>10 min ago</td></tr>
+    <tr><td>4</td><td>Ayos ng gripo, Calindagan</td><td>Lito P. (40 → 0)</td><td>0.5 km</td><td>1 h ago</td></tr>
+  </table></div>
+  <p class="muted">Newest gives 2, 1, 3, 4. Rico's laundry task is the nearest, but it comes after both of Ana's. When Rico completes five tasks and is back at 80, his open tasks move up on the next request.</p>
+
+  <h3>Worked example: applicant list (₱300 car wash), live band, then the chosen sort</h3>
+  <div class="wrap"><table>
+    <tr><th>Applicant</th><th>Match score</th><th>Standing → band</th><th>Best match position</th></tr>
+    <tr><td>Ben S.</td><td>87</td><td>100 → 2</td><td>1</td></tr>
+    <tr><td>Carla M.</td><td>50</td><td>100 → 2</td><td>2</td></tr>
+    <tr><td>Ella V.</td><td>41</td><td>90 → 2</td><td>3</td></tr>
+    <tr><td>Dodong T.</td><td>55</td><td>70 → 1 (three dropouts)</td><td>4</td></tr>
+  </table></div>
+  <p class="muted">Applicants use a live join, because the list is at most 16 rows and no index matters. The stored match score is unchanged; standing is a separate first key, not a multiplier, so the poster can still see why someone ranks where they do. The same band-first rule applies to Highest rated, Most experienced, Nearest and Earliest start. The poster never sees the number or the band.</p>
+
+  <h3>A worker's year, as a timeline</h3>
+  <div class="wrap"><table>
+    <tr><th>Event</th><th>Standing</th><th>Band</th></tr>
+    <tr><td>Rico signs up</td><td>100</td><td>2</td></tr>
+    <tr><td>Cancels his own task after 3 people applied</td><td>90</td><td>2 · notified</td></tr>
+    <tr><td>Drops out of a gardening job after being picked</td><td>80</td><td>2 · notified</td></tr>
+    <tr><td>Drops out again</td><td>70</td><td class="warn">1 · his tasks and applications move down</td></tr>
+    <tr><td>Completes 5 tasks (Phase 6)</td><td>80</td><td class="ok">2</td></tr>
+    <tr><td>Cancels a task nobody applied to</td><td>80</td><td>2 · no change</td></tr>
+  </table></div>
+
+  <div class="card q">
+    <strong>Four small follow-ups from the standing design</strong> (defaults in bold; the plan assumes them):
+    <ol>
+      <li><strong>S1</strong> +2 on completion goes to <strong>both the worker and the poster</strong>.</li>
+      <li><strong>S2</strong> Phase 7 "cancel after a worker was picked": a <strong>mutual cancel costs the poster −10; a no-start cancel (the worker never started) costs the poster nothing</strong>.</li>
+      <li><strong>S3</strong> A task that expires at its deadline with applicants and no pick (Phase 6 job): <strong>no penalty</strong>; only an explicit cancel counts.</li>
+      <li><strong>S4</strong> The numbers (−10, +2, 80/50) stay <strong>constants in code</strong>. Making them settings would mean recomputing every stored band when they change.</li>
+    </ol>
+  </div>
+
+  <h2>14. Build tasks (one commit each, tests first)</h2>
+  <div class="wrap"><table>
+    <tr><th>#</th><th>Task</th><th>Files</th><th>Tests</th></tr>
+    <tr><td>1</td><td>Decision record 0005, settings, doc edits you asked for, enums, exceptions</td><td><code>docs/decisions/0005-phase-5-applications.md</code>, <code>SettingSeeder</code> (cap 15, <code>max_application_photos</code> 3, in-place upgrade of a stored 30), <code>docs/spec.md</code> line 139, <code>docs/database.md</code> (feed SQL, cap notes), decision 0004 list, <code>TaskCancelReason::WorkerDropout</code>, <code>NotificationKind::StandingLowered</code>, <code>StandingReason</code>, 7 exceptions</td><td>Fresh seed = 15; a stored 30 becomes 15; an owner value (20) is kept; rerun is a no-op; each exception renders</td></tr>
+    <tr><td>2</td><td><code>ContactMasker</code></td><td><code>app/Services/ContactMasker.php</code></td><td>Unit: the table in §7</td></tr>
+    <tr><td>3</td><td><code>MatchScore</code></td><td><code>app/Services/MatchScore.php</code></td><td>Unit: worked examples, starter score, clamps</td></tr>
+    <tr><td>4</td><td><code>TaskNotice</code></td><td><code>app/Notifications/TaskNotice.php</code></td><td>Row shape; nothing on rollback</td></tr>
+    <tr><td>5</td><td>Standing schema</td><td>migration (<code>user_stats.standing</code> + index, <code>tasks.standing_band</code>, the 3 feed indexes replaced), <code>UserStats</code>, <code>Task</code>, factories, <code>TaskService::create</code> sets the band</td><td>Columns, defaults, index names; band at posting for 85/70/30; band boundaries; review-flag query</td></tr>
+    <tr><td>6</td><td><code>StandingLowered</code> notification</td><td><code>app/Notifications/StandingLowered.php</code></td><td>Row shape with reason and value; nothing on rollback; never says "points"</td></tr>
+    <tr><td>7</td><td><code>StandingService</code></td><td><code>app/Services/StandingService.php</code></td><td>Floor 0, cap 100, reward, band refresh after commit only, 4 penalties racing → exactly 60</td></tr>
+    <tr><td>8</td><td>Standing on <code>GET /me</code></td><td><code>MeResource</code></td><td><code>stats.standing</code> for yourself; no standing in any public resource</td></tr>
+    <tr><td>9</td><td>Feed ranking by band</td><td><code>TaskFeedQuery</code>, <code>PageCursor</code>, <code>FeedQueryPlanTest</code>, database.md sample</td><td>Band first in both sorts; paging across a band boundary; old cursors 422; EXPLAIN: spatial index for radius, <code>tasks_feed_band_index</code> with no filesort for newest</td></tr>
+    <tr><td>10</td><td>Apply + photos + signed photo route</td><td><code>ApplicationService::apply</code>, request, controllers, resources, disk, limiter</td><td>Every rule in §2 and §6; cap 15 closes as <code>full</code>; low standing does not block</td></tr>
+    <tr><td>11</td><td>Worker side: show, withdraw, my applications, <code>my_application</code></td><td><code>ApplicationService::withdraw</code>, <code>ApplicationPolicy</code>, controllers, <code>PageCursor</code></td><td>Withdraw rules; no standing change; paging</td></tr>
+    <tr><td>12</td><td>Poster's applicant list</td><td><code>ApplicantListQuery</code>, request, <code>ApplicantResource</code></td><td>Each sort and filter; key allowlists</td></tr>
+    <tr><td>13</td><td>Applicant ranking by band</td><td><code>ApplicantListQuery</code></td><td>The worked example above; band first in all 5 sorts; live, so a penalty moves the worker down at once</td></tr>
+    <tr><td>14</td><td>Shortlist and close applications</td><td><code>ApplicationService</code>, controllers</td><td>Max 5, idempotent; close one-way</td></tr>
+    <tr><td>15</td><td>Messages</td><td><code>ApplicationService::postMessage</code>, controller, resource</td><td>3 per side, masking, closed after accept</td></tr>
+    <tr><td>16</td><td>Accept</td><td><code>ApplicationService::accept</code>, <code>TaskResource</code></td><td>§4 rows; no ledger rows; pin visible to the worker</td></tr>
+    <tr><td>17</td><td>Worker withdraw and reopen</td><td><code>TaskService::releaseWorker</code></td><td>§5 in full; third dropout refunds</td></tr>
+    <tr><td>18</td><td>Dropout standing hook</td><td><code>TaskService::releaseWorker</code></td><td>Worker −10 every dropout; third dropout: worker −10, poster unchanged; retry no double penalty</td></tr>
+    <tr><td>19</td><td>Cancel ends applications</td><td><code>TaskService::cancel</code></td><td>Pending → expired, applicants notified</td></tr>
+    <tr><td>20</td><td>Cancel standing hook</td><td><code>TaskService::cancel</code></td><td>Every penalty and no-penalty case; replay; penalty and refund commit together</td></tr>
+    <tr><td>21</td><td>Concurrency suite</td><td><code>task-op.php</code>, <code>ApplicationConcurrencyTest</code></td><td>§4 races, plus two dropouts at once, two cancels at once, and a dropout racing the same user's cancel (no lost update, no deadlock)</td></tr>
+    <tr><td>22</td><td>Privacy sweep, Scribe, gates</td><td>sweep test, <code>.scribe/</code></td><td>§11 matrix; standing only on your own <code>/me</code>; Pint, Larastan, full suite</td></tr>
+  </table></div>
+
+  <h2>15. Where the docs and the code disagree (flagged, not fixed silently)</h2>
+  <ul>
+    <li><strong>Who reopens.</strong> Spec §5.4: "the poster <em>can</em> reopen the task". BUILD_PLAN: the worker's withdraw reopens it (max 2). The plan follows BUILD_PLAN (Q1).</li>
+    <li><strong>Distance from the phone vs golden rule 8.</strong> database.md measures the phone's location at apply time to <code>approx_location</code>. CLAUDE.md says never trust the client for distance. The server does the math, but the input is the client's (Q3).</li>
+    <li><strong><code>users.dropouts</code></strong> (database.md) lives in <code>user_stats.dropouts</code> since decision 0001 #4.</li>
+    <li><strong>"Phone numbers masked" vs "phone numbers and links masked".</strong> Spec §5.4 says phones; database.md <code>application_messages.body</code> says phones and links. The plan masks phones, links and emails (Q8).</li>
+    <li><strong>Notifications.</strong> database.md says each notification also goes out by FCM, and spec §5.9 lists "new applicant" and "accepted" as pushes. BUILD_PLAN puts FCM in Phase 6, so Phase 5 writes database rows only (Q13).</li>
+    <li><strong>"Open chat" on accept</strong> (BUILD_PLAN, spec §8) has no table to write: <code>chat_messages</code> is per task with no "open" flag. The chat is open whenever the task has a worker (Phase 6 authorises by <code>worker_id</code>) (Q14).</li>
+    <li><strong>Phase 4 cancel leaves applications pending.</strong> <code>TaskService::cancel</code> sets <code>applications_open = false</code> but does not touch <code>applications</code>, and <code>ApplicationStatus</code> has no <code>cancelled</code> value (Q16).</li>
+    <li><strong>Cursor pagination for lists</strong> (CLAUDE.md) vs the bounded applicant list and messages (Q19). <code>PageCursor</code> is typed to <code>Task</code>; <code>/me/applications</code> needs it generalised.</li>
+    <li><strong>Notification kinds.</strong> There is no kind for "the poster closed applications"; pending applicants are not told (they still see "applications closed" on the task).</li>
+    <li><strong>Spec §8 names</strong> <code>TaskService::releaseWorker</code> for the worker's withdraw, while the rest of the flow is in <code>ApplicationService</code>. The plan keeps the spec's name.</li>
+    <li><strong>Applicant photos' disk.</strong> Task photos are public (decision 0004 #9), but database.md lets only the worker and the poster read <code>application_photos</code>. The plan uses a private disk with signed URLs (Q10).</li>
+    <li><strong>Edited directly at your request (2026-10-28):</strong> <code>docs/spec.md</code> line 139 (cap 30 → 15) and the <code>docs/database.md</code> feed sample (replaced with the real <code>TaskFeedQuery</code> SQL). Other spec changes still go through your spec doc and are listed in decision 0005.</li>
+    <li><strong>Settings seeder keeps stored values.</strong> It merges with PHP's array union, so a new default alone would leave 30 in existing databases. Task 1 adds an upgrade step that replaces a stored 30 with 15 and keeps any value you set yourself.</li>
+    <li><strong>Standing is new to the spec:</strong> <code>user_stats.standing</code>, <code>tasks.standing_band</code>, the <code>standing_lowered</code> notification kind and the ranking rule go into the spec doc updates in decision 0005.</li>
+  </ul>
+
+  <h2>16. Phase 4 questions — your answers</h2>
+  <div class="card">
+    <ol>
+      <li><strong>Category labels: English.</strong> Labels stay <code>label_en</code> for everyone. Nothing to change.</li>
+      <li><strong>Photos: your direction is recorded for Phase 6 and Phase 7.</strong>
+        <ul>
+          <li>Proof photos are <em>not</em> required by default. When posting, the poster chooses whether the job needs photo proof; if yes, at most 4 photos.</li>
+          <li>The task is finished when the poster agrees it is done.</li>
+          <li>To protect the worker, a <strong>Report</strong> button on the task lets the worker report it and attach before and after photos. The poster can see that report too.</li>
+          <li>This changes the spec ("submits photo proof"), so it goes into the Phase 6 and Phase 7 plans. The Phase 4 task-photo rule (photos may still be added to an open task after its deadline) stays as is unless you say otherwise.</li>
+        </ul>
+        <span class="ok">Phase 5 does not depend on it.</span></li>
+      <li><strong>The database.md feed SQL: you said "pls do".</strong> Task 1 replaces the <code>ST_Buffer</code> sample with the real query (four-corner <code>MBRContains</code> with <code>axis-order=long-lat</code>, then <code>ST_Distance_Sphere</code> with the app's earth radius, then <code>HAVING</code>), and removes the item from decision 0004's "owner applies" list. Task 9 adds the standing band to the sample. <span class="ok">Done in Phase 5.</span></li>
+    </ol>
+  </div>
+
+  <h2>17. Your answers (2026-10-28)</h2>
+  <div class="card q">
+    <p style="margin-top:0"><strong>You approved every recommended default below.</strong> Changes: the cap is <strong>15</strong>, not 30 (Q6 counts pending applications up to 15), and Q2 is accepted <strong>plus standing</strong> (§13). The new follow-ups S1–S4 are in §13.</p>
+    <ol>
+      <li><strong>Who reopens after a dropout.</strong> <strong>Automatically, when the worker withdraws</strong> (BUILD_PLAN). The poster can still cancel the reopened task for a full refund. The alternative is a poster "Reopen" button (spec wording), which leaves the task assigned to nobody until they tap it.</li>
+      <li><strong>The third dropout</strong> (<code>max_reopens</code> = 2 already used). <strong>Cancel the task with a full refund, <code>cancel_reason = worker_dropout</code>, and notify the poster and applicants.</strong> Alternatives: refuse the worker's withdraw (they can't be forced to show up), or reopen anyway. <span class="ok">Your answer: yes, plus standing: the worker loses 10 standing on every dropout, including this one, and the poster loses nothing for this automatic cancel.</span></li>
+      <li><strong>Where distance comes from.</strong> <strong>The phone's optional <code>lat</code>/<code>lng</code> at apply time, measured to the approximate point, never stored</strong> (database.md). With no location the distance part of the score is 0 and the applicant sorts last on Nearest. Faking a location gains at most 20 points. The alternative is the worker's profile barangay center, which the worker can't fake per task but is coarse (about 1 km) and still self-declared.</li>
+      <li><strong>Match score details.</strong> <strong>The formula in §6: a flat 50 for workers with no ratings and no tasks done; experience counts up to 5 jobs in the category; distance counts down to 0 at 10 km; start time is measured against the time left to the deadline.</strong> Weights as constants. The alternative for new workers is to give only the rating part a neutral 0.5, so distance and start time still separate two new workers.</li>
+      <li><strong>Who sees the score and distance.</strong> <strong>The poster sees <code>distance_km</code> and <code>category_done</code>; nobody sees <code>match_score</code></strong> (it only orders the list); the worker sees none of these, nor their star.</li>
+      <li><strong>What the 15 cap counts.</strong> <strong>Pending applications</strong> (database.md). A pending applicant who withdraws frees a slot, and a task closed as <code>full</code> opens again. The alternative is to count everyone who ever applied, so <code>full</code> is final.</li>
+      <li><strong>Shortlist call.</strong> <strong>Send <code>{"shortlisted": true|false}</code></strong>, so a retried request can't flip the star back. BUILD_PLAN says "toggle".</li>
+      <li><strong>Masking.</strong> <strong>Mask phone numbers, links and emails in notes and messages (the rules in §7), store only the masked text.</strong> Keep the original for admins instead? It would need a new column and is not recommended.</li>
+      <li><strong>Keyword filter on notes and messages.</strong> <strong>Block words refuse the text (422); review words pass</strong>, because applications have no review queue. Reports in Phase 7 catch the rest.</li>
+      <li><strong>Past-work photos.</strong> <strong>Private disk, shown through 30-minute signed URLs, only to the poster and the applicant</strong> (database.md access rule). The alternative is the public disk with random names, like task photos: simpler, but anyone with the link can see them forever.</li>
+      <li><strong>Earliest start.</strong> <strong>The app sends a timestamp. A time before now is stored as now ("today"); a time before today in Manila is a 422; it must be before the deadline.</strong></li>
+      <li><strong>Applying again after withdrawing.</strong> <strong>Not allowed: once per task</strong> (spec "once per task"; the unique index enforces it).</li>
+      <li><strong>Notifications.</strong> <strong>Database rows only, English text, queued after commit; one <code>new_applicant</code> per applicant.</strong> FCM and batching come with Phase 6.</li>
+      <li><strong>"Open chat" on accept.</strong> <strong>No row is written.</strong> The chat exists whenever the task has a worker; Phase 6 may add a system message ("Ana picked Ben").</li>
+      <li><strong>Accepting on a held task or after the deadline.</strong> <strong>Refuse both: 409 <code>TASK_UNDER_REVIEW</code> and 409 <code>DEADLINE_PASSED</code>.</strong></li>
+      <li><strong>Pending applications when the poster cancels.</strong> <strong>Mark them <code>expired</code> and notify the applicants with <code>cancelled</code></strong> (changes the Phase 4 cancel). The alternative is <code>not_selected</code>.</li>
+      <li><strong>A dropout after the deadline.</strong> <strong>Reopen anyway; the Phase 6 expiry job cancels and refunds.</strong> Accept refuses until then, so the poster can only cancel.</li>
+      <li><strong>Worker-side endpoints not in BUILD_PLAN.</strong> <strong>Add <code>GET /me/applications</code>, <code>GET /applications/{ulid}</code>, and <code>my_application</code> + <code>worker</code> on the task</strong>, so the app can find an application to withdraw or message after a restart and the poster can see who they picked.</li>
+      <li><strong>Paging.</strong> <strong>The applicant list and the messages come back whole (bounded at 16 and 6 rows); <code>/me/applications</code> uses the signed cursor.</strong></li>
+      <li><strong>Messages after the pick.</strong> <strong>Both sides can still read them; nobody can send.</strong></li>
+      <li><strong>Rate limits.</strong> <strong>Apply + withdraw 20/hour, messages 30/hour, decisions 60/hour, per user</strong> (§12).</li>
+      <li><strong>Dropout reason.</strong> <strong>Optional text up to 255 characters, stored in <code>task_released_workers.reason</code>, shown only to admins.</strong></li>
+      <li><strong>Suspended users.</strong> <strong>Read-only as in Phase 3, so a suspended worker can't apply, withdraw or drop out through the API</strong>; Phase 8's suspend action decides what happens to their applications and assigned tasks.</li>
+      <li><strong>Released worker already saw the pin.</strong> <strong>Accepted as is</strong> (it can't be unseen); the dropout counter and reports are the deterrent.</li>
+      <li><strong>Reopening applications after closing them.</strong> <strong>Not in this phase</strong>; the poster picks from who applied, or cancels.</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Approved 2026-10-28. Comment again if anything in §13 (standing) or S1–S4 should change before the build starts.</p>
+  </div>
+</main>
+</body>
+</html>
