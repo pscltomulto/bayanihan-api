@@ -74,7 +74,7 @@ class ApplicationService
         $ulid = (string) Str::ulid();
         $paths = [];
 
-        // Unlocked first pass, so a refused apply never pays for decoding photos; repeated under the lock.
+        // Refuse before paying for photo decoding; insert() re-checks under the lock.
         $this->ensureMayApply($worker, Task::query()->whereKey($task->id)->firstOrFail());
 
         try {
