@@ -108,3 +108,23 @@ it('keeps the application photos on a private local disk with no url', function 
 it('lists the fixtures routes the tests rely on', function () {
     expect(A::ROUTES)->toHaveCount(12);
 });
+
+it('throttles the photo route with the application-photos limiter, 60 a minute per application and address', function () {
+    expect(applicationRoute('applications.photos.show')->gatherMiddleware())->toContain('throttle:application-photos');
+
+    $resolver = RateLimiter::limiter('application-photos');
+    expect($resolver)->not->toBeNull();
+
+    $make = function (string $ulid, string $ip) use ($resolver) {
+        $request = Request::create("/api/v1/applications/{$ulid}/photos/0", 'GET', server: ['REMOTE_ADDR' => $ip]);
+        $request->setRouteResolver(fn () => (new LaravelRoute('GET', 'api/v1/applications/{application}/photos/{sort}', []))->bind($request));
+
+        return $resolver($request);
+    };
+    $limit = $make('01JBG2A7K3M5N7P9Q1R3S5T7V9', '10.0.0.1');
+
+    expect($limit->maxAttempts)->toBe(60)
+        ->and($limit->decaySeconds)->toBe(60)
+        ->and($limit->key)->not->toBe($make('01JBG2A7K3M5N7P9Q1R3S5T7VA', '10.0.0.1')->key)
+        ->and($limit->key)->not->toBe($make('01JBG2A7K3M5N7P9Q1R3S5T7V9', '10.0.0.2')->key);
+});

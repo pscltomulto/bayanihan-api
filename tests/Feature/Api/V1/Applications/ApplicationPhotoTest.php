@@ -239,3 +239,15 @@ it('limits the signed photo route to 60 requests a minute (security L4)', functi
 
     $this->get($url)->assertStatus(429);
 });
+
+it('counts the photo limit per application, so another application\'s photos still load (security LOW-4)', function () {
+    [$url] = signedPhotoUrl();
+    [$other] = signedPhotoUrl();
+
+    foreach (range(1, 60) as $i) {
+        $this->get($url)->assertOk();
+    }
+
+    $this->get($url)->assertStatus(429);
+    $this->get($other)->assertOk();
+});
