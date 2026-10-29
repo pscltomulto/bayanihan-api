@@ -35,8 +35,6 @@ class StoreApplicationMessageRequest extends FormRequest
      */
     public function messages(): array
     {
-        return [
-            '*.not_regex' => 'Remove the invisible characters (zero-width spaces, direction controls) from the :attribute.',
-        ];
+        return $this->freeTextMessages();
     }
 }

@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * The poster's applicant list, at most 16 rows, so it comes back whole. Every
  * sort starts with the worker's live standing band, descending (decision
- * 0005), and ends on (created_at, ulid) ascending. Rating and experience are
- * read live from the worker.
+ * 0005), and ends on (created_at, ulid) ascending. Rating and tasks_done are
+ * read live from the worker; category_done is the snapshot taken at apply time.
  */
 class ApplicantListQuery
 {

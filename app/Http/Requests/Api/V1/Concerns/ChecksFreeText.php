@@ -25,4 +25,14 @@ trait ChecksFreeText
             'not_regex:/[^\P{Cf}\x{200D}]|[\x{115F}\x{1160}\x{3164}\x{FFA0}]/u',
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function freeTextMessages(): array
+    {
+        return [
+            '*.not_regex' => 'Remove the invisible characters (zero-width spaces, direction controls) from the :attribute.',
+        ];
+    }
 }

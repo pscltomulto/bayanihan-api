@@ -45,9 +45,8 @@ class StoreTaskRequest extends FormRequest
     public function messages(): array
     {
         return [
-            '*.not_regex' => 'Remove the invisible characters (zero-width spaces, direction controls) from the :attribute.',
             'deadline_at.date_format' => 'The deadline must be an ISO 8601 date and time, e.g. 2026-10-28T09:00:00Z.',
-        ];
+        ] + $this->freeTextMessages();
     }
 
     /**

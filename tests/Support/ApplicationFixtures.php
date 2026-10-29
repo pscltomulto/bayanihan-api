@@ -76,11 +76,6 @@ final class ApplicationFixtures
         return $standing >= 80 ? 2 : ($standing >= 50 ? 1 : 0);
     }
 
-    /**
-     * A user in the home barangay with no funds. Stats override user_stats columns.
-     *
-     * @param  array<string, mixed>  $stats
-     */
     /** A request with no bearer token, even after earlier calls in the same test set one. */
     public static function guest(): TestCase
     {
@@ -89,6 +84,11 @@ final class ApplicationFixtures
         return test()->withoutToken();
     }
 
+    /**
+     * A user in the home barangay with no funds. Stats override user_stats columns.
+     *
+     * @param  array<string, mixed>  $stats
+     */
     public static function worker(int $tier = 1, ?int $standing = null, array $stats = []): User
     {
         $user = T::poster(0, $tier);
