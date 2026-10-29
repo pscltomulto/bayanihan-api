@@ -1,34 +1,54 @@
-name: Me
+name: Applications
 description: |-
 
-  The signed-in user's own profile.
+  Applying to tasks and choosing a worker.
 endpoints:
   -
     custom: []
     httpMethods:
       - GET
-    uri: api/v1/me
+    uri: 'api/v1/applications/{application_ulid}/photos/{sort}'
     metadata:
       custom: []
-      groupName: Me
-      groupDescription: |-
-
-        The signed-in user's own profile.
+      groupName: Applications
+      groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Show my profile'
+      title: 'Show an application photo'
       description: |-
-        The signed-in user's profile, including the phone, tier, the fields still
-        missing for tier 1, skills and the latest ID check status. Suspended users
-        can read it and see the reason.
-      authenticated: true
+        Served only through the 30-minute signed URL that the application
+        responses give to the poster and the applicant. No token is needed.
+      authenticated: false
       deprecated: false
     headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
+    urlParameters:
+      application_ulid:
+        custom: []
+        name: application_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      sort:
+        custom: []
+        name: sort
+        description: ''
+        required: true
+        example: '564'
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      application_ulid: architecto
+      sort: '564'
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -38,219 +58,118 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": {"status": "pending"}, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}'
+        content: '<binary>'
+        headers: []
+        description: 'The JPEG'
+      -
+        custom: []
+        status: 403
+        content: '{"message": "Invalid signature.", "code": "FORBIDDEN", "errors": {}}'
         headers: []
         description: ''
       -
         custom: []
-        status: 401
-        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    auth: []
     controller: null
     method: null
     route: null
   -
     custom: []
     httpMethods:
-      - POST
-    uri: api/v1/me/devices
+      - GET
+    uri: 'api/v1/tasks/{task_ulid}/applications'
     metadata:
       custom: []
-      groupName: Me
-      groupDescription: ''
+      groupName: Applications
+      groupDescription: |-
+
+        Applying to tasks and choosing a worker.
       subgroup: ''
       subgroupDescription: ''
-      title: 'Register a push device'
+      title: 'List the applicants'
       description: |-
-        Registers or refreshes the FCM token for push notices. At most 5 devices
-        per user; a sixth replaces the one seen least recently. A token registered
-        to another account moves to this one. Signing out removes the device registered
-        with that token. Suspended users may register.
+        Poster only. The whole list in one response (at most 16 rows). Workers
+        in good standing come first, then the chosen sort applies. sort:
+        best_match (default), rating, experience (jobs in this category, then all
+        jobs), nearest (no distance last) or earliest; ties go to who applied
+        first. status=active (default) lists pending and accepted; all adds not
+        selected. verified_only keeps ID-verified workers; min_rating keeps
+        workers rated that many stars or more.
       authenticated: true
       deprecated: false
     headers:
       Authorization: 'Bearer {YOUR_TOKEN}'
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      fcm_token:
+    urlParameters:
+      task_ulid:
         custom: []
-        name: fcm_token
-        description: 'The FCM registration token, at most 255 characters.'
+        name: task_ulid
+        description: 'The task ulid.'
         required: true
-        example: 'fK3x9Qv2RzM:APA91bHq7Lw0Ys5Dt8Nc4Ue1Ia6Ob3Pd9Gf2Hj5Kl8Mn0Bv7Cx4Zs1'
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
         type: string
         enumValues: []
         exampleWasSpecified: true
         nullable: false
         deprecated: false
-      platform:
+    cleanUrlParameters:
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters:
+      sort:
         custom: []
-        name: platform
-        description: 'Only android for now.'
-        required: true
-        example: android
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      app_version:
-        custom: []
-        name: app_version
-        description: 'The app version, at most 16 characters.'
+        name: sort
+        description: 'best_match, rating, experience, nearest or earliest.'
         required: false
-        example: 1.0.3
+        example: best_match
         type: string
         enumValues: []
         exampleWasSpecified: true
         nullable: true
         deprecated: false
-    cleanBodyParameters:
-      fcm_token: 'fK3x9Qv2RzM:APA91bHq7Lw0Ys5Dt8Nc4Ue1Ia6Ob3Pd9Gf2Hj5Kl8Mn0Bv7Cx4Zs1'
-      platform: android
-      app_version: 1.0.3
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"platform": "android", "app_version": "1.0.3", "last_seen_at": "2026-10-23T05:12:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The platform field is required.", "code": "VALIDATION_FAILED", "errors": {"platform": ["The platform field is required."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/me/verification
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Show my ID check'
-      description: 'The latest ID check and its review outcome, or data null if none was submitted.'
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"status": "rejected", "submitted_at": "2026-10-22T05:12:00Z", "reject_reason": "blurry", "reviewed_at": "2026-10-23T01:30:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 200
-        content: '{"data": null}'
-        headers: []
-        description: 'Never submitted'
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/me/tasks
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'List my posted tasks'
-      description: |-
-        Every task I posted, newest first, in any status and moderation state
-        (held and hidden included), with status and moderation on each card.
-        status filters by group: open, active (assigned, in progress, proof
-        submitted or disputed), completed or cancelled.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters:
       status:
         custom: []
         name: status
-        description: 'open, active, completed or cancelled.'
+        description: 'active or all.'
         required: false
-        example: open
+        example: active
         type: string
         enumValues: []
         exampleWasSpecified: true
         nullable: true
         deprecated: false
-      per_page:
+      verified_only:
         custom: []
-        name: per_page
-        description: '1 to 50, default 20.'
+        name: verified_only
+        description: 'Only ID-verified workers.'
         required: false
-        example: 20
+        example: false
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      min_rating:
+        custom: []
+        name: min_rating
+        description: '1 to 5.'
+        required: false
+        example: 4
         type: integer
         enumValues: []
         exampleWasSpecified: true
         nullable: true
         deprecated: false
-      cursor:
-        custom: []
-        name: cursor
-        description: 'The next_cursor of the previous page.'
-        required: false
-        example: null
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: true
-        deprecated: false
     cleanQueryParameters:
-      status: open
-      per_page: 20
+      sort: best_match
+      status: active
+      verified_only: false
+      min_rating: 4
     bodyParameters: []
     cleanBodyParameters: []
     fileParameters: []
@@ -258,7 +177,19 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": true, "created_at": "2026-10-26T03:14:00Z", "status": "open", "moderation": "clean"}], "meta": {"next_cursor": null, "per_page": 20}}'
+        content: '{"data": [{"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "distance_km": 0.6, "category_done": 3, "shortlisted": false, "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 21}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}], "meta": {"sort": "best_match", "count": 1, "shortlist_count": 0, "max_shortlist": 5}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
@@ -273,18 +204,160 @@ endpoints:
     custom: []
     httpMethods:
       - GET
-    uri: api/v1/me/jobs
+    uri: 'api/v1/applications/{ulid}'
     metadata:
       custom: []
-      groupName: Me
+      groupName: Applications
       groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'List my jobs'
+      title: 'Show an application'
       description: |-
-        Tasks where I am the accepted worker, newest first, with status on each
-        card. Tasks I only applied to are not listed. status filters by group:
-        active, completed or cancelled.
+        The applicant sees their own view (no distance, star or score); the
+        task's poster sees the applicant view with the worker block. Anyone else
+        gets 404.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      ulid:
+        custom: []
+        name: ulid
+        description: 'The application ulid.'
+        required: true
+        example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}'
+        headers: []
+        description: 'As the applicant'
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "distance_km": 0.6, "category_done": 3, "shortlisted": false, "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 21}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}'
+        headers: []
+        description: 'As the poster'
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: 'api/v1/applications/{application_ulid}/messages'
+    metadata:
+      custom: []
+      groupName: Applications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'List the questions'
+      description: |-
+        The questions between the poster and this applicant, oldest first, with
+        how many each side has asked. Both sides can still read them after the
+        pick.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      application_ulid:
+        custom: []
+        name: application_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      ulid:
+        custom: []
+        name: ulid
+        description: 'The application ulid.'
+        required: true
+        example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      application_ulid: architecto
+      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": [{"from": "worker", "body": "Pwede po ba 7am?", "created_at": "2026-10-28T05:20:00Z"}, {"from": "poster", "body": "Oo naman.", "created_at": "2026-10-28T05:31:00Z"}], "meta": {"poster_questions": 1, "worker_questions": 1, "max_questions": 3}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: api/v1/me/applications
+    metadata:
+      custom: []
+      groupName: Applications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'List my applications'
+      description: |-
+        Every task I applied to, newest first, in my own view. status filters by
+        group: active (pending or accepted) or closed (not selected, withdrawn,
+        expired or released).
       authenticated: true
       deprecated: false
     headers:
@@ -297,7 +370,7 @@ endpoints:
       status:
         custom: []
         name: status
-        description: 'active, completed or cancelled.'
+        description: 'active or closed.'
         required: false
         example: active
         type: string
@@ -337,113 +410,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 3, "applications_open": false, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z", "status": "assigned"}], "meta": {"next_cursor": null, "per_page": 20}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - PATCH
-    uri: api/v1/me
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: |-
-
-        The signed-in user's own profile.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Update my profile'
-      description: |-
-        Changes only the fields sent. When display_name, photo, barangay and bio
-        are all set, a tier 0 user becomes tier 1. A field that is already set
-        can't be blanked. Suspended users get 403.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      display_name:
-        custom: []
-        name: display_name
-        description: '2 to 40 characters.'
-        required: false
-        example: 'Maria Santos'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      bio:
-        custom: []
-        name: bio
-        description: 'At most 300 characters.'
-        required: false
-        example: 'Laundry and house cleaning, Poblacion area.'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      language:
-        custom: []
-        name: language
-        description: 'en or fil.'
-        required: false
-        example: fil
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      barangay:
-        custom: []
-        name: barangay
-        description: 'The key of an active barangay.'
-        required: false
-        example: poblacion
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-    cleanBodyParameters:
-      display_name: 'Maria Santos'
-      bio: 'Laundry and house cleaning, Poblacion area.'
-      language: fil
-      barangay: poblacion
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The display name field must be at least 2 characters.", "code": "VALIDATION_FAILED", "errors": {"display_name": ["The display name field must be at least 2 characters."]}}'
+        content: '{"data": [{"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}], "meta": {"next_cursor": null, "per_page": 20}}'
         headers: []
         description: ''
     responseFields: []
@@ -458,238 +425,657 @@ endpoints:
     custom: []
     httpMethods:
       - POST
-    uri: api/v1/me/photo
+    uri: 'api/v1/tasks/{task_ulid}/applications'
     metadata:
       custom: []
-      groupName: Me
+      groupName: Applications
       groupDescription: |-
 
-        The signed-in user's own profile.
+        Applying to tasks and choosing a worker.
       subgroup: ''
       subgroupDescription: ''
-      title: 'Upload my photo'
+      title: 'Apply to a task'
       description: |-
-        Replaces the profile photo (jpg, png or webp, at most 5 MB). The old photo
-        is deleted. Can complete tier 1. Suspended users get 403.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: multipart/form-data
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      photo:
-        custom: []
-        name: photo
-        description: 'The photo.'
-        required: true
-        example: null
-        type: file
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-    cleanBodyParameters: []
-    fileParameters:
-      photo: null
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0}, "created_at": "2026-10-23T05:12:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The photo field must be a file of type: jpg, jpeg, png, webp.", "code": "VALIDATION_FAILED", "errors": {"photo": ["The photo field must be a file of type: jpg, jpeg, png, webp."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - PUT
-    uri: api/v1/me/skills
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: |-
-
-        The signed-in user's own profile.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Set my skills'
-      description: |-
-        Replaces the skills with up to 5 active category keys; an empty list
-        clears them. Labels follow the user's language. Suspended users get 403.
+        Multipart form. Once per task, while it is open, clean, taking
+        applications and before its deadline; at most 15 pending applicants (the
+        15th closes applications as full). Phone numbers, links and emails in
+        the note are hidden. The optional lat and lng are used only to measure
+        the distance to the task's approximate point and are never stored.
+        Photos are re-encoded without EXIF and shown through 30-minute signed
+        URLs to you and the poster. 20 applies and withdrawals per user per hour.
       authenticated: true
       deprecated: false
     headers:
       Authorization: 'Bearer {YOUR_TOKEN}'
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      categories:
+    urlParameters:
+      task_ulid:
         custom: []
-        name: categories
-        description: 'Category keys, at most 5, no duplicates.'
+        name: task_ulid
+        description: 'The task ulid.'
         required: true
-        example:
-          - laundry
-          - errands
-        type: 'string[]'
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanBodyParameters:
-      categories:
-        - laundry
-        - errands
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": [{"key": "laundry", "label": "Paglalaba"}, {"key": "errands", "label": "Utos"}]}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The selected categories.1 is invalid.", "code": "VALIDATION_FAILED", "errors": {"categories.1": ["The selected categories.1 is invalid."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: api/v1/me/verification
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Submit my ID'
-      description: |-
-        Uploads a government ID photo and a selfie (jpg, png or webp, at most 8 MB
-        each) for an admin to review. Needs tier 1. The images are stored privately
-        and never returned. Suspended users get 403.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: multipart/form-data
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      id_type:
-        custom: []
-        name: id_type
-        description: 'One of philsys, drivers_license, passport, umid, postal, voters, other.'
-        required: true
-        example: philsys
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
         type: string
         enumValues: []
         exampleWasSpecified: true
         nullable: false
         deprecated: false
-      id_image:
+    cleanUrlParameters:
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      earliest_start_at:
         custom: []
-        name: id_image
-        description: 'A photo of the ID.'
+        name: earliest_start_at
+        description: 'When you can start, ISO 8601 with a zone; a time before now means now.'
         required: true
-        example: null
-        type: file
+        example: '2026-10-29T01:00:00Z'
+        type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
-      selfie:
+      note:
         custom: []
-        name: selfie
-        description: 'A selfie.'
-        required: true
+        name: note
+        description: 'A short note to the poster, at most 300 characters.'
+        required: false
+        example: 'Kaya ko po ito bukas ng umaga.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      lat:
+        custom: []
+        name: lat
+        description: 'Your latitude, sent with lng.'
+        required: false
+        example: 9.3068
+        type: number
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      lng:
+        custom: []
+        name: lng
+        description: 'Your longitude, sent with lat.'
+        required: false
+        example: 123.3054
+        type: number
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      photos:
+        custom: []
+        name: photos
+        description: 'Up to 3 photos of similar past work: jpg, png or webp, at most 5 MB each.'
+        required: false
         example: null
-        type: file
+        type: 'file[]'
         enumValues: []
         exampleWasSpecified: false
         nullable: false
         deprecated: false
     cleanBodyParameters:
-      id_type: philsys
-    fileParameters:
-      id_image: null
-      selfie: null
+      earliest_start_at: '2026-10-29T01:00:00Z'
+      note: 'Kaya ko po ito bukas ng umaga.'
+      lat: 9.3068
+      lng: 123.3054
+    fileParameters: []
     responses:
       -
         custom: []
         status: 201
-        content: '{"data": {"status": "pending", "submitted_at": "2026-10-23T05:12:00Z", "reject_reason": null, "reviewed_at": null}}'
+        content: '{"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [{"url": "http://localhost:8000/api/v1/applications/01JBG2A7K3M5N7P9Q1R3S5T7V9/photos/0?expires=1761620400&signature=3f1c...", "sort": 0}], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}'
         headers: []
         description: ''
       -
         custom: []
         status: 403
-        content: '{"message": "Your account tier does not allow this yet.", "code": "TIER_TOO_LOW", "errors": {}}'
+        content: '{"message": "You can''t apply again to a task you dropped out of.", "code": "RELEASED_FROM_TASK", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
       -
         custom: []
         status: 409
-        content: '{"message": "Your ID is already waiting for review.", "code": "VERIFICATION_PENDING", "errors": {}}'
+        content: '{"message": "You already applied to this task.", "code": "ALREADY_APPLIED", "errors": {"application": "01JBG2A7K3M5N7P9Q1R3S5T7V9"}}'
         headers: []
         description: ''
       -
         custom: []
         status: 409
-        content: '{"message": "Your ID is already verified.", "code": "ALREADY_VERIFIED", "errors": {}}'
+        content: '{"message": "This task is no longer taking applications.", "code": "APPLICATIONS_CLOSED", "errors": {"reason": "full"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "The deadline for this task has passed.", "code": "DEADLINE_PASSED", "errors": {}}'
         headers: []
         description: ''
       -
         custom: []
         status: 422
-        content: '{"message": "The id type field is required.", "code": "VALIDATION_FAILED", "errors": {"id_type": ["The id type field is required."]}}'
+        content: '{"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["note"]}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/tasks/{task_ulid}/applications/close'
+    metadata:
+      custom: []
+      groupName: Applications
+      groupDescription: |-
+
+        Applying to tasks and choosing a worker.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Close applications'
+      description: |-
+        Poster only, while the task is open. No one can apply after this, and it
+        can't be undone; you can still pick from the pending applicants. Closing
+        again answers 200 and changes nothing. 60 decisions per user per hour.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "status": "open", "applications_open": false, "applications_closed_reason": "poster_closed"}}'
+        headers: []
+        description: 'The task, as on GET /tasks/{ulid}, with applications_open false and applications_closed_reason poster_closed'
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This task can no longer be changed this way.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - DELETE
+    uri: 'api/v1/applications/{ulid}'
+    metadata:
+      custom: []
+      groupName: Applications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Withdraw my application'
+      description: |-
+        Only while it is pending. A retry answers 204 again and changes nothing.
+        A task closed as full opens again when a slot frees up. You can't apply
+        to the same task again. 20 applies and withdrawals per user per hour.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      ulid:
+        custom: []
+        name: ulid
+        description: 'The application ulid.'
+        required: true
+        example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 204
+        content: ''
+        headers: []
+        description: Withdrawn
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This application is no longer pending.", "code": "APPLICATION_NOT_PENDING", "errors": {"status": "accepted"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/applications/{application_ulid}/shortlist'
+    metadata:
+      custom: []
+      groupName: Applications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Star an applicant'
+      description: |-
+        Poster only, for a pending application while the task is open (also
+        after applications were closed). Send the value you want, so a retry
+        can't flip it back. At most 5 starred. The applicant never sees the
+        star. 60 decisions per user per hour.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      application_ulid:
+        custom: []
+        name: application_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      ulid:
+        custom: []
+        name: ulid
+        description: 'The application ulid.'
+        required: true
+        example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      application_ulid: architecto
+      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      shortlisted:
+        custom: []
+        name: shortlisted
+        description: 'true to star, false to remove the star.'
+        required: true
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      shortlisted: true
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "shortlisted": true, "shortlist_count": 1, "max_shortlist": 5}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "You have reached the limit for this.", "code": "LIMIT_REACHED", "errors": {"limit": "max_shortlist", "max": 5}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This application is no longer pending.", "code": "APPLICATION_NOT_PENDING", "errors": {"status": "withdrawn"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/applications/{application_ulid}/accept'
+    metadata:
+      custom: []
+      groupName: Applications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Pick this worker'
+      description: |-
+        Poster only, for a pending application while the task is open, clean and
+        before its deadline (also after applications were closed). The task is
+        assigned to the worker, every other pending applicant is told they were
+        not selected, and the exact pin becomes visible to the worker. No points
+        move. Sending the same pick again answers 200 and changes nothing. 60
+        decisions per user per hour.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      application_ulid:
+        custom: []
+        name: application_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      ulid:
+        custom: []
+        name: ulid
+        description: 'The application ulid.'
+        required: true
+        example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      application_ulid: architecto
+      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "status": "assigned", "applicant_count": 0, "applications_open": false, "applications_closed_reason": "accepted", "my_role": "poster", "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12}}}'
+        headers: []
+        description: 'The task, as on GET /tasks/{ulid}, now assigned with the worker block'
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This task can no longer be changed this way.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This application is no longer pending.", "code": "APPLICATION_NOT_PENDING", "errors": {"status": "withdrawn"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This task is under review.", "code": "TASK_UNDER_REVIEW", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "The deadline for this task has passed.", "code": "DEADLINE_PASSED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This worker can''t take tasks right now.", "code": "WORKER_UNAVAILABLE", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/applications/{application_ulid}/messages'
+    metadata:
+      custom: []
+      groupName: Applications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Ask a question'
+      description: |-
+        Before the pick, the poster and the applicant may each send up to 3
+        short messages. Phone numbers, links and emails are hidden. The other
+        side is told, without the text. 30 messages per user per hour.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      application_ulid:
+        custom: []
+        name: application_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      ulid:
+        custom: []
+        name: ulid
+        description: 'The application ulid.'
+        required: true
+        example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      application_ulid: architecto
+      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      body:
+        custom: []
+        name: body
+        description: 'At most 300 characters.'
+        required: true
+        example: 'Pwede po ba 7am?'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      body: 'Pwede po ba 7am?'
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 201
+        content: '{"data": {"from": "worker", "body": "Pwede po ba 7am?", "created_at": "2026-10-28T05:20:00Z"}, "meta": {"poster_questions": 0, "worker_questions": 1, "max_questions": 3}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "You have reached the limit for this.", "code": "LIMIT_REACHED", "errors": {"limit": "max_questions", "max": 3}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "Questions close once a worker is picked.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["body"]}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
