@@ -74,6 +74,9 @@ class ApplicationService
         $ulid = (string) Str::ulid();
         $paths = [];
 
+        // Unlocked first pass, so a refused apply never pays for decoding photos; repeated under the lock.
+        $this->ensureMayApply($worker, Task::query()->whereKey($task->id)->firstOrFail());
+
         try {
             foreach ($photos as $i => $photo) {
                 $path = "applications/{$ulid}/".Str::random(40).'.jpg';
@@ -319,39 +322,9 @@ class ApplicationService
     {
         $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
 
-        if ($worker->tier === Tier::PhoneVerified) {
-            throw new TierTooLow('Complete your profile before applying.');
-        }
-
-        if ($task->status !== TaskStatus::Open) {
-            throw $task->status === TaskStatus::Assigned
-                ? new ApplicationsClosed(ApplicationsClosedReason::Accepted)
-                : new InvalidTransition($task->status->value);
-        }
-
-        if ($task->moderation !== TaskModeration::Clean) {
-            throw new TaskUnderReview;
-        }
-
-        if (TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->exists()) {
-            throw new ReleasedFromTask;
-        }
-
-        $existing = Application::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->value('ulid');
-
-        if ($existing !== null) {
-            throw new AlreadyApplied((string) $existing);
-        }
-
-        if (! $task->applications_open) {
-            throw new ApplicationsClosed($task->applications_closed_reason ?? ApplicationsClosedReason::PosterClosed);
-        }
+        $this->ensureMayApply($worker, $task);
 
         $now = now();
-
-        if ($task->deadline_at->lessThanOrEqualTo($now)) {
-            throw new DeadlinePassed;
-        }
 
         $start = $this->earliestStart($data['earliest_start_at'], $task, $now);
         $note = $this->note($data['note'] ?? null);
@@ -399,6 +372,41 @@ class ApplicationService
         }
 
         return $application->setRelation('task', $task)->load('photos');
+    }
+
+    private function ensureMayApply(User $worker, Task $task): void
+    {
+        if ($worker->tier === Tier::PhoneVerified) {
+            throw new TierTooLow('Complete your profile before applying.');
+        }
+
+        if ($task->status !== TaskStatus::Open) {
+            throw $task->status === TaskStatus::Assigned
+                ? new ApplicationsClosed(ApplicationsClosedReason::Accepted)
+                : new InvalidTransition($task->status->value);
+        }
+
+        if ($task->moderation !== TaskModeration::Clean) {
+            throw new TaskUnderReview;
+        }
+
+        if (TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->exists()) {
+            throw new ReleasedFromTask;
+        }
+
+        $existing = Application::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->value('ulid');
+
+        if ($existing !== null) {
+            throw new AlreadyApplied((string) $existing);
+        }
+
+        if (! $task->applications_open) {
+            throw new ApplicationsClosed($task->applications_closed_reason ?? ApplicationsClosedReason::PosterClosed);
+        }
+
+        if ($task->deadline_at->lessThanOrEqualTo(now())) {
+            throw new DeadlinePassed;
+        }
     }
 
     /**

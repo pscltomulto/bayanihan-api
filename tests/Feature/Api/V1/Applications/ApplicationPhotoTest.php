@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ApplicationsClosedReason;
 use App\Models\Application;
 use App\Models\ApplicationPhoto;
 use App\Models\Task;
@@ -217,4 +218,14 @@ it('issues no url to anyone but the poster and the applicant', function () {
 
     assertErrorShape(A::show($stranger, $applicationUlid), 404, 'NOT_FOUND');
     assertErrorShape(A::applicants($stranger, $task), 403, 'FORBIDDEN');
+});
+
+it('refuses an apply to a closed task before reading any photo (code LOW-7)', function () {
+    $task = A::task(T::poster(0), ['applications_open' => false, 'applications_closed_reason' => ApplicationsClosedReason::PosterClosed]);
+    $unreadable = UploadedFile::fake()->createWithContent('work.jpg', "\xFF\xD8\xFF\xE0".str_repeat("\0", 64));
+
+    $response = applyWithPhotos(A::worker(), $task, [$unreadable]);
+
+    assertErrorShape($response, 409, 'APPLICATIONS_CLOSED');
+    expect(Storage::disk('applications')->allFiles())->toBe([]);
 });
