@@ -12,6 +12,21 @@ use Tests\Support\WalletFixtures as W;
 
 beforeEach(fn () => A::boot());
 
+/*
+| Owner rule 2026-10-29: only pending and not_selected applications count, a
+| cancel within an hour of every counted application is free unless the poster
+| starred or asked any applicant, and a reopen alone never costs the poster.
+| Applications that should count are therefore made two hours old.
+*/
+
+/**
+ * @return array<string, mixed>
+ */
+function settled(): array
+{
+    return ['created_at' => now()->subHours(2)];
+}
+
 it('costs nothing to cancel a task nobody applied to and that was never reopened', function () {
     $task = A::lockedTask();
 
@@ -23,7 +38,7 @@ it('costs nothing to cancel a task nobody applied to and that was never reopened
 
 it('lowers the poster by 10 and notifies them when a pending application exists', function () {
     $task = A::lockedTask();
-    A::pendingApplicants($task, 1);
+    A::pendingApplicants($task, 1, settled());
 
     T::cancel($task->poster, $task)->assertOk();
 
@@ -37,27 +52,100 @@ it('lowers the poster by 10 and notifies them when a pending application exists'
         ->and($notices->sole()['data']['body'])->toBe('You cancelled a task people had applied to. Your standing is now 90 of 100.');
 });
 
-it('counts an application of any status: withdrawn, released, expired and not_selected cost 10 too (:dataset)', function (ApplicationStatus $status) {
+it('counts a not_selected application like a pending one', function () {
     $task = A::lockedTask();
-    A::application($task, A::worker(), ['status' => $status, 'decided_at' => now()]);
+    A::application($task, A::worker(), ['status' => ApplicationStatus::NotSelected, 'decided_at' => now()] + settled());
 
     T::cancel($task->poster, $task)->assertOk();
 
     expect(A::standing($task->poster))->toBe(90);
-})->with([ApplicationStatus::Withdrawn, ApplicationStatus::Released, ApplicationStatus::Expired, ApplicationStatus::NotSelected]);
+});
 
-it('costs 10 to cancel a reopened task with no application left', function () {
+it('never counts a withdrawn, released or expired application (:dataset)', function (ApplicationStatus $status) {
+    $task = A::lockedTask();
+    A::application($task, A::worker(), ['status' => $status, 'decided_at' => now()] + settled());
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(100)
+        ->and(A::noticeCount(null, 'standing_lowered'))->toBe(0);
+})->with([ApplicationStatus::Withdrawn, ApplicationStatus::Released, ApplicationStatus::Expired]);
+
+it('costs nothing to cancel a reopened task with no application left, since a reopen alone never costs the poster', function () {
     $task = A::lockedTask(attributes: ['reopen_count' => 1]);
 
     T::cancel($task->poster, $task)->assertOk();
 
-    expect(A::standing($task->poster))->toBe(90)
-        ->and(A::noticeCount($task->poster, 'standing_lowered'))->toBe(1);
+    expect(A::standing($task->poster))->toBe(100)
+        ->and(A::noticeCount($task->poster, 'standing_lowered'))->toBe(0);
+});
+
+it('costs 10 to cancel a reopened task with a waiting applicant past the grace period', function () {
+    $task = A::lockedTask(attributes: ['reopen_count' => 1]);
+    A::pendingApplicants($task, 1, settled());
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(90);
+});
+
+it('costs nothing when a ghost applicant applied and withdrew', function () {
+    $task = A::lockedTask();
+    [[$worker, $application]] = A::pendingApplicants($task, 1, settled());
+    A::withdrawApplication($worker, $application)->assertNoContent();
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(100)
+        ->and(A::noticeCount(null, 'standing_lowered'))->toBe(0);
+});
+
+it('applies the one-hour grace to an untouched applicant (:dataset)', function (int $minutes, int $standing) {
+    $task = A::lockedTask();
+    A::pendingApplicants($task, 1, ['created_at' => now()->subMinutes($minutes)]);
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe($standing);
+})->with([
+    'waiting 59 minutes is free' => [59, 100],
+    'waiting 61 minutes costs 10' => [61, 90],
+]);
+
+it('ends the grace once the poster starred or asked any applicant (:dataset)', function (array $interaction) {
+    $task = A::lockedTask();
+    A::pendingApplicants($task, 1, ['created_at' => now()->subMinutes(10)] + $interaction);
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(90);
+})->with([
+    'starred' => [['shortlisted' => true]],
+    'messaged by the poster' => [['poster_questions' => 1]],
+]);
+
+it('keeps the grace when only the applicant sent a question', function () {
+    $task = A::lockedTask();
+    A::pendingApplicants($task, 1, ['created_at' => now()->subMinutes(10), 'worker_questions' => 1]);
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(100);
+});
+
+it('costs 10 when one counted applicant is past the grace and another is fresh', function () {
+    $task = A::lockedTask();
+    A::pendingApplicants($task, 1, ['created_at' => now()->subMinutes(5)]);
+    A::pendingApplicants($task, 1, settled());
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(90);
 });
 
 it('costs 10 once however many applications there are', function () {
     $task = A::lockedTask();
-    A::pendingApplicants($task, 4);
+    A::pendingApplicants($task, 4, settled());
     A::application($task, A::worker(), ['status' => ApplicationStatus::Withdrawn, 'decided_at' => now()]);
 
     T::cancel($task->poster, $task)->assertOk();
@@ -68,7 +156,7 @@ it('costs 10 once however many applications there are', function () {
 
 it('costs 10 for a held task with an application', function () {
     $task = A::lockedTask(attributes: ['moderation' => TaskModeration::Held]);
-    A::pendingApplicants($task, 1);
+    A::pendingApplicants($task, 1, settled());
 
     T::cancel($task->poster, $task)->assertOk();
 
@@ -77,7 +165,7 @@ it('costs 10 for a held task with an application', function () {
 
 it('penalises nothing on a replayed cancel: no second penalty and no second notice', function () {
     $task = A::lockedTask();
-    A::pendingApplicants($task, 1);
+    A::pendingApplicants($task, 1, settled());
     T::cancel($task->poster, $task)->assertOk();
 
     T::cancel($task->poster, $task)->assertOk();
@@ -101,7 +189,7 @@ it('floors the standing at 0 and still notifies', function () {
     $poster = T::poster(1000);
     A::setStanding($poster, 5);
     $task = A::lockedTask($poster);
-    A::pendingApplicants($task, 1);
+    A::pendingApplicants($task, 1, settled());
 
     T::cancel($poster, $task)->assertOk();
 
@@ -115,7 +203,7 @@ it('moves the poster other open tasks to the new band after commit, and the feed
     $cancelled = A::lockedTask($poster);
     $kept = A::lockedTask($poster, 300, ['created_at' => now()->subMinute()]);
     $steady = A::task(A::worker(), ['created_at' => now()->subDay()]);
-    A::pendingApplicants($cancelled, 1);
+    A::pendingApplicants($cancelled, 1, settled());
     $feed = fn () => array_column(T::get(T::viewer(), '/api/v1/tasks', ['sort' => 'newest'])->assertOk()->json('data'), 'ulid');
     expect($feed())->toBe([$cancelled->ulid, $kept->ulid, $steady->ulid]);
 
@@ -129,7 +217,7 @@ it('moves the poster other open tasks to the new band after commit, and the feed
 
 it('still refunds the whole escrow in one balanced group alongside the penalty, with ledger:check clean', function () {
     $task = A::lockedTask();
-    A::pendingApplicants($task, 2);
+    A::pendingApplicants($task, 2, settled());
 
     T::cancel($task->poster, $task)->assertOk();
 
@@ -141,7 +229,7 @@ it('still refunds the whole escrow in one balanced group alongside the penalty, 
 
 it('commits the penalty and the refund together: a failing refund leaves the standing, the applications and the task as they were', function () {
     $task = A::lockedTask();
-    [[, $application]] = A::pendingApplicants($task, 1);
+    [[, $application]] = A::pendingApplicants($task, 1, settled());
     $state = W::state();
     DB::beforeExecuting(function (string $sql) {
         if (str_contains(strtolower($sql), 'insert into `ledger_entries`')) {
@@ -161,7 +249,7 @@ it('commits the penalty and the refund together: a failing refund leaves the sta
 it('does not touch the applicants standing and leaves a poster with no applications unpenalised on a second task', function () {
     $poster = T::poster(2000);
     $withApplicants = A::lockedTask($poster);
-    [[$worker]] = A::pendingApplicants($withApplicants, 1);
+    [[$worker]] = A::pendingApplicants($withApplicants, 1, settled());
     $empty = A::lockedTask($poster);
 
     T::cancel($poster, $withApplicants)->assertOk();

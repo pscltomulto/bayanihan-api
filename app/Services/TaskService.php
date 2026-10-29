@@ -33,6 +33,7 @@ use App\Notifications\TaskNotice;
 use App\Support\Geo;
 use App\Support\JpegImage;
 use App\Support\Settings;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,8 @@ class TaskService
     public const PHOTO_MAX_SIDE = 1600;
 
     public const REUSE_RADIUS_M = 50;
+
+    public const CANCEL_GRACE_MINUTES = 60;
 
     public function __construct(
         private readonly WalletService $wallets,
@@ -177,8 +180,8 @@ class TaskService
 
     /**
      * The poster cancels an open task (held included) and gets the whole escrow
-     * back; pending applications expire (decision 0005 #16). A task that had
-     * any application or was reopened costs the poster standing. A repeat of a
+     * back; pending applications expire (decision 0005 #16) and the poster may
+     * lose standing (cancelCostsStanding). A repeat of a
      * cancel that already went through writes nothing (decision 0004 #2); any
      * other status is an invalid transition.
      */
@@ -206,10 +209,12 @@ class TaskService
                 'shortlist_count' => 0,
             ]);
 
-            $pending = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Pending)->orderBy('id')->lockForUpdate()->get();
+            $applications = Application::query()->where('task_id', $task->id)->orderBy('id')->lockForUpdate()->get();
+            $pending = $applications->where('status', ApplicationStatus::Pending);
+            $penalise = $this->cancelCostsStanding($applications, $now);
             Application::query()->whereIn('id', $pending->pluck('id'))->update(['status' => ApplicationStatus::Expired, 'decided_at' => $now, 'updated_at' => $now]);
 
-            if ($task->reopen_count > 0 || Application::query()->where('task_id', $task->id)->exists()) {
+            if ($penalise) {
                 $this->standing->penalise($task->poster_id, StandingReason::PosterCancelled, $task);
             }
 
@@ -300,6 +305,28 @@ class TaskService
 
             return $released->setRelation('task', $task->refresh())->load('photos');
         }, 3);
+    }
+
+    /**
+     * Owner rule (decision 0005, 2026-10-29): only applicants still waiting
+     * (pending or not selected) count, and a cancel within the grace period of
+     * every one of them is free unless the poster already starred or asked any
+     * applicant of this task.
+     *
+     * @param  Collection<int, Application>  $applications
+     */
+    private function cancelCostsStanding(Collection $applications, Carbon $now): bool
+    {
+        $counted = $applications->filter(fn (Application $a) => in_array($a->status, [ApplicationStatus::Pending, ApplicationStatus::NotSelected], true));
+
+        if ($counted->isEmpty()) {
+            return false;
+        }
+
+        $interacted = $applications->contains(fn (Application $a) => $a->shortlisted || $a->poster_questions > 0);
+        $graceStart = $now->copy()->subMinutes(self::CANCEL_GRACE_MINUTES);
+
+        return $interacted || $counted->contains(fn (Application $a) => $a->created_at === null || $a->created_at->lessThanOrEqualTo($graceStart));
     }
 
     /**

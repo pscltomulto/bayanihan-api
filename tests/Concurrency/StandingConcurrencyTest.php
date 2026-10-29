@@ -122,8 +122,9 @@ it('lands both when a poster cancels two tasks that both had applicants at once:
         $poster = T::poster(2000);
         $one = A::lockedTask($poster);
         $two = A::lockedTask($poster);
-        A::pendingApplicants($one, 1);
-        A::pendingApplicants($two, 1);
+        // Past the owner's one-hour cancel grace (2026-10-29).
+        A::pendingApplicants($one, 1, ['created_at' => now()->subHours(2)]);
+        A::pendingApplicants($two, 1, ['created_at' => now()->subHours(2)]);
         $token = AuthFixtures::token($poster);
 
         return [[$poster, $one, $two], [['cancel', $token, $one->ulid], ['cancel', $token, $two->ulid]]];
@@ -143,7 +144,7 @@ it('lands both without a deadlock when a worker drops out of a task while cancel
         $user = A::worker();
         [$assigned] = A::assigned(T::poster(1000), $user, [], 1);
         $own = A::lockedTask($user, 300);
-        A::pendingApplicants($own, 2);
+        A::pendingApplicants($own, 2, ['created_at' => now()->subHours(2)]);
         $remaining = A::lockedTask($user, 300);
         $token = AuthFixtures::token($user);
 

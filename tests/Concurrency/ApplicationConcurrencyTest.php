@@ -102,7 +102,8 @@ it('answers both of two accepts of the same application with 200, bumps the vers
 it('lets exactly one of an accept and a cancel succeed, and the poster is penalised once only if the cancel won', function () {
     [$context, $results] = TaskRace::overlapping(function () {
         $task = A::lockedTask();
-        $pairs = A::pendingApplicants($task, 2);
+        // Past the owner's one-hour cancel grace (2026-10-29), so a winning cancel costs standing.
+        $pairs = A::pendingApplicants($task, 2, ['created_at' => now()->subHours(2)]);
         $token = AuthFixtures::token($task->poster);
 
         return [[$task, $pairs], [['accept', $token, $pairs[0][1]->ulid], ['cancel', $token, $task->ulid]]];
@@ -240,6 +241,8 @@ it('lets the worker withdraw win over a poster cancel on an assigned task, in ei
         $poster = T::poster(1000);
         $worker = A::worker();
         [$task] = A::assigned($poster, $worker, [], 1);
+        // Past the owner's one-hour cancel grace (2026-10-29): the restored applicant counts if the cancel wins.
+        Application::query()->where('task_id', $task->id)->update(['created_at' => now()->subHours(2)]);
 
         return [[$task, $worker, $poster], [['withdraw-task', AuthFixtures::token($worker), $task->ulid], ['cancel', AuthFixtures::token($poster), $task->ulid]]];
     }, fn () => $this->truncateTablesForAllConnections());
