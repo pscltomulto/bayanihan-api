@@ -191,3 +191,84 @@ it('masks the part of a newer message that completes a number split across messa
         ->and($masker->maskAcross(['Kaya ko po'], 'Bukas 7am'))->toBe('Bukas 7am')
         ->and($masker->maskAcross([], 'Text 0917 000 1234'))->toBe('Text [number hidden]');
 });
+
+/*
+| Fix round 2 (code M3 re-review): every string below must be masked.
+*/
+
+dataset('round 2 numbers', [
+    'zero-width joiners between digits' => ["0\u{200D}9\u{200D}1\u{200D}7\u{200D}1\u{200D}2\u{200D}3\u{200D}4\u{200D}5\u{200D}6\u{200D}7"],
+    'negative circled sans-serif digits' => ['➓➒➀➆➀➁➂➃➄➅➆'],
+    'circled digits with ⓿ and ❶' => ['⓿❾❶❼❶❷❸❹❺❻❼'],
+    'parenthesised digits' => ['⑼⑴⑺⑴⑵⑶⑷⑸⑹⑺'],
+    'digits with a full stop' => ['⒐⒈⒎⒈⒉⒊⒋⒌⒍⒎'],
+    'colons' => ['0917:123:4567'],
+    'hashes' => ['0917#123#4567'],
+    'semicolons' => ['0917;123;4567'],
+    'equals signs' => ['0917=123=4567'],
+    'apostrophes' => ["0917'123'4567"],
+    'emoji' => ['0917😀123😀4567'],
+    'single letters' => ['0917 x 123 x 4567'],
+    'mobile before php' => ['09171234567 php'],
+    'mobile before pesos' => ['09171234567 pesos'],
+    'mobile glued to php' => ['0917.123.4567php'],
+    'P before a mobile' => ['P09171234567'],
+    'p and commas' => ['p 0917,123,4567'],
+    'peso sign and dots' => ['₱0917.123.4567'],
+    'thousands-style mobile' => ['09,171,234,567'],
+    'date-style dashes' => ['09-17-1234-567'],
+    'date-style slashes' => ['09/17/1234/567'],
+    'ISO-style dashes' => ['0917-12-34-567'],
+    'time-style colons' => ['09:17:12:34:567'],
+    'run-together English words' => ['zeronineoneseven onetwothree fourfivesixseven'],
+    'Spanish words with cero, nuebe and siete' => ['cero nuebe uno siete uno dos tres cuatro cinco seis siete'],
+]);
+
+it('hides a round 2 number (:dataset)', function (string $text) {
+    $masked = (new ContactMasker)->mask($text);
+
+    expect($masked)->toContain('[number hidden]')
+        ->and(preg_replace('/\[number hidden\]/', '', $masked))->not->toMatch('/\p{Nd}{3}/u');
+})->with('round 2 numbers');
+
+it('keeps the price, time and date in an ordinary sentence', function () {
+    $text = 'bayad 1,500 pesos sa 3:00 pm 2026-10-30';
+
+    expect((new ContactMasker)->mask($text))->toBe($text);
+});
+
+it('joins digit skeletons across messages, so a leading letter does not break the number', function () {
+    expect((new ContactMasker)->maskAcross(['0917 12'], 'x 34567'))->toBe('x [number hidden]');
+});
+
+dataset('round 2 handles', [
+    'my fb is' => ['my fb is juandc88', 'my fb is [contact hidden]'],
+    'fb ko' => ['fb ko juandc88', 'fb ko [contact hidden]'],
+    'FB slash' => ['FB/juandc88', 'FB/[contact hidden]'],
+    'facebook' => ['facebook juandc88', 'facebook [contact hidden]'],
+    'insta' => ['insta juandc88', 'insta [contact hidden]'],
+    'instagram' => ['instagram juandc88', 'instagram [contact hidden]'],
+    'tiktok' => ['tiktok juandc88', 'tiktok [contact hidden]'],
+    'bare at handle' => ['add me @juandc88', 'add me [contact hidden]'],
+]);
+
+it('hides a round 2 handle (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 2 handles');
+
+it('keeps filler phrases after a platform name (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe($text);
+})->with(['fb ko lang', 'ig na lang po', 'May fb page po kami', 'my fb is down']);
+
+dataset('round 2 emails and links', [
+    'email without a TLD' => ['juan.delacruz88@gmail', '[email hidden]'],
+    'yahoo without a TLD' => ['x@yahoo', '[email hidden]'],
+    'fullwidth at and dot' => ['juan＠gmail．com', '[email hidden]'],
+    'fullwidth link' => ['ｆａｃｅｂｏｏｋ．ｃｏｍ/x', '[link hidden]'],
+    'spaced dots' => ['facebook . com / x', '[link hidden]'],
+    'dot and slash words' => ['facebook dot com slash x', '[link hidden]'],
+]);
+
+it('hides a round 2 email or link (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 2 emails and links');

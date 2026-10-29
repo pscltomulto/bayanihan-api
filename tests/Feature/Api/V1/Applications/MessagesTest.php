@@ -280,3 +280,28 @@ it('does not join the other side\'s messages into a number', function () {
 
     expect(A::message($worker, $application, '000 12 po')->assertCreated()->json('data.body'))->toBe('000 12 po');
 });
+
+it('masks a disguised contact sent as a question and stores only the masked text (:dataset)', function (string $body, string $placeholder) {
+    [, $worker, $application] = messageWorld();
+
+    $response = A::message($worker, $application, $body)->assertCreated();
+
+    expect($response->json('data.body'))->toContain($placeholder)
+        ->and(DB::table('application_messages')->value('body'))->toContain($placeholder)
+        ->and(DB::table('application_messages')->value('body'))->not->toMatch('/\p{Nd}{3}/u');
+})->with([
+    'colons' => ['0917:123:4567', '[number hidden]'],
+    'emoji separators' => ['0917😀123😀4567', '[number hidden]'],
+    'mobile before pesos' => ['09171234567 pesos', '[number hidden]'],
+    'run-together words' => ['zeronineoneseven onetwothree fourfivesixseven', '[number hidden]'],
+    'fb handle' => ['my fb is juandc88', '[contact hidden]'],
+    'email without a TLD' => ['juan.delacruz88@gmail', '[email hidden]'],
+]);
+
+it('hides a number completed in a later question after a leading letter', function () {
+    [, $worker, $application] = messageWorld();
+
+    A::message($worker, $application, '0917 12')->assertCreated();
+
+    expect(A::message($worker, $application, 'x 34567')->assertCreated()->json('data.body'))->toBe('x [number hidden]');
+});

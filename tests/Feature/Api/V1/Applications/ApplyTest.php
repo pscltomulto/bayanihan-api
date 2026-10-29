@@ -277,3 +277,18 @@ it('never lists the review word as a block: a review word is let through', funct
 
     expect(Application::query()->where('worker_id', $worker->id)->value('note'))->toBe('I have a maybeword here');
 });
+
+it('masks a disguised contact in the apply note (:dataset)', function (string $note, string $placeholder) {
+    $worker = A::worker();
+
+    $response = A::apply($worker, applyTask(), ['note' => $note])->assertCreated();
+
+    expect($response->json('data.note'))->toContain($placeholder)
+        ->and(Application::query()->where('worker_id', $worker->id)->value('note'))->not->toMatch('/\p{Nd}{3}/u');
+})->with([
+    'semicolons' => ['Tawag 0917;123;4567 po', '[number hidden]'],
+    'peso sign before a mobile' => ['₱0917.123.4567', '[number hidden]'],
+    'Spanish words' => ['cero nuebe uno siete uno dos tres cuatro cinco seis siete', '[number hidden]'],
+    'bare handle' => ['add me @juandc88', '[contact hidden]'],
+    'fullwidth link' => ['ｆａｃｅｂｏｏｋ．ｃｏｍ/x', '[link hidden]'],
+]);

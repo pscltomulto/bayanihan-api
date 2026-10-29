@@ -2,15 +2,15 @@
 
 namespace App\Services;
 
+use IntlChar;
 use InvalidArgumentException;
 use Normalizer;
 
 /**
  * Hides phone numbers, links, emails and social handles in notes and
- * messages (decision 0005 #8). The number pass reads each piece of the text in
- * a normalized form (NFKC, any decimal digit, O/l/I next to digits, spelled-out
- * digits), so disguised numbers are found while the rest of the text stays as
- * written.
+ * messages (decision 0005 #8). Every pass reads each grapheme in a normalized
+ * form (NFKC without marks or format characters, numeric symbols as digits),
+ * so disguised contacts are found while the text that stays is as written.
  */
 class ContactMasker
 {
@@ -22,40 +22,42 @@ class ContactMasker
 
     public const CONTACT = '[contact hidden]';
 
-    private const EMAIL_PATTERN = '/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/u';
-
     private const SPELLED_AT = '(?:\s*[\(\[\{]\s*at\s*[\)\]\}]\s*|\s+at\s+)';
 
     private const SPELLED_DOT = '(?:\s*[\(\[\{]\s*dot\s*[\)\]\}]\s*|\s+dot\s+|\.)';
 
-    private const DISGUISED_EMAIL_PATTERN = '/[\p{L}\p{N}._%+-]+'.self::SPELLED_AT.'[\p{L}\p{N}-]+(?:'.self::SPELLED_DOT.'[\p{L}\p{N}-]+)*'.self::SPELLED_DOT.'(?:com|net|org|ph|edu|gov|co|io|me)\b/iu';
+    private const EMAIL_PATTERNS = [
+        '/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*/u',
+        '/[\p{L}\p{N}._%+-]+'.self::SPELLED_AT.'[\p{L}\p{N}-]+(?:'.self::SPELLED_DOT.'[\p{L}\p{N}-]+)*'.self::SPELLED_DOT.'(?:com|net|org|ph|edu|gov|co|io|me)\b/iu',
+    ];
 
     private const LINK_END = '(?=[.,!?;:)\]\'"]*(?:\s|$))';
 
-    private const LINK_PATTERN = '/(?:\bhttps?:\/\/|\bwww\.)[^\s\'"]+?'.self::LINK_END
-        .'|\b(?:[a-z0-9-]+\.)+(?:com|net|org|ph|me|ly|io|co|gl|gg|to|app|info|biz|xyz|link)\b(?:\/[^\s\'"]*?)?'.self::LINK_END.'/iu';
-
-    private const HANDLE_PATTERN = '/\b(fb|ig|viber|whatsapp|telegram|tg|messenger)\b(\s*[:-]?\s*)(@?[A-Za-z0-9._]{3,30})/iu';
-
-    private const NOT_HANDLES = ['page', 'account', 'acct', 'group', 'ako', 'niya', 'nila', 'lang', 'nalang', 'only', 'call', 'chat', 'message', 'kay', 'number', 'num', 'para', 'din', 'rin', 'messenger', 'viber', 'whatsapp', 'telegram'];
-
-    /** Spans that look like numbers but are dates, times, prices or thousands. */
-    private const NOT_PHONES = [
-        '/\d{4}-\d{1,2}-\d{1,2}(?:[T ]\d{1,2}:\d{2}(?::\d{2})?)?/u',
-        '/(?<!\d)\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}(?!\d)/u',
-        '/(?<!\d)\d{1,2}:\d{2}(?!\d)/u',
-        '/(?:₱|\bphp\b|\bp)\s?\d[\d,.]*/iu',
-        '/\d[\d,.]*\s?(?:pesos?|php)\b/iu',
-        '/(?<![\d,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])/u',
+    private const LINK_PATTERNS = [
+        '/(?:\bhttps?:\/\/|\bwww\.)[^\s\'"]+?'.self::LINK_END
+            .'|\b(?:[a-z0-9-]+\.)+(?:com|net|org|ph|me|ly|io|co|gl|gg|to|app|info|biz|xyz|link)\b(?:\/[^\s\'"]*?)?'.self::LINK_END.'/iu',
+        '/\b[a-z0-9-]+(?:(?:\s*\.\s*|\s+dot\s+)[a-z0-9-]+)*(?:\s*\.\s*|\s+dot\s+)(?:com|net|org|ph)\b(?:\s*(?:\/|\bslash\b)\s*[^\s\'"\[]+)?/iu',
     ];
+
+    private const HANDLE_PATTERN = '/\b(?:fb|facebook|ig|insta|instagram|tiktok|messenger|telegram|tg|viber|whatsapp)\b\s*[:\/-]?\s*(?:(?:is|ko|me|ni|po)\s+)?(@?[A-Za-z0-9._]{3,30})/iu';
+
+    private const BARE_HANDLE_PATTERN = '/(?<![\p{L}\p{N}_.@])@[A-Za-z0-9._]{3,30}/u';
+
+    private const NOT_HANDLES = ['page', 'account', 'acct', 'group', 'ako', 'niya', 'nila', 'lang', 'nalang', 'only', 'call', 'chat', 'message', 'kay', 'number', 'num', 'para', 'din', 'rin', 'down', 'not', 'the', 'and', 'messenger', 'viber', 'whatsapp', 'telegram', 'facebook', 'instagram', 'tiktok', 'insta'];
 
     private const SPELLED_DIGITS = [
-        'zero' => 0, 'sero' => 0, 'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9,
+        'zero' => 0, 'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9,
         'isa' => 1, 'dalawa' => 2, 'tatlo' => 3, 'apat' => 4, 'lima' => 5, 'anim' => 6, 'pito' => 7, 'walo' => 8, 'siyam' => 9,
-        'usa' => 1, 'duha' => 2, 'tulo' => 3, 'upat' => 4, 'unom' => 6,
-        'uno' => 1, 'dos' => 2, 'tres' => 3, 'kwatro' => 4, 'kuwatro' => 4, 'kuatro' => 4, 'singko' => 5, 'sinko' => 5, 'sais' => 6, 'seis' => 6,
-        'siyete' => 7, 'syete' => 7, 'otso' => 8, 'ocho' => 8, 'nuwebe' => 9, 'nueve' => 9,
+        'usa' => 1, 'duha' => 2, 'tulo' => 3, 'upat' => 4, 'unom' => 6, 'anum' => 6,
+        'sero' => 0, 'cero' => 0, 'uno' => 1, 'dos' => 2, 'tres' => 3, 'kwatro' => 4, 'kuwatro' => 4, 'kuatro' => 4, 'cuatro' => 4,
+        'singko' => 5, 'sinko' => 5, 'cinco' => 5, 'sais' => 6, 'seis' => 6, 'siyete' => 7, 'syete' => 7, 'siete' => 7,
+        'otso' => 8, 'ocho' => 8, 'nuwebe' => 9, 'nueve' => 9, 'nuebe' => 9, 'nwebe' => 9,
     ];
+
+    private const LOOK_ALIKES = ['o' => '0', 'O' => '0', 'l' => '1', 'I' => '1'];
+
+    /** A Philippine mobile number anywhere in a run's digits beats every exclusion below. */
+    private const MOBILE = '/(?:63|0)9\d{9}/';
 
     private const MIN_DIGITS = 7;
 
@@ -67,18 +69,26 @@ class ContactMasker
     /** A run that joins pieces with a slash must be a mobile-length number, so "Lot 12/345/6789" stays. */
     private const MIN_DIGITS_ACROSS_SLASH = 10;
 
+    private const MAX_PRICE_DIGITS = 7;
+
     public function mask(string $text): string
     {
-        $this->ensureUtf8($text);
+        if (! mb_check_encoding($text, 'UTF-8')) {
+            throw new InvalidArgumentException('Text is not valid UTF-8.');
+        }
 
-        $text = $this->replace(self::EMAIL_PATTERN, fn () => self::EMAIL, $text);
-        $text = $this->replace(self::DISGUISED_EMAIL_PATTERN, fn () => self::EMAIL, $text);
-        $text = $this->replace(self::LINK_PATTERN, fn () => self::LINK, $text);
-        $text = $this->maskNumbers($text, 0);
+        foreach (self::EMAIL_PATTERNS as $pattern) {
+            $text = $this->maskMatches($text, $pattern, self::EMAIL);
+        }
 
-        return $this->replace(self::HANDLE_PATTERN, function (array $m): string {
-            return in_array(strtolower(ltrim($m[3], '@')), self::NOT_HANDLES, true) ? $m[0] : $m[1].$m[2].self::CONTACT;
-        }, $text);
+        foreach (self::LINK_PATTERNS as $pattern) {
+            $text = $this->maskMatches($text, $pattern, self::LINK);
+        }
+
+        $text = $this->replaceRanges($text, $this->numberRanges($text), 0, self::NUMBER);
+        $text = $this->maskMatches($text, self::HANDLE_PATTERN, self::CONTACT, 1, self::NOT_HANDLES);
+
+        return $this->maskMatches($text, self::BARE_HANDLE_PATTERN, self::CONTACT);
     }
 
     /**
@@ -96,34 +106,80 @@ class ContactMasker
         }
 
         $prefix = implode("\n", $previous)."\n";
+        $from = strlen($prefix);
+        $ranges = [];
 
-        return substr($this->maskNumbers($prefix.$text, strlen($prefix)), strlen($prefix));
-    }
-
-    /**
-     * Replace every number run in $text that ends after byte $from. Only the
-     * part of a run from $from on is replaced.
-     */
-    private function maskNumbers(string $text, int $from): string
-    {
-        foreach (array_reverse($this->numberRuns($text)) as [$start, $end]) {
-            if ($end <= $from) {
-                continue;
+        foreach ($this->numberRanges($prefix.$text) as [$start, $end]) {
+            if ($end > $from) {
+                $tail = $this->runs(substr($prefix.$text, max($start, $from), $end - max($start, $from)), false);
+                $ranges[] = [max($start, $from) + ($tail[0]['units'][0]['start'] ?? 0) - $from, $end - $from];
             }
-
-            $start = max($start, $from);
-            $text = substr($text, 0, $start).self::NUMBER.substr($text, $end);
         }
 
-        return $text;
+        $text = $this->replaceRanges($text, $ranges, 0, self::NUMBER);
+
+        $before = $this->skeleton(implode("\n", $previous));
+
+        if (preg_match(self::MOBILE, $before) === 1 || preg_match(self::MOBILE, $before.$this->skeleton($text)) !== 1) {
+            return $text;
+        }
+
+        $runs = array_map(fn (array $run) => [$run['units'][0]['start'], $run['units'][count($run['units']) - 1]['end']], $this->runs($text, false));
+
+        return $this->replaceRanges($text, $runs, 0, self::NUMBER);
     }
 
     /**
-     * @return list<array{0: int, 1: int}> byte ranges of the numbers to hide
+     * @return list<array{0: int, 1: int}>
      */
-    private function numberRuns(string $text): array
+    private function numberRanges(string $text): array
     {
-        $excluded = $this->excludedSpans($text);
+        $ranges = [];
+
+        foreach ($this->runs($text, false) as $run) {
+            $range = $this->trimmed($run);
+
+            if ($range !== null && preg_match(self::MOBILE, $range['skeleton']) === 1) {
+                $ranges[] = $this->widen($range, $text);
+            }
+        }
+
+        foreach ($this->runs($text, true) as $run) {
+            $range = $this->trimmed($run);
+
+            if ($range !== null && $range['digits'] >= self::MIN_DIGITS && $range['real'] >= self::MIN_REAL_DIGITS
+                && (! $run['slash'] || $range['digits'] >= self::MIN_DIGITS_ACROSS_SLASH)) {
+                $ranges[] = $this->widen($range, $text);
+            }
+        }
+
+        return $ranges;
+    }
+
+    /**
+     * @param  array{start: int, end: int, digits: int, real: int, skeleton: string}  $range
+     * @return array{0: int, 1: int}
+     */
+    private function widen(array $range, string $text): array
+    {
+        $start = $range['start'];
+
+        while ($start > 0 && in_array($text[$start - 1], ['+', '('], true)) {
+            $start--;
+        }
+
+        return [$start, $range['end']];
+    }
+
+    /**
+     * Digit runs: digit units joined by up to MAX_GAP separator graphemes. A
+     * separator is anything but a digit or a word of two or more letters.
+     *
+     * @return list<array{units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>, slash: bool}>
+     */
+    private function runs(string $text, bool $withExclusions): array
+    {
+        $excluded = $withExclusions ? $this->excludedSpans($text) : [];
         preg_match_all('/\p{L}+|\X/u', $text, $matches, PREG_OFFSET_CAPTURE);
 
         $runs = [];
@@ -132,14 +188,15 @@ class ContactMasker
         $slash = false;
 
         foreach ($matches[0] as [$piece, $offset]) {
-            $unit = $this->classify($piece, $offset, $excluded);
+            [$kind, $digits, $real, $width] = $this->classify($piece, $offset, $excluded);
 
-            if ($unit['kind'] === 'digit') {
+            if ($kind === 'digit') {
+                $unit = ['start' => $offset, 'end' => $offset + strlen($piece), 'digits' => $digits, 'real' => $real];
+
                 if ($run !== null) {
                     $run['units'][] = $unit + ['gap' => $gap];
                     $run['slash'] = $run['slash'] || $slash;
                 } else {
-                    $runs[] = $run;
                     $run = ['units' => [$unit + ['gap' => 0]], 'slash' => false];
                 }
 
@@ -149,44 +206,39 @@ class ContactMasker
                 continue;
             }
 
-            if ($unit['kind'] === 'separator' && $run !== null) {
-                $gap += $unit['width'];
+            if ($kind === 'separator' && $run !== null && $gap + $width <= self::MAX_GAP) {
+                $gap += $width;
                 $slash = $slash || $piece === '/';
 
-                if ($gap <= self::MAX_GAP) {
-                    continue;
-                }
+                continue;
             }
 
-            $runs[] = $run;
+            if ($run !== null) {
+                $runs[] = $run;
+            }
+
             $run = null;
             $gap = 0;
             $slash = false;
         }
 
-        $runs[] = $run;
-        $ranges = [];
-
-        foreach (array_filter($runs) as $candidate) {
-            $range = $this->hiddenRange($candidate, $text);
-
-            if ($range !== null) {
-                $ranges[] = $range;
-            }
+        if ($run !== null) {
+            $runs[] = $run;
         }
 
-        return $ranges;
+        return $runs;
     }
 
     /**
-     * @param  array{units: list<array{kind: string, start: int, end: int, digits: int, real: bool, gap: int}>, slash: bool}  $run
-     * @return array{0: int, 1: int}|null
+     * The run without look-alike letters at its edges that don't touch a digit.
+     *
+     * @param  array{units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>, slash: bool}  $run
+     * @return array{start: int, end: int, digits: int, real: int, skeleton: string}|null
      */
-    private function hiddenRange(array $run, string $text): ?array
+    private function trimmed(array $run): ?array
     {
         $units = $run['units'];
 
-        // Look-alike letters at the edges count only when they touch a digit.
         while (count($units) > 1 && ! $units[0]['real'] && $units[1]['gap'] > 0) {
             array_shift($units);
             $units[0]['gap'] = 0;
@@ -196,76 +248,138 @@ class ContactMasker
             array_pop($units);
         }
 
-        $digits = array_sum(array_column($units, 'digits'));
-        $real = array_sum(array_map(fn (array $u) => $u['real'] ? $u['digits'] : 0, $units));
+        $skeleton = implode('', array_column($units, 'digits'));
+        $real = array_sum(array_map(fn (array $u) => $u['real'] ? strlen($u['digits']) : 0, $units));
 
-        if ($digits < self::MIN_DIGITS || $real < self::MIN_REAL_DIGITS || ($run['slash'] && $digits < self::MIN_DIGITS_ACROSS_SLASH)) {
-            return null;
+        return $skeleton === '' ? null : [
+            'start' => $units[0]['start'],
+            'end' => $units[count($units) - 1]['end'],
+            'digits' => strlen($skeleton),
+            'real' => $real,
+            'skeleton' => $skeleton,
+        ];
+    }
+
+    private function skeleton(string $text): string
+    {
+        $skeleton = '';
+
+        foreach ($this->runs($text, false) as $run) {
+            $skeleton .= implode('', array_column($run['units'], 'digits'));
         }
 
-        $start = $units[0]['start'];
-        $end = $units[count($units) - 1]['end'];
-
-        while ($start > 0 && in_array($text[$start - 1], ['+', '('], true)) {
-            $start--;
-        }
-
-        return [$start, $end];
+        return $skeleton;
     }
 
     /**
      * @param  list<array{0: int, 1: int}>  $excluded
-     * @return array{kind: string, start: int, end: int, digits: int, real: bool, width: int}
+     * @return array{0: string, 1: string, 2: bool, 3: int} kind (digit, separator, other), digits, real, width
      */
     private function classify(string $piece, int $offset, array $excluded): array
     {
-        $unit = ['kind' => 'other', 'start' => $offset, 'end' => $offset + strlen($piece), 'digits' => 0, 'real' => false, 'width' => 1];
-
         foreach ($excluded as [$from, $to]) {
             if ($offset >= $from && $offset < $to) {
-                return $unit;
+                return ['other', '', false, 1];
             }
         }
 
         if (preg_match('/^\p{L}+$/u', $piece) === 1) {
-            $word = mb_strtolower($piece);
-
-            if (isset(self::SPELLED_DIGITS[$word])) {
-                return ['kind' => 'digit', 'digits' => 1, 'real' => true] + $unit;
+            if (isset(self::LOOK_ALIKES[$piece[0]]) && preg_match('/^[oOlI]{1,6}$/', $piece) === 1) {
+                return ['digit', strtr($piece, self::LOOK_ALIKES), false, 1];
             }
 
-            if (preg_match('/^[oOlI]{1,6}$/', $piece) === 1) {
-                return ['kind' => 'digit', 'digits' => strlen($piece), 'real' => false] + $unit;
+            $words = $this->spelledDigits(mb_strtolower($this->normalize($piece)));
+
+            if ($words !== null) {
+                return ['digit', $words, true, 1];
             }
 
-            return $unit;
+            return mb_strlen($piece) === 1 ? ['separator', '', false, 1] : ['other', '', false, 1];
         }
 
-        $normal = preg_replace('/\p{M}+/u', '', (string) Normalizer::normalize($piece, Normalizer::FORM_KC));
+        $normal = $this->normalize($piece);
+        $digits = '';
 
-        if ($normal !== null && $normal !== '' && preg_match('/^\p{Nd}+$/u', $normal) === 1) {
-            return ['kind' => 'digit', 'digits' => (int) preg_match_all('/\p{Nd}/u', $normal), 'real' => true] + $unit;
+        foreach (mb_str_split($normal) as $char) {
+            $value = IntlChar::charDigitValue($char);
+
+            if ($value >= 0 && $value <= 9) {
+                $digits .= $value;
+            }
         }
 
-        if (preg_match('/^\p{Cf}+$/u', $piece) === 1) {
-            return ['kind' => 'separator', 'width' => 0] + $unit;
+        if ($digits !== '') {
+            return ['digit', $digits, true, 1];
         }
 
-        if (preg_match('/^[\s\x{00A0}\x{2000}-\x{200A}\x{202F}\x{3000}\-\x{2010}-\x{2015}.()_,\/|+~*]$/u', $piece) === 1) {
-            return ['kind' => 'separator'] + $unit;
-        }
-
-        return $unit;
+        return ['separator', '', false, $normal === '' ? 0 : 1];
     }
 
     /**
+     * The digits of a word that is one number word, or several run together.
+     */
+    private function spelledDigits(string $word): ?string
+    {
+        if (isset(self::SPELLED_DIGITS[$word])) {
+            return (string) self::SPELLED_DIGITS[$word];
+        }
+
+        $length = strlen($word);
+        $best = [0 => ''];
+
+        for ($i = 0; $i < $length; $i++) {
+            if (! isset($best[$i])) {
+                continue;
+            }
+
+            foreach (self::SPELLED_DIGITS as $name => $digit) {
+                if (substr_compare($word, $name, $i, strlen($name)) === 0) {
+                    $best[$i + strlen($name)] ??= $best[$i].$digit;
+                }
+            }
+        }
+
+        return isset($best[$length]) && strlen($best[$length]) >= 2 ? $best[$length] : null;
+    }
+
+    /**
+     * NFKC without combining marks or format characters (the zero-width joiner
+     * included), with numeric symbols NFKC leaves alone (❶, ➓, ⓿) as digits.
+     */
+    private function normalize(string $piece): string
+    {
+        $normal = (string) Normalizer::normalize($piece, Normalizer::FORM_KC);
+        $normal = (string) preg_replace('/[\p{M}\p{Cf}]+/u', '', $normal);
+
+        return (string) preg_replace_callback('/\p{No}/u', function (array $m): string {
+            $value = IntlChar::getNumericValue($m[0]);
+
+            return $value >= 0 && $value <= 20 && floor($value) === $value ? (string) (int) $value : $m[0];
+        }, $normal);
+    }
+
+    /**
+     * Dates, times, peso prices and thousands that look like numbers. A
+     * Philippine mobile number is found before these apply.
+     *
      * @return list<array{0: int, 1: int}>
      */
     private function excludedSpans(string $text): array
     {
+        $day = '(?:0?[1-9]|[12]\d|3[01])';
+        $month = '(?:0?[1-9]|1[0-2])';
+        $year = '(?:19|20)\d{2}';
+        $time = '(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?';
+        $patterns = [
+            '/(?<![\d\-\/.])'.$year.'-'.$month.'-'.$day.'(?:[T ]'.$time.')?(?![\d:]|[\-\/.]\d)/u',
+            '/(?<![\d\-\/.])'.$day.'[\-\/.]'.$month.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
+            '/(?<![\d\-\/.])'.$month.'[\-\/.]'.$day.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
+            '/(?<![\d:])'.$time.'(?![\d]|:\d)/u',
+            '/(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?(?![\d,])/u',
+        ];
         $spans = [];
 
-        foreach (self::NOT_PHONES as $pattern) {
+        foreach ($patterns as $pattern) {
             preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
 
             foreach ($matches[0] as [$match, $offset]) {
@@ -273,27 +387,119 @@ class ContactMasker
             }
         }
 
+        foreach (['/(?:₱|\bphp\b|\bp)\s?([1-9][\d,.]*)/iu', '/(?<![\d,.])([1-9][\d,.]*)\s?(?:pesos?|php)\b/iu'] as $pattern) {
+            preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
+
+            foreach ($matches[0] as $i => [$match, $offset]) {
+                if (strlen((string) preg_replace('/\D/', '', $matches[1][$i][0])) <= self::MAX_PRICE_DIGITS) {
+                    $spans[] = [$offset, $offset + strlen($match)];
+                }
+            }
+        }
+
         return $spans;
     }
 
-    private function ensureUtf8(string $text): void
-    {
-        if (! mb_check_encoding($text, 'UTF-8')) {
-            throw new InvalidArgumentException('Text is not valid UTF-8.');
-        }
-    }
-
     /**
-     * @param  callable(array<int, string>): string  $callback
+     * Find $pattern in the normalized text and replace the original graphemes
+     * it covers (or those of capture $group). Matches whose group is in
+     * $keep are left alone.
+     *
+     * @param  list<string>  $keep
      */
-    private function replace(string $pattern, callable $callback, string $text): string
+    private function maskMatches(string $text, string $pattern, string $replacement, int $group = 0, array $keep = []): string
     {
-        $result = preg_replace_callback($pattern, $callback, $text);
+        [$normal, $map] = $this->normalizedMap($text);
 
-        if ($result === null) {
+        if (preg_match_all($pattern, $normal, $matches, PREG_OFFSET_CAPTURE) === false) {
             throw new InvalidArgumentException('Text could not be masked.');
         }
 
-        return $result;
+        $ranges = [];
+
+        foreach ($matches[$group] as [$match, $offset]) {
+            if ($offset < 0 || in_array(strtolower(ltrim($match, '@')), $keep, true)) {
+                continue;
+            }
+
+            $range = $this->originalRange($map, $offset, $offset + strlen($match));
+
+            if ($range !== null) {
+                $ranges[] = $range;
+            }
+        }
+
+        return $this->replaceRanges($text, $ranges, 0, $replacement);
+    }
+
+    /**
+     * @return array{0: string, 1: list<array{0: int, 1: int, 2: int, 3: int}>} normalized text, [normal start, normal end, original start, original end] per grapheme
+     */
+    private function normalizedMap(string $text): array
+    {
+        preg_match_all('/\X/u', $text, $matches, PREG_OFFSET_CAPTURE);
+        $normal = '';
+        $map = [];
+
+        foreach ($matches[0] as [$grapheme, $offset]) {
+            $piece = $this->normalize($grapheme);
+            $map[] = [strlen($normal), strlen($normal) + strlen($piece), $offset, $offset + strlen($grapheme)];
+            $normal .= $piece;
+        }
+
+        return [$normal, $map];
+    }
+
+    /**
+     * @param  list<array{0: int, 1: int, 2: int, 3: int}>  $map
+     * @return array{0: int, 1: int}|null
+     */
+    private function originalRange(array $map, int $from, int $to): ?array
+    {
+        $start = null;
+        $end = null;
+
+        foreach ($map as [$normalStart, $normalEnd, $originalStart, $originalEnd]) {
+            if ($normalEnd > $from && $normalStart < $to) {
+                $start ??= $originalStart;
+                $end = $originalEnd;
+            }
+        }
+
+        return $start === null || $end === null ? null : [$start, $end];
+    }
+
+    /**
+     * Replace the byte ranges that end after $from (only their part from $from
+     * on), merging overlaps.
+     *
+     * @param  list<array{0: int, 1: int}>  $ranges
+     */
+    private function replaceRanges(string $text, array $ranges, int $from, string $replacement): string
+    {
+        usort($ranges, fn (array $a, array $b) => $a[0] <=> $b[0]);
+        $merged = [];
+
+        foreach ($ranges as [$start, $end]) {
+            if ($end <= $from) {
+                continue;
+            }
+
+            $start = max($start, $from);
+
+            if ($merged !== [] && $start <= $merged[count($merged) - 1][1]) {
+                $merged[count($merged) - 1][1] = max($merged[count($merged) - 1][1], $end);
+
+                continue;
+            }
+
+            $merged[] = [$start, $end];
+        }
+
+        foreach (array_reverse($merged) as [$start, $end]) {
+            $text = substr($text, 0, $start).$replacement.substr($text, $end);
+        }
+
+        return $text;
     }
 }
