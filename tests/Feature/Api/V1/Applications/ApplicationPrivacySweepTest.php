@@ -121,7 +121,11 @@ it('leaks no pin, phone, legal name, coordinates, score, id, standing or band to
             expect($content)->not->toContain($secret, "{$name} leaked [{$secret}] to {$role}");
         }
 
-        A::assertNoKeys((array) $response->json(), SWEEP_SECRET_KEYS);
+        if ($content === '') {
+            expect($response->getStatusCode())->toBe(204, "{$name} returned an empty body to {$role}");
+        } else {
+            A::assertNoKeys((array) $response->json(), SWEEP_SECRET_KEYS);
+        }
     }
 })->with(['poster', 'accepted', 'notSelected', 'other', 'stranger', 'released']);
 
