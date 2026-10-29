@@ -7,12 +7,12 @@
 
 1. **Who reopens after a dropout.** Automatically, when the worker withdraws (BUILD_PLAN), at most `limits.max_reopens` (2) times. The poster can still cancel the reopened task for a full refund.
 2. **The third dropout.** The task is cancelled with a full refund (`WalletService::refundPoster`) in the same transaction, `cancel_reason = worker_dropout`, and the poster and the applicants are notified with `cancelled`. The worker loses standing for this dropout too; the poster loses nothing for this automatic cancel.
-3. **Where distance comes from.** The phone's optional `lat`/`lng` at apply time, inside the service-area box, measured to `tasks.approx_location` and never stored or logged. Without a location `distance_m` is null, the distance part of the match score is 0 and the applicant sorts last on Nearest.
-4. **Match score.** `App\Services\MatchScore`: a flat 50 for a worker with no ratings and no tasks done; otherwise rating 40, experience in the category 25 (capped at 5 jobs), distance 20 (0 at 10 km), start time 15 (measured against the time left to the deadline). Weights are constants.
-5. **Who sees the score and distance.** The poster sees `distance_km` and `category_done`; nobody sees `match_score`, it only orders the list. The worker sees none of these, nor their star.
+3. **Where distance comes from.** The phone's optional `lat`/`lng` at apply time, inside the service-area box, measured to `tasks.approx_location` and never stored or logged. Without a location `distance_m` is null. `distance_m` stays on the server and only picks the band the poster sees (owner, 2026-10-29; see fix round 1).
+4. **Match score.** `App\Services\MatchScore`: a flat 50 for a worker with no ratings and no tasks done; otherwise round(50·rating + 31·category + 19·start), with the category part capped at 5 jobs and the start part measured against the time left to the deadline. Distance is not part of it (owner, 2026-10-29; it was 40/25/20/15 with distance). Worked examples: Ben 86, Dodong 55, Carla 50, Ella 52.
+5. **Who sees the score and distance.** The poster sees `distance_band` (`under_1_km`, `1_3_km`, `3_5_km`, `over_5_km`, or null) and `category_done`; nobody sees `match_score` or `distance_m`. The worker sees none of these, nor their star.
 6. **What the cap counts.** Pending applications, up to `limits.max_applicants` = **15** (owner, 2026-10-28; was 30). A pending applicant who withdraws frees a slot and a task closed as `full` opens again.
 7. **Shortlist call.** `{"shortlisted": true|false}`, so a retried request can't flip the star back. At most `limits.max_shortlist` (5).
-8. **Masking.** Phone numbers, links and emails in notes and messages are replaced by `[number hidden]`, `[link hidden]` and `[email hidden]` (`App\Services\ContactMasker`). Only the masked text is stored.
+8. **Masking.** Phone numbers, links, emails and social handles in notes and messages are replaced by `[number hidden]`, `[link hidden]`, `[email hidden]` and `[contact hidden]` (`App\Services\ContactMasker`). Only the masked text is stored. See fix round 1 for the disguises it reads through.
 9. **Keyword filter on notes and messages.** Block words refuse the text (`422 CONTENT_BLOCKED`); review words pass, because applications have no review queue.
 10. **Past-work photos.** Up to `limits.max_application_photos` (3) per application, re-encoded like task photos, on the private `applications` disk, served through 30-minute temporary signed URLs to the poster and the applicant only.
 11. **Earliest start.** A timestamp with a zone. Before now is stored as now; before today in Manila, or at or after the deadline, is a 422.
@@ -23,13 +23,13 @@
 16. **Pending applications when the poster cancels** become `expired`, and those applicants get `cancelled`.
 17. **A dropout after the deadline** reopens anyway; the Phase 6 expiry job cancels and refunds. Accept refuses until then.
 18. **Worker-side endpoints.** `GET /me/applications`, `GET /applications/{ulid}`, and `my_application` + `worker` on the task.
-19. **Paging.** The applicant list (at most 16 rows) and the messages (at most 6) come back whole; `/me/applications` uses the signed cursor (scope `me.applications`).
+19. **Paging.** The applicant list (at most 16 rows) and the messages (at most 6) come back whole; `/me/applications` uses the encrypted cursor (scope `me.applications`).
 20. **Messages after the pick** stay readable by both sides; nobody can send.
 21. **Rate limits.** Apply and withdraw 20 per user per hour (`applications`), messages 30 (`application-messages`), shortlist, accept, close and the worker's withdraw from a task 60 (`application-decisions`).
 22. **Dropout reason.** Optional text up to 255 characters in `task_released_workers.reason`, shown only to admins.
 23. **Suspended users** are read-only, as in Phase 3.
 24. **A released worker already saw the pin.** Accepted; the dropout counter, standing and reports are the deterrent.
-25. **Reopening applications after closing them.** Not in this phase. Closing is one way and repeatable.
+25. **Reopening applications after closing them.** Not in this phase. Closing is one way and repeatable, and it survives a pick and a dropout: `tasks.applications_closed_by_poster` keeps it after accept overwrites the closed reason.
 
 ## Standing (owner, 2026-10-28)
 
@@ -37,7 +37,7 @@ Standing is the owner's "grading points": a 0–100 behaviour score per user. It
 
 - **Value.** `user_stats.standing` TINYINT UNSIGNED NOT NULL DEFAULT 100, indexed. It lives in `user_stats` because that per-user counter row exists for every user, is updated without locking `users` (decision 0001 #4) and sits after the task and applications in the lock order.
 - **Penalty −10, floored at 0** (`StandingService::PENALTY`):
-  - the poster cancels an open task that, at cancel time, has at least one application of any status, or has `reopen_count > 0`. Cancelling a task nobody applied to and that was never reopened costs nothing;
+  - the poster cancels an open task with applicants still waiting (owner, 2026-10-29). Only `pending` and `not_selected` applications count; withdrawn, expired and released ones never do, and a reopen alone never costs the poster. Grace: no penalty when every counted application was created less than an hour ago (`TaskService::CANCEL_GRACE_MINUTES`) and the poster has not starred or asked any applicant of this task;
   - the worker, on every dropout (`TaskService::releaseWorker`), including the third dropout that cancels the task. The poster is not penalised for that automatic cancel;
   - a replayed cancel or withdraw costs nothing.
 - **No change** for withdrawing a pending application, not being picked, closing applications, the deadline expiring (S3) and admin actions.
@@ -46,13 +46,13 @@ Standing is the owner's "grading points": a 0–100 behaviour score per user. It
 - **Constants, not settings (S4):** −10, +2 and the band thresholds 80 / 50. Making them settings would mean recomputing every stored band whenever they change.
 - **Atomic SQL.** Penalty `UPDATE user_stats SET standing = IF(standing >= 10, standing - 10, 0) …`, reward `… SET standing = LEAST(standing + 2, 100) …`, then the new value is read back in the same transaction. Two changes racing from different transactions both land. `penalise` and `reward` throw `LogicException` when called outside a transaction.
 - **Band.** `StandingService::band()`: 2 for 80–100, 1 for 50–79, 0 for 0–49. Higher is better, so every ranking sorts it descending.
-- **Feed ranking: band stored on the task.** `tasks.standing_band` TINYINT UNSIGNED NOT NULL with no default (existing rows backfilled with 2). `TaskService::create` sets it from the poster's standing. After any standing change commits, `StandingService::refreshTaskBands()` runs one `UPDATE tasks … JOIN user_stats …` over the user's open and assigned tasks. It reads the current standing itself, so it is idempotent and the last refresh wins with the latest value.
+- **Feed ranking: band stored on the task.** `tasks.standing_band` TINYINT UNSIGNED NOT NULL with no default (existing rows backfilled with 2). `TaskService::create` sets it from the poster's standing. After any standing change, and after a post, commits, the queued `RefreshTaskBands` job reads the user's standing with a plain SELECT, computes the band in PHP and runs `UPDATE tasks SET standing_band = ? WHERE poster_id = ? AND status IN ('open', 'assigned') AND deleted_at IS NULL AND standing_band <> ?`. It is unique per user until it starts and retried 5 times.
   - Why stored: a live join puts the first sort key in another table and forces a filesort over every matching open task on every page. Storing it only at posting time would go stale for up to 30 days.
   - Why after commit: inside the penalty transaction it would lock other task rows after `user_stats`, against the lock order (W's dropout holds `user_stats(W)` and wants W's task X, while W's cancel of X holds X and wants `user_stats(W)`).
-  - **Residual, accepted:** if the process dies between the commit and the refresh, the band stays stale until the user's next standing change or post.
+  - **Residual, accepted:** a band can lag behind a standing change until the queue runs the job. A failure to queue (or, on the sync queue, to run) the job is reported and never fails the request that already committed, and never drops its notifications.
   - Indexes `tasks_feed_band_index` (status, moderation, standing_band, created_at, ulid), `tasks_feed_category_band_index` and `tasks_feed_barangay_band_index` replace the three Phase 4 feed list indexes. The names are explicit because the generated ones exceed MySQL's 64 characters.
   - Order: newest `standing_band DESC, created_at DESC, ulid DESC`; nearest `standing_band DESC, distance_m ASC, ulid ASC`. `/me/tasks` and `/me/jobs` are not ranked by band.
-  - The feed cursor carries the band as its first key, and the scopes are `feed.newest.v2` / `feed.nearest.v2`, so a Phase 4 cursor is a `422` on `cursor` once and the app restarts from page one.
+  - The feed cursor carries the band as its first key, and the scopes are `feed.newest.v2` / `feed.nearest.v2`, so a Phase 4 cursor is a `422` on `cursor` once and the app restarts from page one. Cursors are encrypted (fix round 1), so the band is never readable by the client.
 - **Applicant ranking: live band.** Every applicant sort orders by the worker's current band descending first (a join to `user_stats`; the list has at most 16 rows). The stored `match_score` is unchanged.
 - **Below 50: flagged for admin review.** Derived, not a column: `UserStats::scopeFlaggedForReview()` (`standing < 50`). Phase 8 builds the queue. No automatic ban; posting and applying still work.
 - **Notification.** `standing_lowered` to the penalised user after commit, with the reason (`poster_cancelled` | `worker_dropout`) and the new value, also when the value was already 0.
@@ -61,7 +61,7 @@ Standing is the owner's "grading points": a 0–100 behaviour score per user. It
 
 ## Lock order
 
-The poster's `users` row → the task row → application rows (ascending id) → `user_stats` (single atomic UPDATE statements) → wallets (only inside `WalletService`). Each method takes a prefix of this order. The standing band refresh runs after commit, in its own statement.
+The poster's `users` row → the task row → application rows (ascending id) → `user_stats` (single atomic UPDATE statements) → wallets (only inside `WalletService`). Each method takes a subsequence of this order and never goes backwards. The band refresh runs in the queued `RefreshTaskBands` job after commit, in its own statement that locks only task rows, never inside these transactions.
 
 ## Docs edited directly at the owner's request (2026-10-28)
 
@@ -69,11 +69,38 @@ Unlike other spec changes, these were edited in the repository: `docs/spec.md` (
 
 The settings seeder merges stored rows with PHP's array union, which keeps every stored key. `SettingSeeder::REPLACED_DEFAULTS` therefore replaces a stored `max_applicants` of 30 (the old default) with 15 and keeps any other stored value as an owner edit.
 
-## Spec doc updates (owner applies to the spec doc)
+## Spec doc updates
 
-- `user_stats`: add `standing TINYINT UNSIGNED NOT NULL DEFAULT 100`, indexed.
-- `tasks`: add `standing_band TINYINT UNSIGNED NOT NULL`; the feed list indexes become the three band indexes above.
-- `notifications`: new kind `standing_lowered`.
-- The standing rules above (penalty, recovery, bands, ranking, review flag, visibility).
-- `tasks.cancel_reason`: new value `worker_dropout`.
-- `limits`: add `max_application_photos: 3`.
+Edited directly in `docs/spec.md` and `docs/database.md` on 2026-10-29 (lead, fix round 1; owner-approved features, not silent spec changes):
+
+- `user_stats.standing` (TINYINT UNSIGNED, default 100, indexed) and the standing rules (spec §6 "Standing").
+- `tasks.standing_band`, `tasks.applications_closed_by_poster` and the three band feed indexes.
+- The `standing_lowered` notification kind; `tasks.cancel_reason` value `worker_dropout`; `limits.max_application_photos: 3`.
+- The applications index (`worker_id`, `created_at`, `ulid`).
+- The owner's 2026-10-29 rules: the cancel penalty and its grace, the distance band, the match score without distance, the band-first ranking, the automatic reopen and the masking scope.
+- The database.md applicant sample query now shows the live band.
+
+## Fix round 1 (2026-10-29)
+
+Code review and security review asked for changes; the owner decided 1–3, the lead the rest.
+
+1. **Cancel penalty (owner; security M1).** See Standing above: only waiting applicants count, with a one-hour grace unless the poster starred or asked one. "Starred" and "asked" are read from the current `shortlisted` flag and `poster_questions`; a poster who stars and then unstars within the hour is treated as not having starred. Accepted.
+2. **A reopen alone never costs the poster (owner; security L1).**
+3. **Distance (owner; security L2, L3).** `ApplicantResource.distance_band` replaces `distance_km`; `nearest` sorts by band, then the usual tie-breaks (created_at, ulid), so the order inside a band says nothing about the exact distance. Distance left `MatchScore`.
+4. **Band refresh job (lead; code HIGH, M1).** See Feed ranking above. It replaces the after-commit `UPDATE … JOIN user_stats`, which turned a failed refresh into a 500 after the commit (and dropped the queued notifications), and which locked `user_stats` after task rows.
+5. **Encrypted cursors (lead; code M2, security M2).** `PageCursor` now stores `Crypt::encryptString({"s": scope, "v": viewer, "k": keys})` for every list; a cursor that fails to decrypt, or carries another scope or viewer, is a `422` on `cursor`. This supersedes the signed (HMAC) cursor of decision 0004, whose keys were public; the feed's band is not.
+6. **ContactMasker (lead; code M3, security M3).** The number pass reads each piece of the text normalized: NFKC with combining marks dropped (fullwidth and keycap digits), any `\p{Nd}` digit, O/o and l/I next to digits, and spelled-out digits in English, Tagalog, Cebuano and the Spanish numbers used locally. Letters may touch a number, separators of up to 5 characters (space, no-break space, `- . ( ) _ , / | + ~ *`) join its pieces, and 7 or more digits are hidden; a run joined with a slash needs 10. Dates, date-times, times, peso prices (`₱`, `php`, `pesos`) and thousands groupings are left alone. Spelled-out emails (`at`, `(at)`, `[at]`, `dot`) and handles after fb, ig, viber, whatsapp, telegram, tg and messenger are hidden. A message also hides the part that completes a number started in the same sender's earlier messages on that application. Residuals, accepted: a number spread over more than 5 separator characters, written in another language's words, or split between the note and a message is not caught.
+7. **EXPLAIN (lead; code M4).** A newest-feed cursor page now uses a row comparison, `(standing_band, created_at, ulid) < (?, ?, ?)`. MySQL 8.4 reads it as a backward scan of `tasks_feed_band_index` with no filesort; the nested OR keyset made it pick the category index and filesort. The plan is a `ref` on (status, moderation) scanned from the end, not a range seek, so a deep page reads the rows before it. The barangay band index is covered by an EXPLAIN test too.
+8. **Smaller fixes.**
+   - A deleted task or user behind an application gives a 404 or a null worker block, never a 500, and the poster lookups include deleted accounts (security L5, code LOW-3).
+   - Applying re-checks the task without the lock before decoding photos (LOW-7); a held task under the lock is `TASK_UNDER_REVIEW` (LOW-6).
+   - One `StandingService::bandSql()` (LOW-8); the applications worker index ends in `ulid` (LOW-12).
+   - The signed photo route allows 60 requests a minute (security L4); `verified_only` takes `true`/`false` as well as `1`/`0`; `symfony/mime` updated for CVE-2026-45070 (security L6).
+   - Docblock and message fixes (LOW-4, LOW-5, LOW-10).
+9. **Kept as is.** LOW-9 naming: `TaskService::releaseWorker` and the route `tasks.withdraw` keep the spec's names.
+
+### Deferred and accepted
+
+- **Photo cleanup, Phase 6.** Application photos of withdrawn, expired, released or not selected applications stay on the `applications` disk; the Phase 6 jobs remove them.
+- **Feed rows across a band change, accepted.** When a poster's band changes while someone scrolls, a task can repeat or be skipped between pages, because the cursor holds the old band.
+- **`LogOtpSender` is development-only.** It must never be the production binding for `OtpSender`.

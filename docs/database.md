@@ -44,6 +44,7 @@ One row per app user. Private columns (phone, legal name, birth date) are hidden
 | `tasks_done` | INT UNSIGNED | | Completed as worker |
 | `tasks_posted` | INT UNSIGNED | | Completed as poster |
 | `dropouts` | INT UNSIGNED | | Times released after being accepted |
+| `standing` | TINYINT UNSIGNED | | Behaviour score 0–100, default 100: −10 for a dropout or a penalised cancel, +2 per completed task (Phase 6). Below 50 is flagged for admin review. Seen only by the user. Lives in `user_stats` with the other counters (decision 0001 #4); indexed |
 | `status` | VARCHAR(32) | | `active`, `suspended`, `closed` |
 | `suspended_reason` | VARCHAR(255) | Yes | Shown to the user |
 | `last_active_at` | TIMESTAMP | Yes | |
@@ -261,7 +262,7 @@ Starting values:
 | Key | Value |
 | --- | --- |
 | `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
-| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5}` |
+| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3}` |
 | `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
@@ -301,11 +302,12 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `checkin_flag` | BOOLEAN | | Worker checked in over 500 m from the pin |
 | `deadline_at` | TIMESTAMP | | 1 hour to 30 days ahead |
 | `status` | VARCHAR(32) | | `open`, `assigned`, `in_progress`, `proof_submitted`, `disputed`, `completed`, `cancelled` |
-| `cancel_reason` | VARCHAR(32) | Yes | `poster_cancelled`, `expired`, `mutual`, `no_start`, `dispute_refund`, `admin_removed` |
+| `cancel_reason` | VARCHAR(32) | Yes | `poster_cancelled`, `expired`, `mutual`, `no_start`, `dispute_refund`, `admin_removed`, `worker_dropout` (the third dropout) |
 | `applicant_count` | SMALLINT UNSIGNED | | Pending applicants; max 15 |
 | `shortlist_count` | TINYINT UNSIGNED | | Max 5 |
 | `applications_open` | BOOLEAN | | |
 | `applications_closed_reason` | VARCHAR(32) | Yes | `full`, `poster_closed`, `accepted` |
+| `applications_closed_by_poster` | BOOLEAN | | Default false. Set when the poster closes applications; a reopen after a dropout keeps them closed |
 | `first_applicant_at` | TIMESTAMP | Yes | Drives the pick reminder |
 | `reopen_count` | TINYINT UNSIGNED | | Max 2 |
 | `accepted_at` / `started_at` / `proof_submitted_at` / `completed_at` / `cancelled_at` | TIMESTAMP | Yes | Lifecycle stamps |
@@ -313,12 +315,13 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `completed_by` | VARCHAR(16) | Yes | `poster`, `auto_release`, `admin` |
 | `proof_note` | VARCHAR(300) | Yes | |
 | `moderation` | VARCHAR(16) | | `clean`, `held`, `hidden` |
+| `standing_band` | TINYINT UNSIGNED | | The poster's standing band (2: 80–100, 1: 50–79, 0: 0–49), set on posting and refreshed by a queued job after each standing change; the feed sorts by it first. No default. Never in a response |
 | `report_count` | SMALLINT UNSIGNED | | 3 hides the task pending review |
 | `poster_rated` / `worker_rated` | BOOLEAN | | |
 | `version` | INT UNSIGNED | | Optimistic lock: each status change runs `UPDATE … WHERE status = ? AND version = ?` |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
-Indexes: (`status`, `moderation`, `created_at`, `ulid`); (`status`, `moderation`, `category_id`, `created_at`, `ulid`); (`status`, `moderation`, `barangay_id`, `created_at`, `ulid`); (`poster_id`, `created_at`, `ulid`); (`worker_id`, `status`); (`worker_id`, `created_at`, `ulid`); (`status`, `auto_release_at`); (`status`, `deadline_at`); SPATIAL (`approx_location`).
+Indexes: `tasks_feed_band_index` (`status`, `moderation`, `standing_band`, `created_at`, `ulid`); `tasks_feed_category_band_index` (`status`, `moderation`, `category_id`, `standing_band`, `created_at`, `ulid`); `tasks_feed_barangay_band_index` (`status`, `moderation`, `barangay_id`, `standing_band`, `created_at`, `ulid`); (`poster_id`, `created_at`, `ulid`); (`worker_id`, `status`); (`worker_id`, `created_at`, `ulid`); (`status`, `auto_release_at`); (`status`, `deadline_at`); SPATIAL (`approx_location`).
 
 ### `task_locations`
 
@@ -374,18 +377,18 @@ One per worker per task. Accepting one runs in a transaction that locks the task
 | `worker_id` | FK → users | | |
 | `note` | VARCHAR(300) | Yes | Keyword-filtered |
 | `earliest_start_at` | TIMESTAMP | | Before the task deadline |
-| `distance_m` | INT UNSIGNED | Yes | Phone location at apply time to `approx_location`; coordinates not stored |
+| `distance_m` | INT UNSIGNED | Yes | Phone location at apply time to `approx_location`; coordinates not stored. Never leaves the server: the poster sees only a band (`under_1_km`, `1_3_km`, `3_5_km`, `over_5_km`) |
 | `category_done` | INT UNSIGNED | | Worker's completed tasks in this category, copied at apply time |
-| `match_score` | TINYINT UNSIGNED | | 0–100: rating 40%, category experience 25%, distance 20%, earliest start 15%; new workers 50 |
+| `match_score` | TINYINT UNSIGNED | | 0–100: rating 50%, category experience 31%, earliest start 19% (distance is not part of it); new workers 50 |
 | `shortlisted` | BOOLEAN | | Poster's star |
 | `poster_questions` / `worker_questions` | TINYINT UNSIGNED | | Max 3 each before acceptance |
 | `status` | VARCHAR(32) | | `pending`, `accepted`, `not_selected`, `withdrawn`, `expired`, `released` |
 | `decided_at` | TIMESTAMP | Yes | |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
-Indexes: (`task_id`, `status`, `match_score`); (`task_id`, `status`, `distance_m`); (`task_id`, `status`, `earliest_start_at`); (`worker_id`, `created_at`).
+Indexes: (`task_id`, `status`, `match_score`); (`task_id`, `status`, `distance_m`); (`task_id`, `status`, `earliest_start_at`); (`worker_id`, `created_at`, `ulid`).
 
-**When a task reopens:** the dropped worker's application becomes `released` and a `task_released_workers` row is added; `users.dropouts` goes up by 1; other `not_selected` applications return to `pending`.
+**When a task reopens:** the dropped worker's application becomes `released` and a `task_released_workers` row is added; `users.dropouts` goes up by 1 and the worker's `standing` drops by 10; other `not_selected` applications return to `pending`; applications stay closed if the poster had closed them (`applications_closed_by_poster`). The third dropout cancels the task with `cancel_reason = worker_dropout` and a full refund instead.
 
 ### `application_photos`
 
@@ -448,7 +451,7 @@ Laravel's built-in database notifications table (`php artisan make:notifications
 | `read_at` | TIMESTAMP | Yes | |
 | `created_at` / `updated_at` | TIMESTAMP | | Pruned after 90 days |
 
-Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`.
+Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`, `standing_lowered` (data adds `reason` and `standing`).
 
 ## Trust
 
@@ -597,10 +600,13 @@ HAVING distance_m <= :radius_m
 ORDER BY t.standing_band DESC, distance_m, t.ulid
 LIMIT 21;   -- per_page + 1
 
--- Applicants, Best match
-SELECT * FROM applications
-WHERE task_id = :task_id AND status = 'pending'
-ORDER BY match_score DESC, created_at ASC;
+-- Applicants, Best match (ApplicantListQuery): the worker's live standing band first
+SELECT a.* FROM applications a
+JOIN users u ON u.id = a.worker_id AND u.deleted_at IS NULL
+JOIN user_stats s ON s.user_id = a.worker_id
+WHERE a.task_id = :task_id AND a.status IN ('pending', 'accepted')
+ORDER BY CASE WHEN s.standing >= 80 THEN 2 WHEN s.standing >= 50 THEN 1 ELSE 0 END DESC,
+         a.match_score DESC, a.created_at ASC, a.ulid ASC;
 
 -- Auto-release job (every 5 minutes)
 SELECT id FROM tasks

@@ -124,7 +124,7 @@ Eleven features make up V1; anything not listed here waits for V2.
 
 ### 5.3 Browse and search
 
-- Feed of open tasks, sorted by Nearest or Newest, filtered by distance (1, 3, 5 or 10 km), barangay, category and minimum points.
+- Feed of open tasks, sorted by Nearest or Newest, filtered by distance (1, 3, 5 or 10 km), barangay, category and minimum points. Tasks of posters in good standing (see 6, Standing) are listed first, then the chosen sort applies.
 - Task card: title, category icon, points, barangay, distance (e.g. 1.2 km), deadline, poster rating.
 - List and Map views, switched with a toggle; location rules are in 5.11.
 
@@ -141,16 +141,16 @@ Many workers can apply to the same open task; the poster compares them side by s
 
 **Choosing (poster)**
 
-- Each applicant card shows: photo, name, ID-verified badge, rating and number of ratings, tasks done overall and in this category, distance to the task, earliest start, note and past-work photos. Tapping opens their full profile and recent reviews.
-- **Sort:** Best match (default), Highest rated, Most experienced, Nearest, Earliest start. **Filter:** ID-verified only, 4 stars and up.
-- **Best match** ranks by rating (40%), completed tasks in the same category (25%), distance (20%) and earliest start (15%). New workers get a fixed starter score so they still appear near the middle, not at the bottom.
+- Each applicant card shows: photo, name, ID-verified badge, rating and number of ratings, tasks done overall and in this category, how far they were from the task as a band (under 1 km, 1–3 km, 3–5 km, over 5 km), earliest start, note and past-work photos. Tapping opens their full profile and recent reviews.
+- **Sort:** Best match (default), Highest rated, Most experienced, Nearest (by distance band), Earliest start. Workers in good standing come first in every sort. **Filter:** ID-verified only, 4 stars and up.
+- **Best match** ranks by rating (50%), completed tasks in the same category (31%) and earliest start (19%). Distance is not part of it, because the phone's location is the applicant's word. New workers get a fixed starter score so they still appear near the middle, not at the bottom.
 - **Shortlist:** the poster can star up to 5 applicants to compare.
-- **Ask a question:** before accepting, poster and applicant can exchange up to 3 messages each. Phone numbers are masked and the exact pin stays hidden.
+- **Ask a question:** before accepting, poster and applicant can exchange up to 3 messages each. Phone numbers (also spelled out or split across messages), links, emails and social handles are masked and the exact pin stays hidden.
 - **Accept one.** The task becomes Assigned, chat opens, and the exact pin is shared with that worker only. Everyone else gets a "not selected" notice and applications close.
 
 **When things change**
 
-- If the accepted worker cancels before Start Task, the poster can reopen the task and pick from the remaining applicants without reposting.
+- If the accepted worker drops out before Start Task, the task reopens on its own and the poster picks from the remaining applicants without reposting, at most twice; the third dropout cancels the task with a full refund. If the poster had closed applications, they stay closed.
 - Reminders go to the poster 24 hours after the first applicant and 6 hours before the deadline.
 - If no one is picked by the deadline, the task expires, points are refunded in full, and applicants are notified.
 
@@ -181,7 +181,7 @@ Many workers can apply to the same open task; the poster compares them side by s
 
 ### 5.9 Notifications
 
-Push notifications for: new applicant, accepted, task started, proof submitted, auto-release in 2 hours, completed, cash-in and cash-out results, new chat message, dispute updates.
+Push notifications for: new applicant, accepted, task started, proof submitted, auto-release in 2 hours, completed, cash-in and cash-out results, new chat message, dispute updates, standing lowered (with the reason and the new standing).
 
 ### 5.10 Admin console
 
@@ -255,6 +255,17 @@ Bayanihan allows any legal everyday task; prohibited tasks are blocked at postin
 | Fraud checks | Flags the same two users trading tasks repeatedly, and cash-in followed quickly by cash-out | Daily job |
 
 **Dispute outcomes:** full release to worker, full refund to poster, or a split. The fee is charged only on the part paid to the worker.
+
+
+### Standing
+
+Every user has a standing from 0 to 100, starting at 100. It is a behaviour score, not points, and never money.
+
+- **−10** to a worker for each dropout after being picked, including the third, which cancels the task.
+- **−10** to a poster who cancels an open task with applicants still waiting (pending or not selected). The cancel is free when every one of them applied less than an hour ago and the poster has not starred or messaged any applicant. Withdrawn, expired and released applications never count, and a reopen alone never costs the poster.
+- **+2** to both sides for each completed task, up to 100.
+- Bands: 80–100 good, 50–79 fair, 0–49 low. The feed and the applicant list show better bands first. Below 50 is flagged for admin review; nothing is blocked.
+- Only the user sees their own standing (on their profile); admins see it in the console.
 
 ## 7. Data model
 
