@@ -2,6 +2,7 @@
 
 use App\Enums\TaskStatus;
 use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
 use Tests\Support\AuthFixtures;
 use Tests\Support\TaskFixtures as T;
 
@@ -78,14 +79,22 @@ it('refuses a cursor of my own lists issued to another user (:dataset)', functio
     AuthFixtures::assertValidationError(T::get(T::viewer(), $uri, $query + ['cursor' => $cursor]), 'cursor');
 })->with(['my tasks', 'my jobs']);
 
-it('puts no numeric id in a cursor (:dataset)', function (string $list) {
+it('puts no numeric id in a cursor, and the cursor is opaque to the client (:dataset)', function (string $list) {
     $world = cursorWorld();
     [$uri, $query] = $world['lists'][$list];
     $response = T::get($world['viewer'], $uri, $query)->assertOk();
     $cursor = $response->json('meta.next_cursor');
-    $payload = base64_decode(strtr(explode('.', $cursor)[0], '-_', '+/'));
+    $payload = Crypt::decryptString($cursor);
 
     expect($payload)->toContain($response->json('data.0.ulid'))
         ->and($payload)->not->toContain('"id"')
-        ->and($payload)->not->toContain('tasks.id');
+        ->and($payload)->not->toContain('tasks.id')
+        ->and((string) base64_decode($cursor))->not->toContain($response->json('data.0.ulid'));
+})->with(['feed nearest', 'feed newest', 'my tasks', 'my jobs']);
+
+it('keeps every cursor within the 512 characters the lists accept (:dataset)', function (string $list) {
+    $world = cursorWorld();
+    [$uri, $query] = $world['lists'][$list];
+
+    expect(strlen(firstCursor($world['viewer'], $uri, $query)))->toBeLessThanOrEqual(512);
 })->with(['feed nearest', 'feed newest', 'my tasks', 'my jobs']);

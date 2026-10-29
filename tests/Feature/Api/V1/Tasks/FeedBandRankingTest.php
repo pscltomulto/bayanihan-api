@@ -5,6 +5,8 @@ use App\Models\Barangay;
 use App\Models\Category;
 use App\Queries\PageCursor;
 use App\Services\StandingService;
+use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
@@ -55,13 +57,14 @@ function bandWalk(array $query): array
 }
 
 /**
- * The decoded key list of a cursor: base64url JSON {"k": [...]} before the dot.
+ * The key list of a cursor, decrypted with the app key (lead decision, fix
+ * round 1: cursors are encrypted so the band is not readable by the client).
  *
  * @return list<mixed>
  */
 function bandCursorKeys(string $cursor): array
 {
-    return json_decode((string) base64_decode(strtr(explode('.', $cursor)[0], '-_', '+/')), true)['k'];
+    return json_decode(Crypt::decryptString($cursor), true)['k'];
 }
 
 // --- order ------------------------------------------------------------------------------
@@ -277,10 +280,9 @@ it('refuses a cursor whose band was changed without re-signing, and one moved to
     bandWorld();
     $viewer = T::viewer();
     $cursor = T::get($viewer, '/api/v1/tasks', $query + ['per_page' => 2])->assertOk()->json('meta.next_cursor');
-    [$payload, $mac] = explode('.', $cursor);
-    $keys = bandCursorKeys($cursor);
-    $keys[0] = '0';
-    $forged = rtrim(strtr(base64_encode((string) json_encode(['k' => $keys])), '+/', '-_'), '=').'.'.$mac;
+    $payload = json_decode(Crypt::decryptString($cursor), true);
+    $payload['k'][0] = '0';
+    $forged = (new Encrypter(Encrypter::generateKey('aes-256-cbc'), 'aes-256-cbc'))->encryptString((string) json_encode($payload));
 
     AuthFixtures::assertValidationError(T::get($viewer, '/api/v1/tasks', $query + ['cursor' => $forged]), 'cursor');
     AuthFixtures::assertValidationError(T::get($viewer, '/api/v1/tasks', $other + ['cursor' => $cursor]), 'cursor');
@@ -299,3 +301,19 @@ it('keeps the cursors of my tasks and my jobs at two keys', function () {
 
     expect(count(bandCursorKeys($cursor)))->toBe(2);
 });
+
+it('does not let the client read the band or any key out of a feed cursor (:dataset)', function (array $query) {
+    $world = bandWorld();
+    $cursor = T::get(T::viewer(), '/api/v1/tasks', $query + ['per_page' => 2])->assertOk()->json('meta.next_cursor');
+    $decoded = (string) base64_decode(strtr($cursor, '-_', '+/'));
+
+    foreach ($world as $task) {
+        expect($cursor)->not->toContain($task['ulid'])
+            ->and($decoded)->not->toContain($task['ulid']);
+    }
+    expect($decoded)->not->toContain('"k"')
+        ->and($decoded)->not->toContain('feed.');
+})->with([
+    'newest' => [['sort' => 'newest']],
+    'nearest' => [bandHere(['sort' => 'nearest', 'radius_km' => 5])],
+]);
