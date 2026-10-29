@@ -45,6 +45,19 @@ class StandingService
         };
     }
 
+    /**
+     * band() as an SQL expression over $column, for queries that sort by a live band.
+     *
+     * @return array{0: string, 1: list<int>}
+     */
+    public static function bandSql(string $column): array
+    {
+        return [
+            "CASE WHEN {$column} >= ? THEN ? WHEN {$column} >= ? THEN ? ELSE ? END",
+            [self::BAND_GOOD_MIN, self::BAND_GOOD, self::BAND_FAIR_MIN, self::BAND_FAIR, self::BAND_LOW],
+        ];
+    }
+
     public function penalise(int $userId, StandingReason $reason, ?Task $task = null): int
     {
         $standing = $this->change($userId, 'IF(standing >= ?, standing - ?, 0)', [self::PENALTY, self::PENALTY]);

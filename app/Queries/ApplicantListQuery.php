@@ -53,10 +53,8 @@ class ApplicantListQuery
             ->when($this->minRating !== null, fn (Builder $q) => $q->where('user_stats.rating_count', '>', 0)->where('user_stats.rating_avg', '>=', $this->minRating))
             ->with(['worker.stats', 'photos']);
 
-        $query->orderByRaw(
-            'CASE WHEN user_stats.standing >= ? THEN ? WHEN user_stats.standing >= ? THEN ? ELSE ? END DESC',
-            [StandingService::BAND_GOOD_MIN, StandingService::BAND_GOOD, StandingService::BAND_FAIR_MIN, StandingService::BAND_FAIR, StandingService::BAND_LOW],
-        );
+        [$band, $bindings] = StandingService::bandSql('user_stats.standing');
+        $query->orderByRaw("{$band} DESC", $bindings);
 
         match ($this->sort) {
             'rating' => $query->orderByDesc('user_stats.rating_avg'),

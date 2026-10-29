@@ -245,3 +245,12 @@ it('leaves bands alone when refreshTaskBands runs for a user whose tasks are alr
     expect($task->fresh()->standing_band)->toBe(2);
     A::assertStandingInvariants();
 });
+
+it('computes the same band in SQL as in PHP at every boundary (code LOW-8)', function (int $standing) {
+    $user = A::worker(standing: $standing);
+    [$sql, $bindings] = StandingService::bandSql('user_stats.standing');
+
+    $band = DB::table('user_stats')->where('user_id', $user->id)->selectRaw("{$sql} AS band", $bindings)->value('band');
+
+    expect((int) $band)->toBe(StandingService::band($standing));
+})->with([0, 49, 50, 79, 80, 100]);
