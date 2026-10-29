@@ -260,3 +260,23 @@ it('refuses a suspended sender with 403 ACCOUNT_SUSPENDED but lets them read', f
     assertErrorShape(A::message($worker, $application, 'Hello po'), 403, 'ACCOUNT_SUSPENDED');
     A::messages($worker, $application)->assertOk();
 });
+
+it('hides a number split across one side\'s messages, in the message that completes it', function () {
+    [$task, $worker, $application] = messageWorld();
+
+    A::message($worker, $application, 'Text me 0917')->assertCreated();
+    A::message($task->poster, $application, 'Sige po')->assertCreated();
+    $second = A::message($worker, $application, '000 12 po')->assertCreated();
+
+    expect($second->json('data.body'))->toBe('[number hidden] po')
+        ->and(DB::table('application_messages')->orderByDesc('id')->value('body'))->toBe('[number hidden] po')
+        ->and(DB::table('application_messages')->where('sender_id', $worker->id)->orderBy('id')->value('body'))->toBe('Text me 0917');
+});
+
+it('does not join the other side\'s messages into a number', function () {
+    [$task, $worker, $application] = messageWorld();
+
+    A::message($task->poster, $application, 'Room 0917')->assertCreated();
+
+    expect(A::message($worker, $application, '000 12 po')->assertCreated()->json('data.body'))->toBe('000 12 po');
+});

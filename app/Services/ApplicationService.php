@@ -189,8 +189,9 @@ class ApplicationService
 
     /**
      * One question before the pick, at most limits.max_questions per side.
-     * Contact details are masked and only the masked text is stored; the other
-     * side is told without the text.
+     * Contact details are masked, also a number spread over this sender's
+     * messages, and only the masked text is stored; the other side is told
+     * without the text.
      */
     public function postMessage(User $sender, Application $application, string $body): ApplicationMessage
     {
@@ -218,10 +219,13 @@ class ApplicationService
                 throw new LimitReached('max_questions', $max);
             }
 
+            /** @var list<string> $previous */
+            $previous = ApplicationMessage::query()->where('application_id', $application->id)->where('sender_id', $sender->id)
+                ->orderBy('id')->pluck('body')->all();
             $message = (new ApplicationMessage)->forceFill([
                 'application_id' => $application->id,
                 'sender_id' => $sender->id,
-                'body' => $this->masker->mask($body),
+                'body' => $this->masker->maskAcross($previous, $body),
             ]);
             $message->save();
             $application->forceFill([$counter => $application->{$counter} + 1])->save();
