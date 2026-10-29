@@ -6,6 +6,8 @@ use App\Jobs\RefreshTaskBands;
 use App\Services\StandingService;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ApplicationFixtures as A;
@@ -127,4 +129,32 @@ it('keeps a committed dropout a 200 with its penalty and notices when the refres
         ->and(A::noticeCount($worker, 'standing_lowered'))->toBe(1)
         ->and(A::noticeCount($poster, 'task_reopened'))->toBe(1)
         ->and(A::noticeCount(null, 'task_reopened'))->toBe(2);
+});
+
+it('stays unique for 15 minutes and never runs twice at once for one user', function () {
+    $job = new RefreshTaskBands(42);
+    $middleware = collect($job->middleware())->first(fn ($m) => $m instanceof WithoutOverlapping);
+
+    expect($job->uniqueFor)->toBe(900)
+        ->and($middleware)->not->toBeNull()
+        ->and($middleware->key)->toBe('42')
+        ->and($middleware->releaseAfter)->toBeGreaterThan(0);
+});
+
+it('waits while another refresh for the same user holds the lock, and runs once it is free', function () {
+    $poster = A::worker(standing: 100);
+    $task = T::task($poster, ['standing_band' => 2]);
+    DB::table('user_stats')->where('user_id', $poster->id)->update(['standing' => 40]);
+    $job = new RefreshTaskBands($poster->id);
+    $middleware = $job->middleware()[0];
+    $run = fn () => $middleware->handle($job, fn (RefreshTaskBands $job) => $job->handle(app(StandingService::class)));
+    $lock = Cache::lock($middleware->getLockKey($job), 60);
+    $lock->get();
+
+    $run();
+    expect($task->fresh()->standing_band)->toBe(2);
+
+    $lock->release();
+    $run();
+    expect($task->fresh()->standing_band)->toBe(0);
 });
