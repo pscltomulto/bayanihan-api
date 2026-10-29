@@ -141,6 +141,7 @@ class TaskService
             ])->save();
 
             $this->wallets->lockForTask($task);
+            $this->standing->scheduleBandRefresh($poster->id);
 
             return [$task->refresh(), true];
         }, 3);

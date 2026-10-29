@@ -4,17 +4,19 @@ namespace App\Services;
 
 use App\Enums\StandingReason;
 use App\Enums\TaskStatus;
+use App\Jobs\RefreshTaskBands;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\StandingLowered;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use Throwable;
 
 /**
  * Standing is a 0-100 behaviour score, unrelated to wallet points (decision 0005).
  * Changes are single atomic UPDATEs on user_stats inside the caller's
- * transaction; the poster's task bands are refreshed after commit, because
- * locking task rows after user_stats would break the lock order.
+ * transaction; the poster's task bands are refreshed by a queued job after
+ * commit, because locking task rows after user_stats would break the lock order.
  */
 class StandingService
 {
@@ -57,14 +59,33 @@ class StandingService
         return $this->change($userId, 'LEAST(standing + ?, ?)', [self::REWARD, self::MAX]);
     }
 
+    /**
+     * @return int the number of tasks whose band changed
+     */
     public function refreshTaskBands(int $userId): int
     {
+        $band = self::band((int) DB::table('user_stats')->where('user_id', $userId)->value('standing'));
+
         return DB::update(
-            'UPDATE tasks t JOIN user_stats s ON s.user_id = t.poster_id
-             SET t.standing_band = CASE WHEN s.standing >= ? THEN ? WHEN s.standing >= ? THEN ? ELSE ? END
-             WHERE t.poster_id = ? AND t.status IN (?, ?) AND t.deleted_at IS NULL',
-            [self::BAND_GOOD_MIN, self::BAND_GOOD, self::BAND_FAIR_MIN, self::BAND_FAIR, self::BAND_LOW, $userId, TaskStatus::Open->value, TaskStatus::Assigned->value],
+            'UPDATE tasks SET standing_band = ? WHERE poster_id = ? AND status IN (?, ?) AND deleted_at IS NULL AND standing_band <> ?',
+            [$band, $userId, TaskStatus::Open->value, TaskStatus::Assigned->value, $band],
         );
+    }
+
+    /**
+     * Queue the band refresh once the surrounding transaction commits. A
+     * failure to queue (or, on the sync queue, to run) is reported and never
+     * fails the request that already committed; the job retries on its own.
+     */
+    public function scheduleBandRefresh(int $userId): void
+    {
+        DB::afterCommit(function () use ($userId): void {
+            try {
+                RefreshTaskBands::dispatch($userId);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        });
     }
 
     /**
@@ -84,7 +105,7 @@ class StandingService
         // The UPDATE holds the row lock, so this reads our own write.
         $standing = (int) DB::table('user_stats')->where('user_id', $userId)->value('standing');
 
-        DB::afterCommit(fn () => $this->refreshTaskBands($userId));
+        $this->scheduleBandRefresh($userId);
 
         return $standing;
     }
