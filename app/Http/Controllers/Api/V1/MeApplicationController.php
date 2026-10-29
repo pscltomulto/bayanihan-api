@@ -40,6 +40,7 @@ class MeApplicationController extends Controller
 
         $query = Application::query()
             ->where('applications.worker_id', $worker->id)
+            ->whereHas('task')
             ->when($statuses !== null, fn ($q) => $q->whereIn('applications.status', $statuses))
             ->with(['task', 'photos']);
 

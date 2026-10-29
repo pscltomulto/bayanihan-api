@@ -26,7 +26,7 @@ class ApplicantResource extends JsonResource
     public function toArray(Request $request): array
     {
         $application = $this->resource;
-        $worker = $application->worker->loadMissing('stats');
+        $worker = $application->worker?->loadMissing('stats');
 
         return [
             'ulid' => $application->ulid,
@@ -40,7 +40,7 @@ class ApplicantResource extends JsonResource
             'poster_questions' => $application->poster_questions,
             'worker_questions' => $application->worker_questions,
             'max_questions' => (int) Settings::get('limits.max_questions'),
-            'worker' => $this->userBlock($worker) + ['tasks_done' => $worker->stats->tasks_done ?? 0],
+            'worker' => $worker === null ? null : $this->userBlock($worker) + ['tasks_done' => $worker->stats->tasks_done ?? 0],
             'created_at' => $application->created_at?->toIso8601ZuluString(),
             'decided_at' => $application->decided_at?->toIso8601ZuluString(),
         ];

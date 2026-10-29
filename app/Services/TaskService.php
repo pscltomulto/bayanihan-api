@@ -189,7 +189,7 @@ class TaskService
     public function cancel(Task $task): Task
     {
         return DB::transaction(function () use ($task): Task {
-            User::query()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
 
             if ($task->status === TaskStatus::Cancelled && $task->cancel_reason === TaskCancelReason::PosterCancelled) {
@@ -238,7 +238,7 @@ class TaskService
     public function releaseWorker(User $worker, Task $task, ?string $reason): Application
     {
         return DB::transaction(function () use ($worker, $task, $reason): Application {
-            User::query()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
 
             if (TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->exists()) {
@@ -298,7 +298,7 @@ class TaskService
                 'standing_band' => StandingService::band((int) UserStats::query()->whereKey($task->poster_id)->valueOrFail('standing')),
             ]);
 
-            User::query()->findOrFail($task->poster_id)->notify(new TaskNotice(
+            User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
                 NotificationKind::TaskReopened, 'Task reopened', "Your worker dropped out of \"{$task->title}\". Pick someone else.", $task->ulid,
             ));
             $notice = new TaskNotice(NotificationKind::TaskReopened, 'Task reopened', "You're back in the running for \"{$task->title}\".", $task->ulid);

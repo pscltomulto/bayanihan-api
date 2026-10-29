@@ -8,12 +8,16 @@ use Illuminate\Auth\Access\Response;
 
 /**
  * Only the applicant and the task's poster know an application exists; anyone
- * else gets 404 (decision 0005).
+ * else gets 404 (decision 0005), and so does everyone once the task is deleted.
  */
 class ApplicationPolicy
 {
     public function view(User $user, Application $application): Response
     {
+        if ($application->task === null) {
+            return Response::denyAsNotFound();
+        }
+
         return $this->isWorker($user, $application) || $this->isPoster($user, $application)
             ? Response::allow()
             : Response::denyAsNotFound();
@@ -57,6 +61,6 @@ class ApplicationPolicy
 
     private function isPoster(User $user, Application $application): bool
     {
-        return $user->id === $application->task->poster_id;
+        return $user->id === $application->task?->poster_id;
     }
 }

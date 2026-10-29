@@ -47,6 +47,7 @@ class ApplicantListQuery
             ->join('users', 'users.id', '=', 'applications.worker_id')
             ->join('user_stats', 'user_stats.user_id', '=', 'applications.worker_id')
             ->where('applications.task_id', $this->task->id)
+            ->whereNull('users.deleted_at')
             ->whereIn('applications.status', $statuses)
             ->when($this->verifiedOnly, fn (Builder $q) => $q->where('users.tier', Tier::IdVerified->value))
             ->when($this->minRating !== null, fn (Builder $q) => $q->where('user_stats.rating_count', '>', 0)->where('user_stats.rating_avg', '>=', $this->minRating))

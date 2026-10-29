@@ -127,7 +127,7 @@ class ApplicationService
                 'shortlist_count' => $task->shortlist_count - ($starred ? 1 : 0),
             ] + ($reopen ? ['applications_open' => true, 'applications_closed_reason' => null] : []))->save();
 
-            User::query()->findOrFail($task->poster_id)->notify(new TaskNotice(
+            User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
                 NotificationKind::ApplicantWithdrew, 'An applicant withdrew', "{$worker->display_name} withdrew from \"{$task->title}\"", $task->ulid,
             ));
         }, 3);
@@ -230,7 +230,7 @@ class ApplicationService
             $message->save();
             $application->forceFill([$counter => $application->{$counter} + 1])->save();
 
-            User::query()->findOrFail($fromWorker ? $task->poster_id : $application->worker_id)->notify(new TaskNotice(
+            User::withTrashed()->findOrFail($fromWorker ? $task->poster_id : $application->worker_id)->notify(new TaskNotice(
                 NotificationKind::QuestionReceived, 'New question', "You have a new question about \"{$task->title}\".", $task->ulid,
             ));
 
@@ -247,7 +247,7 @@ class ApplicationService
     {
         return DB::transaction(function () use ($application): Task {
             $task = Task::query()->whereKey($application->task_id)->firstOrFail();
-            User::query()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
             $pending = Application::query()->where('task_id', $task->id)
                 ->where(fn ($q) => $q->where('status', ApplicationStatus::Pending)->orWhere('id', $application->id))
@@ -386,7 +386,7 @@ class ApplicationService
             'first_applicant_at' => $task->first_applicant_at ?? $now,
         ] + ($full ? ['applications_open' => false, 'applications_closed_reason' => ApplicationsClosedReason::Full] : []))->save();
 
-        $poster = User::query()->findOrFail($task->poster_id);
+        $poster = User::withTrashed()->findOrFail($task->poster_id);
         $poster->notify(new TaskNotice(NotificationKind::NewApplicant, 'New applicant', "{$worker->display_name} applied to \"{$task->title}\"", $task->ulid));
 
         if ($full) {
