@@ -262,7 +262,7 @@ Bayanihan allows any legal everyday task; prohibited tasks are blocked at postin
 Every user has a standing from 0 to 100, starting at 100. It is a behaviour score, not points, and never money.
 
 - **−10** to a worker for each dropout after being picked, including the third, which cancels the task.
-- **−10** to a poster who cancels an open task with applicants still waiting (pending or not selected). The cancel is free when every one of them applied less than an hour ago and the poster has not starred or messaged any applicant. Withdrawn, expired and released applications never count, and a reopen alone never costs the poster.
+- **−10** to a poster who cancels an open task with applicants still waiting (pending or not selected, with an active account). The cancel is free when every one of them applied, or was put back by a reopen, less than an hour ago and the poster has not starred or messaged any of them. Withdrawn, expired and released applications never count, and a reopen alone never costs the poster.
 - **+2** to both sides for each completed task, up to 100.
 - Bands: 80–100 good, 50–79 fair, 0–49 low. The feed and the applicant list show better bands first. Below 50 is flagged for admin review; nothing is blocked.
 - Only the user sees their own standing (on their profile); admins see it in the console.

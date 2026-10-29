@@ -310,6 +310,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `applications_closed_by_poster` | BOOLEAN | | Default false. Set when the poster closes applications; a reopen after a dropout keeps them closed |
 | `first_applicant_at` | TIMESTAMP | Yes | Drives the pick reminder |
 | `reopen_count` | TINYINT UNSIGNED | | Max 2 |
+| `reopened_at` | TIMESTAMP | Yes | Last reopen after a dropout; the poster's cancel grace counts from it |
 | `accepted_at` / `started_at` / `proof_submitted_at` / `completed_at` / `cancelled_at` | TIMESTAMP | Yes | Lifecycle stamps |
 | `auto_release_at` | TIMESTAMP | Yes | Proof + 24 h |
 | `completed_by` | VARCHAR(16) | Yes | `poster`, `auto_release`, `admin` |
