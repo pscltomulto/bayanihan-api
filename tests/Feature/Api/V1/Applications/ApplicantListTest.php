@@ -276,3 +276,14 @@ it('orders nearest by band only, so two applicants in one band keep the tie-brea
 
     expect(A::ulids(A::applicants($task->poster, $task, ['sort' => 'nearest'])))->toBe([$first->ulid, $second->ulid, $far->ulid]);
 });
+
+it('reads verified_only as true or false, in words or digits (:dataset)', function (string $value, array $names) {
+    $world = applicantWorld();
+
+    expect(A::ulids(A::applicants($world['task']->poster, $world['task'], ['verified_only' => $value])))->toBe(applicantUlids($world, $names));
+})->with([
+    'true' => ['true', ['ben']],
+    '1' => ['1', ['ben']],
+    'false' => ['false', ['ben', 'dodong', 'carla', 'ella']],
+    '0' => ['0', ['ben', 'dodong', 'carla', 'ella']],
+]);

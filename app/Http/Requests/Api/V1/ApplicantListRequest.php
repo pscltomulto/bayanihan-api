@@ -30,7 +30,7 @@ class ApplicantListRequest extends FormRequest
         return [
             'sort' => ['nullable', Rule::in(ApplicantListQuery::SORTS)],
             'status' => ['nullable', Rule::in(['active', 'all'])],
-            'verified_only' => ['nullable', 'boolean'],
+            'verified_only' => ['nullable', Rule::in(['1', '0', 'true', 'false'])],
             'min_rating' => ['nullable', 'integer', 'between:1,5'],
         ];
     }
@@ -49,7 +49,7 @@ class ApplicantListRequest extends FormRequest
         return new ApplicantListQuery(
             $task,
             $this->sort(),
-            (bool) $this->validated('verified_only'),
+            in_array($this->validated('verified_only'), ['1', 'true'], true),
             $minRating === null ? null : (int) $minRating,
             $this->validated('status') === 'all',
         );
