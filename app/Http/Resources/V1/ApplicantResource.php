@@ -4,14 +4,15 @@ namespace App\Http\Resources\V1;
 
 use App\Http\Resources\V1\Concerns\TaskBlocks;
 use App\Models\Application;
-use App\Support\Geo;
+use App\Support\DistanceBand;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * The poster's view of an application. match_score only orders the list and
- * never leaves the server (decision 0005 #5).
+ * the exact distance only picks the band; neither leaves the server (decision
+ * 0005 #5, owner 2026-10-29).
  *
  * @property Application $resource
  */
@@ -32,7 +33,7 @@ class ApplicantResource extends JsonResource
             'status' => $application->status->value,
             'note' => $application->note,
             'earliest_start_at' => $application->earliest_start_at->toIso8601ZuluString(),
-            'distance_km' => $application->distance_m === null ? null : Geo::km($application->distance_m),
+            'distance_band' => DistanceBand::of($application->distance_m),
             'category_done' => $application->category_done,
             'shortlisted' => $application->shortlisted,
             'photos' => ApplicationPhotoResource::collection($application->photos),

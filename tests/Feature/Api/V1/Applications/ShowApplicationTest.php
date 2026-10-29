@@ -41,7 +41,7 @@ it('shows the poster the Applicant keys with the worker block', function () {
         ->and($data['worker']['rating_count'])->toBe(12)
         ->and($data['worker']['tasks_done'])->toBe(21)
         ->and($data['shortlisted'])->toBeTrue()
-        ->and($data['distance_km'])->toBe(0.6)
+        ->and($data['distance_band'])->toBe('under_1_km')
         ->and($data['category_done'])->toBe(3);
     A::assertNoKeys($response->json(), A::FORBIDDEN_KEYS);
 });

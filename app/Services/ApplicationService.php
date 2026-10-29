@@ -361,7 +361,7 @@ class ApplicationService
             'earliest_start_at' => $start,
             'distance_m' => $distance,
             'category_done' => $categoryDone,
-            'match_score' => MatchScore::compute($stats->rating_count > 0 ? $stats->rating_avg : null, $stats->rating_count, $stats->tasks_done, $categoryDone, $distance, $start, $task->deadline_at, $now),
+            'match_score' => MatchScore::compute($stats->rating_avg, $stats->rating_count, $stats->tasks_done, $categoryDone, $start, $task->deadline_at, $now),
             'shortlisted' => false,
             'poster_questions' => 0,
             'worker_questions' => 0,

@@ -29,7 +29,7 @@ use Tests\Support\WalletFixtures as W;
  */
 final class ApplicationFixtures
 {
-    public const APPLICANT_KEYS = ['ulid', 'status', 'note', 'earliest_start_at', 'distance_km', 'category_done', 'shortlisted', 'photos', 'poster_questions', 'worker_questions', 'max_questions', 'worker', 'created_at', 'decided_at'];
+    public const APPLICANT_KEYS = ['ulid', 'status', 'note', 'earliest_start_at', 'distance_band', 'category_done', 'shortlisted', 'photos', 'poster_questions', 'worker_questions', 'max_questions', 'worker', 'created_at', 'decided_at'];
 
     public const APPLICANT_WORKER_KEYS = ['ulid', 'display_name', 'photo_url', 'verified', 'rating_avg', 'rating_count', 'tasks_done'];
 

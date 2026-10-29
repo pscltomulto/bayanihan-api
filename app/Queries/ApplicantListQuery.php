@@ -7,6 +7,7 @@ use App\Enums\Tier;
 use App\Models\Application;
 use App\Models\Task;
 use App\Services\StandingService;
+use App\Support\DistanceBand;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -59,7 +60,7 @@ class ApplicantListQuery
         match ($this->sort) {
             'rating' => $query->orderByDesc('user_stats.rating_avg'),
             'experience' => $query->orderByDesc('applications.category_done')->orderByDesc('user_stats.tasks_done'),
-            'nearest' => $query->orderByRaw('applications.distance_m IS NULL')->orderBy('applications.distance_m'),
+            'nearest' => $query->orderByRaw(DistanceBand::ORDER_SQL),
             'earliest' => $query->orderBy('applications.earliest_start_at'),
             default => $query->orderByDesc('applications.match_score'),
         };

@@ -159,7 +159,7 @@ it('returns exactly the Applicant keys and worker block, with no private field',
     expect($response->getContent())->not->toContain($world['ben']->phone)->not->toContain('legal_name');
 });
 
-it('reports distance_km to 0.1 km, category_done, the star, question counts and the signed photo list', function () {
+it('reports the distance band (owner, 2026-10-29), category_done, the star, question counts and the signed photo list', function () {
     $world = applicantWorld();
     $ben = Application::query()->where('ulid', $world['apps']['ben'])->firstOrFail();
     $ben->forceFill(['shortlisted' => true, 'poster_questions' => 1, 'worker_questions' => 2, 'note' => 'Kaya ko po.'])->save();
@@ -167,7 +167,7 @@ it('reports distance_km to 0.1 km, category_done, the star, question counts and 
     $items = collect(A::applicants($world['task']->poster, $world['task'])->assertOk()->json('data'))->keyBy('ulid');
 
     $benItem = $items[$world['apps']['ben']];
-    expect($benItem['distance_km'])->toBe(0.6)
+    expect($benItem['distance_band'])->toBe('under_1_km')
         ->and($benItem['category_done'])->toBe(3)
         ->and($benItem['shortlisted'])->toBeTrue()
         ->and($benItem['poster_questions'])->toBe(1)
@@ -177,8 +177,10 @@ it('reports distance_km to 0.1 km, category_done, the star, question counts and 
         ->and($benItem['photos'])->toBe([])
         ->and($benItem['status'])->toBe('pending')
         ->and($benItem['worker']['tasks_done'])->toBe(21)
-        ->and($items[$world['apps']['ella']]['distance_km'])->toBeNull()
-        ->and($items[$world['apps']['dodong']]['distance_km'])->toBe(4.2);
+        ->and($items[$world['apps']['ella']]['distance_band'])->toBeNull()
+        ->and($items[$world['apps']['carla']]['distance_band'])->toBe('1_3_km')
+        ->and($items[$world['apps']['dodong']]['distance_band'])->toBe('3_5_km');
+    expect(A::applicants($world['task']->poster, $world['task'])->getContent())->not->toContain('distance_km')->not->toContain('distance_m');
 });
 
 it('returns the meta with the sort, the count, the shortlist count and the maximum', function () {
@@ -248,3 +250,29 @@ it('refuses a bad query with 422 (:dataset)', function (array $query, string $fi
     'min_rating text' => [['min_rating' => 'high'], 'min_rating'],
     'verified_only text' => [['verified_only' => 'maybe'], 'verified_only'],
 ]);
+
+it('puts each distance in its band at the boundaries (:dataset)', function (?int $meters, ?string $band) {
+    $task = A::task(T::poster(0));
+    $application = A::application($task, A::worker(), ['distance_m' => $meters]);
+
+    expect(A::show($task->poster, $application)->assertOk()->json('data.distance_band'))->toBe($band);
+})->with([
+    'no location' => [null, null],
+    '0 m' => [0, 'under_1_km'],
+    '999 m' => [999, 'under_1_km'],
+    '1,000 m' => [1000, '1_3_km'],
+    '2,999 m' => [2999, '1_3_km'],
+    '3,000 m' => [3000, '3_5_km'],
+    '4,999 m' => [4999, '3_5_km'],
+    '5,000 m' => [5000, 'over_5_km'],
+    '25 km' => [25000, 'over_5_km'],
+]);
+
+it('orders nearest by band only, so two applicants in one band keep the tie-break order', function () {
+    $task = A::task(T::poster(0));
+    $first = A::application($task, A::worker(), ['distance_m' => 900, 'created_at' => now()->subMinutes(30)]);
+    $second = A::application($task, A::worker(), ['distance_m' => 100, 'created_at' => now()->subMinutes(10)]);
+    $far = A::application($task, A::worker(), ['distance_m' => 1200, 'created_at' => now()->subHour()]);
+
+    expect(A::ulids(A::applicants($task->poster, $task, ['sort' => 'nearest'])))->toBe([$first->ulid, $second->ulid, $far->ulid]);
+});

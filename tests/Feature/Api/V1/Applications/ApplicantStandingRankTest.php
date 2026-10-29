@@ -124,7 +124,9 @@ it('shows neither a standing value nor a band, and leaves the stored match_score
 
     foreach ([$response, $again] as $r) {
         A::assertNoKeys($r->json(), A::FORBIDDEN_KEYS);
-        expect((string) $r->getContent())->not->toContain('standing')->not->toContain('band');
+        // distance_band (owner, 2026-10-29) is the only band the poster may see.
+        expect((string) $r->getContent())->not->toContain('standing')->not->toContain('"band"')
+            ->and(str_replace('distance_band', '', (string) $r->getContent()))->not->toContain('band');
     }
     expect(Application::query()->orderBy('id')->pluck('match_score')->all())->toBe($before);
 });

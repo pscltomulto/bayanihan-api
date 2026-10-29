@@ -4,21 +4,21 @@ namespace App\Services;
 
 use Carbon\CarbonInterface;
 
+/**
+ * Orders the applicant list; never shown to anyone. Distance is not part of
+ * it (owner, 2026-10-29): the phone's location is the client's word.
+ */
 class MatchScore
 {
     public const STARTER = 50;
 
     public const CATEGORY_CAP = 5;
 
-    public const DISTANCE_ZERO_M = 10_000;
+    public const RATING_WEIGHT = 50;
 
-    public const RATING_WEIGHT = 40;
+    public const CATEGORY_WEIGHT = 31;
 
-    public const CATEGORY_WEIGHT = 25;
-
-    public const DISTANCE_WEIGHT = 20;
-
-    public const START_WEIGHT = 15;
+    public const START_WEIGHT = 19;
 
     private const NEUTRAL_RATING = 0.5;
 
@@ -27,7 +27,6 @@ class MatchScore
         int $ratingCount,
         int $tasksDone,
         int $categoryDone,
-        ?int $distanceM,
         CarbonInterface $earliestStart,
         CarbonInterface $deadline,
         CarbonInterface $now,
@@ -38,7 +37,6 @@ class MatchScore
 
         $rating = $ratingCount > 0 ? (float) $ratingAvg / 5 : self::NEUTRAL_RATING;
         $category = min(max($categoryDone, 0), self::CATEGORY_CAP) / self::CATEGORY_CAP;
-        $distance = $distanceM === null ? 0.0 : max(0.0, 1 - $distanceM / self::DISTANCE_ZERO_M);
 
         $window = $deadline->getTimestamp() - $now->getTimestamp();
         $lead = max(0, $earliestStart->getTimestamp() - $now->getTimestamp());
@@ -47,7 +45,6 @@ class MatchScore
         $score = (int) round(
             self::RATING_WEIGHT * $rating
             + self::CATEGORY_WEIGHT * $category
-            + self::DISTANCE_WEIGHT * $distance
             + self::START_WEIGHT * $start
         );
 

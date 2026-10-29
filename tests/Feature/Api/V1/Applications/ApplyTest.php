@@ -141,7 +141,7 @@ it('reads category_done from the worker history in the task category, 0 without 
         ->and((int) Application::query()->where('worker_id', $fresh->id)->value('category_done'))->toBe(0);
 });
 
-it('scores the worked examples of the plan on the server (:dataset)', function (array $stats, int $done, int $meters, ?int $startInHours, int $score) {
+it('scores the worked examples on the server, with distance no longer part of the score (owner, 2026-10-29) (:dataset)', function (array $stats, int $done, int $meters, ?int $startInHours, int $score) {
     $task = applyTask();
     $approx = $task->approx_location;
     $worker = A::worker(stats: $stats);
@@ -157,10 +157,10 @@ it('scores the worked examples of the plan on the server (:dataset)', function (
 
     expect((int) Application::query()->where('worker_id', $worker->id)->value('match_score'))->toBe($score);
 })->with([
-    'Ben 87' => [['rating_avg' => 4.8, 'rating_count' => 12, 'rating_sum' => 58, 'tasks_done' => 21], 3, 600, null, 87],
+    'Ben 86' => [['rating_avg' => 4.8, 'rating_count' => 12, 'rating_sum' => 58, 'tasks_done' => 21], 3, 600, null, 86],
     'Dodong 55' => [['rating_avg' => 4.2, 'rating_count' => 5, 'rating_sum' => 21, 'tasks_done' => 9], 0, 4200, 24, 55],
     'Carla 50' => [[], 0, 300, 5, 50],
-    'Ella 41' => [['rating_avg' => 3.9, 'rating_count' => 8, 'rating_sum' => 31, 'tasks_done' => 10], 1, 0, 48, 41],
+    'Ella 52' => [['rating_avg' => 3.9, 'rating_count' => 8, 'rating_sum' => 31, 'tasks_done' => 10], 1, 0, 48, 52],
 ]);
 
 it('ignores client fields for match_score, distance_m, category_done, status, shortlisted and standing', function () {
