@@ -10,6 +10,8 @@ use App\Models\ModerationWord;
 use App\Models\Task;
 use App\Models\TaskLocation;
 use App\Models\User;
+use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -102,6 +104,24 @@ final class TaskFixtures
      * A missing route answers 404 NOT_FOUND, which would let the 404 tests pass
      * against nothing.
      */
+    /**
+     * Decrypt a page cursor: base64url of the Crypt payload (decision 0005, fix round 2).
+     */
+    public static function openCursor(string $cursor): string
+    {
+        $standard = strtr($cursor, '-_', '+/');
+
+        return Crypt::decryptString($standard.str_repeat('=', (4 - strlen($standard) % 4) % 4));
+    }
+
+    /**
+     * Encrypt a page cursor payload the way PageCursor does, with $encrypter.
+     */
+    public static function sealCursor(string $payload, Encrypter $encrypter): string
+    {
+        return rtrim(strtr($encrypter->encryptString($payload), '+/', '-_'), '=');
+    }
+
     public static function bootApi(string ...$routes): void
     {
         self::boot();

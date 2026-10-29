@@ -19,7 +19,8 @@ use Illuminate\Validation\ValidationException;
  * the payload is encrypted rather than only signed. Feed cursors are positions
  * any viewer may use. Anything else is a 422.
  *
- * Format: Crypt::encryptString(JSON {"s": scope, "v": viewer, "k": [...]}).
+ * Format: base64url (no padding) of Crypt::encryptString(JSON {"s": scope,
+ * "v": viewer, "k": [...]}), so it needs no escaping in a query string.
  */
 final class PageCursor
 {
@@ -28,7 +29,7 @@ final class PageCursor
      */
     public static function encode(string $scope, ?int $viewerId, array $keys): string
     {
-        return Crypt::encryptString((string) json_encode(['s' => $scope, 'v' => $viewerId, 'k' => $keys]));
+        return rtrim(strtr(Crypt::encryptString((string) json_encode(['s' => $scope, 'v' => $viewerId, 'k' => $keys])), '+/', '-_'), '=');
     }
 
     /**
@@ -38,10 +39,15 @@ final class PageCursor
      */
     public static function decode(string $cursor, string $scope, ?int $viewerId, int $count): array
     {
-        try {
-            $decoded = json_decode(Crypt::decryptString($cursor), true);
-        } catch (DecryptException) {
-            $decoded = null;
+        $decoded = null;
+
+        if (preg_match('/^[A-Za-z0-9_-]+$/', $cursor) === 1) {
+            $standard = strtr($cursor, '-_', '+/');
+
+            try {
+                $decoded = json_decode(Crypt::decryptString($standard.str_repeat('=', (4 - strlen($standard) % 4) % 4)), true);
+            } catch (DecryptException) {
+            }
         }
 
         $keys = is_array($decoded) && ($decoded['s'] ?? null) === $scope && ($decoded['v'] ?? null) === $viewerId ? ($decoded['k'] ?? null) : null;

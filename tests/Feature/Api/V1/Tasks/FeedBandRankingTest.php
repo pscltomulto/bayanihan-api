@@ -6,7 +6,6 @@ use App\Models\Category;
 use App\Queries\PageCursor;
 use App\Services\StandingService;
 use Illuminate\Encryption\Encrypter;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
@@ -64,7 +63,7 @@ function bandWalk(array $query): array
  */
 function bandCursorKeys(string $cursor): array
 {
-    return json_decode(Crypt::decryptString($cursor), true)['k'];
+    return json_decode(T::openCursor($cursor), true)['k'];
 }
 
 // --- order ------------------------------------------------------------------------------
@@ -280,9 +279,9 @@ it('refuses a cursor whose band was changed without re-signing, and one moved to
     bandWorld();
     $viewer = T::viewer();
     $cursor = T::get($viewer, '/api/v1/tasks', $query + ['per_page' => 2])->assertOk()->json('meta.next_cursor');
-    $payload = json_decode(Crypt::decryptString($cursor), true);
+    $payload = json_decode(T::openCursor($cursor), true);
     $payload['k'][0] = '0';
-    $forged = (new Encrypter(Encrypter::generateKey('aes-256-cbc'), 'aes-256-cbc'))->encryptString((string) json_encode($payload));
+    $forged = T::sealCursor((string) json_encode($payload), new Encrypter(Encrypter::generateKey('aes-256-cbc'), 'aes-256-cbc'));
 
     AuthFixtures::assertValidationError(T::get($viewer, '/api/v1/tasks', $query + ['cursor' => $forged]), 'cursor');
     AuthFixtures::assertValidationError(T::get($viewer, '/api/v1/tasks', $other + ['cursor' => $cursor]), 'cursor');

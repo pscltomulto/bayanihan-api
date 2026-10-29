@@ -84,7 +84,7 @@ it('puts no numeric id in a cursor, and the cursor is opaque to the client (:dat
     [$uri, $query] = $world['lists'][$list];
     $response = T::get($world['viewer'], $uri, $query)->assertOk();
     $cursor = $response->json('meta.next_cursor');
-    $payload = Crypt::decryptString($cursor);
+    $payload = T::openCursor($cursor);
 
     expect($payload)->toContain($response->json('data.0.ulid'))
         ->and($payload)->not->toContain('"id"')
@@ -97,4 +97,23 @@ it('keeps every cursor within the 512 characters the lists accept (:dataset)', f
     [$uri, $query] = $world['lists'][$list];
 
     expect(strlen(firstCursor($world['viewer'], $uri, $query)))->toBeLessThanOrEqual(512);
+})->with(['feed nearest', 'feed newest', 'my tasks', 'my jobs']);
+
+it('issues URL-safe cursors with no +, / or = (:dataset)', function (string $list) {
+    $world = cursorWorld();
+
+    expect(firstCursor($world['viewer'], ...$world['lists'][$list]))->toMatch('/^[A-Za-z0-9_-]+$/');
+})->with(['feed nearest', 'feed newest', 'my tasks', 'my jobs']);
+
+it('refuses a cursor in the old standard base64 form with 422 on cursor (:dataset)', function (string $list) {
+    $world = cursorWorld();
+    [$uri, $query] = $world['lists'][$list];
+    $json = (string) base64_decode(strtr(Crypt::encryptString(T::openCursor(firstCursor($world['viewer'], $uri, $query))), '-_', '+/'));
+    $old = base64_encode($json);
+    for ($padding = 1; ! str_contains($old, '='); $padding++) {
+        $old = base64_encode($json.str_repeat(' ', $padding));
+    }
+    expect(json_decode((string) base64_decode($old), true))->toHaveKey('value');
+
+    AuthFixtures::assertValidationError(T::get($world['viewer'], $uri, $query + ['cursor' => $old]), 'cursor');
 })->with(['feed nearest', 'feed newest', 'my tasks', 'my jobs']);
