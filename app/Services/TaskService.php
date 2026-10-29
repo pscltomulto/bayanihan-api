@@ -285,6 +285,11 @@ class TaskService
             $pending = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Pending);
             $count = (clone $pending)->count();
             $full = $count >= (int) Settings::get('limits.max_applicants');
+            $closedReason = match (true) {
+                $task->applications_closed_by_poster => ApplicationsClosedReason::PosterClosed,
+                $full => ApplicationsClosedReason::Full,
+                default => null,
+            };
 
             $this->guardedUpdate($task, TaskStatus::Assigned, [
                 'status' => TaskStatus::Open,
@@ -293,8 +298,8 @@ class TaskService
                 'reopen_count' => $task->reopen_count + 1,
                 'applicant_count' => $count,
                 'shortlist_count' => (clone $pending)->where('shortlisted', true)->count(),
-                'applications_open' => ! $full,
-                'applications_closed_reason' => $full ? ApplicationsClosedReason::Full : null,
+                'applications_open' => $closedReason === null,
+                'applications_closed_reason' => $closedReason,
                 'standing_band' => StandingService::band((int) UserStats::query()->whereKey($task->poster_id)->valueOrFail('standing')),
             ]);
 

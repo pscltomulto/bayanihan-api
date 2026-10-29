@@ -49,6 +49,7 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property int $shortlist_count
  * @property bool $applications_open
  * @property ApplicationsClosedReason|null $applications_closed_reason
+ * @property bool $applications_closed_by_poster
  * @property Carbon|null $first_applicant_at
  * @property int $reopen_count
  * @property Carbon|null $accepted_at
@@ -115,6 +116,7 @@ class Task extends Model
             'shortlist_count' => 'integer',
             'applications_open' => 'boolean',
             'applications_closed_reason' => ApplicationsClosedReason::class,
+            'applications_closed_by_poster' => 'boolean',
             'first_applicant_at' => 'datetime',
             'reopen_count' => 'integer',
             'accepted_at' => 'datetime',

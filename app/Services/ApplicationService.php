@@ -180,7 +180,7 @@ class ApplicationService
             }
 
             if ($task->applications_closed_reason !== ApplicationsClosedReason::PosterClosed) {
-                $task->forceFill(['applications_open' => false, 'applications_closed_reason' => ApplicationsClosedReason::PosterClosed])->save();
+                $task->forceFill(['applications_open' => false, 'applications_closed_reason' => ApplicationsClosedReason::PosterClosed, 'applications_closed_by_poster' => true])->save();
             }
 
             return $task;

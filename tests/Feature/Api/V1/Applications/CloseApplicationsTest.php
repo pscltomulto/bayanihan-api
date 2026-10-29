@@ -121,3 +121,31 @@ it('changes no application, no standing and no points', function () {
         ->and(Application::query()->where('status', ApplicationStatus::Pending)->count())->toBe(2);
     A::assertInvariants($task);
 });
+
+it('keeps applications closed after a dropout reopens a task the poster had closed (decision 0005 #25)', function () {
+    $task = A::lockedTask();
+    [[$worker, $application], [, $other]] = A::pendingApplicants($task, 2);
+    A::close($task->poster, $task)->assertOk();
+    A::accept($task->poster, $application)->assertOk();
+
+    A::dropout($worker, $task)->assertOk();
+
+    $fresh = $task->fresh();
+    expect($fresh->status)->toBe(TaskStatus::Open)
+        ->and($fresh->applications_open)->toBeFalse()
+        ->and($fresh->applications_closed_reason)->toBe(ApplicationsClosedReason::PosterClosed)
+        ->and($other->fresh()->status)->toBe(ApplicationStatus::Pending);
+    assertErrorShape(A::apply(A::worker(), $task), 409, 'APPLICATIONS_CLOSED');
+    A::assertInvariants($task);
+});
+
+it('reopens applications after a dropout when the poster never closed them', function () {
+    $task = A::lockedTask();
+    [[$worker, $application]] = A::pendingApplicants($task, 2);
+    A::accept($task->poster, $application)->assertOk();
+
+    A::dropout($worker, $task)->assertOk();
+
+    expect($task->fresh()->applications_open)->toBeTrue()
+        ->and($task->fresh()->applications_closed_reason)->toBeNull();
+});
