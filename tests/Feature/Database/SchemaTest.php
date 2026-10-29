@@ -199,7 +199,7 @@ function expectedSchema(): array
             ['task_id', 'status', 'match_score'],
             ['task_id', 'status', 'distance_m'],
             ['task_id', 'status', 'earliest_start_at'],
-            ['worker_id', 'created_at'],
+            ['worker_id', 'created_at', 'ulid'],
         ]),
 
         'application_photos' => $table([
