@@ -229,3 +229,13 @@ it('refuses an apply to a closed task before reading any photo (code LOW-7)', fu
     assertErrorShape($response, 409, 'APPLICATIONS_CLOSED');
     expect(Storage::disk('applications')->allFiles())->toBe([]);
 });
+
+it('limits the signed photo route to 60 requests a minute (security L4)', function () {
+    [$url] = signedPhotoUrl();
+
+    foreach (range(1, 60) as $i) {
+        $this->get($url)->assertOk();
+    }
+
+    $this->get($url)->assertStatus(429);
+});

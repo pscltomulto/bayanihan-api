@@ -26,7 +26,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
     // No auth: the temporary signed URL is the permission (decision 0005 #10).
     Route::get('applications/{application}/photos/{sort}', [ApplicationPhotoController::class, 'show'])
-        ->whereUlid('application')->whereNumber('sort')->middleware('signed')->name('applications.photos.show');
+        ->whereUlid('application')->whereNumber('sort')->middleware(['signed', 'throttle:60,1'])->name('applications.photos.show');
 
     Route::middleware(['auth:sanctum', RejectClosedAccount::class, TouchLastActive::class])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');
