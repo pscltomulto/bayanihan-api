@@ -2,6 +2,7 @@
 
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
+use App\Models\Barangay;
 use App\Models\Category;
 use App\Models\Task;
 use App\Models\User;
@@ -148,5 +149,56 @@ it('reads a worker\'s jobs list in index order, without a filesort', function ()
     expect($captured)->not->toBeNull('The jobs list ran no ordered tasks query');
     $tasks = collect(DB::select('EXPLAIN '.$captured['sql'], $captured['bindings']))->first(fn (object $row) => $row->table === 'tasks');
     expect($tasks->key)->toBe('tasks_worker_id_created_at_ulid_index')
+        ->and((string) $tasks->Extra)->not->toContain('filesort');
+});
+
+/**
+ * The SQL and bindings of the last ordered tasks query a GET /tasks ran.
+ *
+ * @param  array<string, mixed>  $query
+ * @return array{sql: string, bindings: array<int, mixed>}|null
+ */
+function captureLastOrderedFeedQuery(array $query): ?array
+{
+    $captured = null;
+    DB::listen(function (QueryExecuted $executed) use (&$captured) {
+        $sql = strtolower($executed->sql);
+        if (str_contains($sql, 'from `tasks`') && str_contains($sql, 'order by')) {
+            $captured = ['sql' => $executed->sql, 'bindings' => $executed->bindings];
+        }
+    });
+
+    T::get(T::viewer(), '/api/v1/tasks', $query)->assertOk();
+
+    return $captured;
+}
+
+it('reads a later newest-first page from its cursor on the band index, backwards and without a filesort', function () {
+    seedSpreadTasks();
+    $cursor = T::get(T::viewer(), '/api/v1/tasks', ['sort' => 'newest', 'per_page' => 20])->assertOk()->json('meta.next_cursor');
+    expect($cursor)->toBeString();
+
+    $captured = captureLastOrderedFeedQuery(['sort' => 'newest', 'per_page' => 20, 'cursor' => $cursor]);
+
+    expect($captured)->not->toBeNull('The feed ran no ordered tasks query');
+    $tasks = collect(DB::select('EXPLAIN '.$captured['sql'], $captured['bindings']))->first(fn (object $row) => $row->table === 'tasks');
+    // MySQL 8.4 reads the (band, created_at, ulid) row comparison as a ref on (status, moderation) scanned backwards from the end.
+    expect($tasks->key)->toBe('tasks_feed_band_index')
+        ->and($tasks->type)->toBeIn(['ref', 'range'])
+        ->and((string) $tasks->Extra)->toContain('Backward index scan')
+        ->and((string) $tasks->Extra)->not->toContain('filesort');
+});
+
+it('reads the barangay-filtered newest feed in index order, without a filesort', function () {
+    seedSpreadTasks();
+    $other = Barangay::factory()->create();
+    DB::statement('UPDATE tasks SET barangay_id = ? WHERE id % 4 <> 0', [$other->id]);
+    DB::statement('ANALYZE TABLE tasks');
+
+    $captured = captureLastOrderedFeedQuery(['sort' => 'newest', 'barangay' => T::barangay()->key]);
+
+    expect($captured)->not->toBeNull('The feed ran no ordered tasks query');
+    $tasks = collect(DB::select('EXPLAIN '.$captured['sql'], $captured['bindings']))->first(fn (object $row) => $row->table === 'tasks');
+    expect($tasks->key)->toBe('tasks_feed_barangay_band_index')
         ->and((string) $tasks->Extra)->not->toContain('filesort');
 });

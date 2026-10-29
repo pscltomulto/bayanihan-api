@@ -87,10 +87,8 @@ class TaskFeedQuery
 
             if ($cursor !== null) {
                 [$band, $createdAt, $ulid] = PageCursor::decode($cursor, self::NEWEST_SCOPE, null, 3);
-                $query->where(fn (Builder $q) => $q->where('tasks.standing_band', '<', $band)
-                    ->orWhere(fn (Builder $q) => $q->where('tasks.standing_band', $band)
-                        ->where(fn (Builder $q) => $q->where('tasks.created_at', '<', $createdAt)
-                            ->orWhere(fn (Builder $q) => $q->where('tasks.created_at', $createdAt)->where('tasks.ulid', '<', $ulid)))));
+                // A row comparison, unlike the equivalent OR chain, keeps MySQL on the band index without a filesort.
+                $query->whereRaw('(tasks.standing_band, tasks.created_at, tasks.ulid) < (?, ?, ?)', [$band, $createdAt, $ulid]);
             }
 
             return PageCursor::page($query, $perPage, self::NEWEST_SCOPE, null,
