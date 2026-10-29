@@ -46,7 +46,8 @@ use Throwable;
 
 /**
  * Applications to a task. Lock order (decision 0005): the poster's users row,
- * the task row, application rows, user_stats; each method takes a prefix.
+ * the task row, application rows, user_stats. Each method takes a subsequence
+ * of that order and never goes backwards.
  */
 class ApplicationService
 {
@@ -322,10 +323,14 @@ class ApplicationService
             throw new TierTooLow('Complete your profile before applying.');
         }
 
-        if ($task->status !== TaskStatus::Open || $task->moderation !== TaskModeration::Clean) {
+        if ($task->status !== TaskStatus::Open) {
             throw $task->status === TaskStatus::Assigned
                 ? new ApplicationsClosed(ApplicationsClosedReason::Accepted)
                 : new InvalidTransition($task->status->value);
+        }
+
+        if ($task->moderation !== TaskModeration::Clean) {
+            throw new TaskUnderReview;
         }
 
         if (TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->exists()) {
