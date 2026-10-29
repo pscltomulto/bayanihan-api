@@ -241,7 +241,6 @@ it('lets the worker withdraw win over a poster cancel on an assigned task, in ei
         $poster = T::poster(1000);
         $worker = A::worker();
         [$task] = A::assigned($poster, $worker, [], 1);
-        // Past the owner's one-hour cancel grace (2026-10-29): the restored applicant counts if the cancel wins.
         Application::query()->where('task_id', $task->id)->update(['created_at' => now()->subHours(2)]);
 
         return [[$task, $worker, $poster], [['withdraw-task', AuthFixtures::token($worker), $task->ulid], ['cancel', AuthFixtures::token($poster), $task->ulid]]];
@@ -259,7 +258,8 @@ it('lets the worker withdraw win over a poster cancel on an assigned task, in ei
         expect($fresh->status)->toBe(TaskStatus::Cancelled)
             ->and($fresh->cancel_reason?->value)->toBe('poster_cancelled')
             ->and(T::ledgerGroups($task, 'refund'))->toBe(1)
-            ->and(A::standing($poster))->toBe(90);
+            // Owner rule 2026-10-29: the grace restarts at the reopen the dropout just made.
+            ->and(A::standing($poster))->toBe(100);
     } else {
         expect($results[1]['code'])->toBe('INVALID_TRANSITION')
             ->and($fresh->status)->toBe(TaskStatus::Open)

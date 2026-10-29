@@ -52,6 +52,7 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property bool $applications_closed_by_poster
  * @property Carbon|null $first_applicant_at
  * @property int $reopen_count
+ * @property Carbon|null $reopened_at
  * @property Carbon|null $accepted_at
  * @property Carbon|null $started_at
  * @property Carbon|null $proof_submitted_at
@@ -119,6 +120,7 @@ class Task extends Model
             'applications_closed_by_poster' => 'boolean',
             'first_applicant_at' => 'datetime',
             'reopen_count' => 'integer',
+            'reopened_at' => 'datetime',
             'accepted_at' => 'datetime',
             'started_at' => 'datetime',
             'proof_submitted_at' => 'datetime',

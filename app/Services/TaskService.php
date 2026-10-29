@@ -212,7 +212,7 @@ class TaskService
 
             $applications = Application::query()->where('task_id', $task->id)->orderBy('id')->lockForUpdate()->get();
             $pending = $applications->where('status', ApplicationStatus::Pending);
-            $penalise = $this->cancelCostsStanding($applications, $now);
+            $penalise = $this->cancelCostsStanding($task, $applications, $now);
             Application::query()->whereIn('id', $pending->pluck('id'))->update(['status' => ApplicationStatus::Expired, 'decided_at' => $now, 'updated_at' => $now]);
 
             if ($penalise) {
@@ -296,6 +296,7 @@ class TaskService
                 'worker_id' => null,
                 'accepted_at' => null,
                 'reopen_count' => $task->reopen_count + 1,
+                'reopened_at' => $now,
                 'applicant_count' => $count,
                 'shortlist_count' => (clone $pending)->where('shortlisted', true)->count(),
                 'applications_open' => $closedReason === null,
@@ -314,25 +315,35 @@ class TaskService
     }
 
     /**
-     * Owner rule (decision 0005, 2026-10-29): only applicants still waiting
-     * (pending or not selected) count, and a cancel within the grace period of
-     * every one of them is free unless the poster already starred or asked any
-     * applicant of this task.
+     * Owner rules (decision 0005, 2026-10-29): only applicants still waiting
+     * (pending or not selected) with an active account count. The cancel is
+     * free when each of them is within the grace, counted from their apply or
+     * the last reopen, whichever is later, unless the poster starred or asked
+     * one of them.
      *
      * @param  Collection<int, Application>  $applications
      */
-    private function cancelCostsStanding(Collection $applications, Carbon $now): bool
+    private function cancelCostsStanding(Task $task, Collection $applications, Carbon $now): bool
     {
-        $counted = $applications->filter(fn (Application $a) => in_array($a->status, [ApplicationStatus::Pending, ApplicationStatus::NotSelected], true));
+        $waiting = $applications->filter(fn (Application $a) => in_array($a->status, [ApplicationStatus::Pending, ApplicationStatus::NotSelected], true));
+        $active = User::query()->whereIn('id', $waiting->pluck('worker_id'))->where('status', UserStatus::Active)->pluck('id')->all();
+        $counted = $waiting->filter(fn (Application $a) => in_array($a->worker_id, $active, true));
 
         if ($counted->isEmpty()) {
             return false;
         }
 
-        $interacted = $applications->contains(fn (Application $a) => $a->shortlisted || $a->poster_questions > 0);
+        if ($counted->contains(fn (Application $a) => $a->shortlisted || $a->poster_questions > 0)) {
+            return true;
+        }
+
         $graceStart = $now->copy()->subMinutes(self::CANCEL_GRACE_MINUTES);
 
-        return $interacted || $counted->contains(fn (Application $a) => $a->created_at === null || $a->created_at->lessThanOrEqualTo($graceStart));
+        return $counted->contains(function (Application $a) use ($task, $graceStart): bool {
+            $since = $task->reopened_at !== null && ($a->created_at === null || $task->reopened_at->greaterThan($a->created_at)) ? $task->reopened_at : $a->created_at;
+
+            return $since === null || $since->lessThanOrEqualTo($graceStart);
+        });
     }
 
     /**

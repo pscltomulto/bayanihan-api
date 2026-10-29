@@ -156,7 +156,7 @@ function expectedSchema(): array
             'cancel_reason' => 'varchar(32)?', 'applicant_count' => 'smallint unsigned',
             'shortlist_count' => 'tinyint unsigned', 'applications_open' => $bool,
             'applications_closed_reason' => 'varchar(32)?', 'applications_closed_by_poster' => $bool, 'first_applicant_at' => $tsN,
-            'reopen_count' => 'tinyint unsigned', 'accepted_at' => $tsN, 'started_at' => $tsN,
+            'reopen_count' => 'tinyint unsigned', 'reopened_at' => $tsN, 'accepted_at' => $tsN, 'started_at' => $tsN,
             'proof_submitted_at' => $tsN, 'completed_at' => $tsN, 'cancelled_at' => $tsN,
             'auto_release_at' => $tsN, 'completed_by' => 'varchar(16)?', 'proof_note' => 'varchar(300)?',
             'moderation' => 'varchar(16)', 'report_count' => 'smallint unsigned', 'poster_rated' => $bool,

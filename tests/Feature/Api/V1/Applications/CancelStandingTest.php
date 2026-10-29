@@ -3,6 +3,7 @@
 use App\Enums\ApplicationStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
+use App\Enums\UserStatus;
 use App\Models\Application;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -260,3 +261,57 @@ it('does not touch the applicants standing and leaves a poster with no applicati
         ->and(User::query()->count())->toBeGreaterThan(2)
         ->and(Application::query()->where('status', ApplicationStatus::Expired)->count())->toBe(1);
 });
+
+/*
+| Owner decisions 2026-10-29, fix round 2: the grace restarts at the reopen,
+| only the counted applications can end it, and only active workers count.
+*/
+
+it('restarts the grace at the reopen: free 59 minutes after a dropout, 10 after 61 (:dataset)', function (int $minutes, int $standing) {
+    $poster = T::poster(1000);
+    $worker = A::worker();
+    [$task] = A::assigned($poster, $worker, [], 1);
+    Application::query()->where('task_id', $task->id)->update(['created_at' => now()->subHours(3)]);
+    A::dropout($worker, $task)->assertOk();
+
+    $this->travel($minutes)->minutes();
+    T::cancel($poster, $task)->assertOk();
+
+    expect(A::standing($poster))->toBe($standing);
+})->with([
+    '59 minutes after the reopen' => [59, 100],
+    '61 minutes after the reopen' => [61, 90],
+]);
+
+it('costs nothing 5 minutes after a dropout', function () {
+    $poster = T::poster(1000);
+    $worker = A::worker();
+    [$task] = A::assigned($poster, $worker, [], 2);
+    Application::query()->where('task_id', $task->id)->update(['created_at' => now()->subDay()]);
+    A::dropout($worker, $task)->assertOk();
+
+    $this->travel(5)->minutes();
+    T::cancel($poster, $task)->assertOk();
+
+    expect(A::standing($poster))->toBe(100);
+});
+
+it('keeps the grace when the poster only starred or asked an applicant who no longer counts (:dataset)', function (ApplicationStatus $status) {
+    $task = A::lockedTask();
+    A::application($task, A::worker(), ['status' => $status, 'decided_at' => now(), 'shortlisted' => true, 'poster_questions' => 2] + settled());
+    A::pendingApplicants($task, 1, ['created_at' => now()->subMinutes(10)]);
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(100);
+})->with([ApplicationStatus::Withdrawn, ApplicationStatus::Released, ApplicationStatus::Expired]);
+
+it('does not count an applicant whose account was deleted or suspended (:dataset)', function (string $state) {
+    $task = A::lockedTask();
+    [[$worker]] = A::pendingApplicants($task, 1, settled());
+    $state === 'deleted' ? $worker->delete() : $worker->forceFill(['status' => UserStatus::Suspended])->save();
+
+    T::cancel($task->poster, $task)->assertOk();
+
+    expect(A::standing($task->poster))->toBe(100);
+})->with(['deleted', 'suspended']);
