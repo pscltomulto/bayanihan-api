@@ -511,3 +511,14 @@ dataset('round 4 several prices', [
 it('hides a mobile-shaped run of more than one price, an accepted false positive (:dataset)', function (string $text, string $masked) {
     expect((new ContactMasker)->mask($text))->toBe($masked);
 })->with('round 4 several prices');
+
+dataset('round 4 emails before a slash', [
+    'a bare slash' => ['juandc88 at gmail.com/', '[email hidden]/'],
+    'the slash word' => ['juandc88 at gmail dot com slash', '[email hidden] slash'],
+    'a spaced slash' => ['juandc88 (at) yahoo.com / ok', '[email hidden] / ok'],
+    'a slash and a word' => ['email: juandc88 at gmail.com/ salamat', 'email: [email hidden]/ salamat'],
+]);
+
+it('hides the whole spelled email when a slash without a path follows (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 4 emails before a slash');
