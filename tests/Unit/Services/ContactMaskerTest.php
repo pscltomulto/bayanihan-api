@@ -335,3 +335,20 @@ it('joins the end of the previous message even when an earlier one held a mobile
 it('keeps ordinary words after a platform name (:dataset)', function (string $text) {
     expect((new ContactMasker)->mask($text))->toBe($text);
 })->with(['ig story', 'ig reel', 'fb post nako', 'fb live later', 'tiktok video', 'insta pics', 'whatsapp nimo', 'fb ko dili active', '@home ko']);
+
+dataset('round 3 emails', [
+    'spaces around the at sign' => ['juandc88 @ gmail.com'],
+    'space after the at sign' => ['juandc88@ gmail.com'],
+    'space before the at sign' => ['juandc88 @gmail.com'],
+    'bracketed at sign' => ['juandc88 (@) gmail.com'],
+    'sa and dot' => ['juandc88 sa gmail dot com'],
+    'at and a dotted domain' => ['juandc88 at gmail.com'],
+]);
+
+it('hides a round 3 email (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe('[email hidden]');
+})->with('round 3 emails');
+
+it('keeps a place or a time after sa, at or @ (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe($text);
+})->with(['Kita ta sa Daro', 'Meet at 3pm', 'Kita ta @ 3pm']);

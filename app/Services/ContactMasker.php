@@ -22,7 +22,7 @@ class ContactMasker
 
     public const CONTACT = '[contact hidden]';
 
-    private const SPELLED_AT = '(?:\s*[\(\[\{]\s*at\s*[\)\]\}]\s*|\s+at\s+)';
+    private const SPELLED_AT = '(?:\s*[\(\[\{]\s*(?:at|@)\s*[\)\]\}]\s*|\s+(?:at|sa)\s+|\s*@\s+|\s+@\s*)';
 
     private const SPELLED_DOT = '(?:\s*[\(\[\{]\s*dot\s*[\)\]\}]\s*|\s+dot\s+|\.)';
 
