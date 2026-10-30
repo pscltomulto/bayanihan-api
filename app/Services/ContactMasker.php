@@ -29,7 +29,8 @@ class ContactMasker
 
     private const EMAIL_PATTERNS = [
         '/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*/u',
-        '/[\p{L}\p{N}._%+-]+'.self::SPELLED_AT.'[\p{L}\p{N}-]+(?:'.self::SPELLED_DOT.'[\p{L}\p{N}-]+)*'.self::SPELLED_DOT.'(?:com|net|org|ph|edu|gov|co|io|me)\b(?!\s*(?:\/|\bslash\b))/iu',
+        '/[\p{L}\p{N}._%+-]+'.self::SPELLED_AT.'[\p{L}\p{N}-]+(?:(?:'.self::SPELLED_DOT.'|\s*\.\s*)[\p{L}\p{N}-]+)*'
+            .'(?:'.self::SPELLED_DOT.'(?:com|net|org|ph|edu|gov|co|io|me)|\s*\.\s*(?:com|net|org|ph))\b(?!\s*(?:\/|\bslash\b))/iu',
     ];
 
     private const LINK_END = '(?=[.,!?;:)\]\'"]*(?:\s|$))';

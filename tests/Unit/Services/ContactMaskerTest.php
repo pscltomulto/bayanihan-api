@@ -459,3 +459,20 @@ it('hides a mobile number that a date does not hold its year inside (:dataset)',
 it('hides the end of a mobile number begun after a date in an earlier message', function () {
     expect((new ContactMasker)->maskAcross(['Sched 2026-10-30 09:17'], '12:34 ₱567'))->toBe('[number hidden]');
 });
+
+dataset('round 4 spaced-dot emails', [
+    'spaces around both' => ['juandc88 @ gmail . com'],
+    'space before the dot' => ['juandc88@ gmail .com'],
+    'space after the dot' => ['juandc88 @ gmail. com'],
+    'sa and a spaced dot' => ['juandc88 sa gmail . com'],
+    'at and a spaced dot' => ['juandc88 at gmail . com'],
+]);
+
+it('hides the whole email when its dot is spaced (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe('[email hidden]');
+})->with('round 4 spaced-dot emails');
+
+it('keeps a sentence after at or sa whose next sentence starts with a short TLD', function () {
+    expect((new ContactMasker)->mask('I am at home. Me and Ben will go'))->toBe('I am at home. Me and Ben will go')
+        ->and((new ContactMasker)->mask('Kita ta sa Daro. Co-workers ko sila'))->toBe('Kita ta sa Daro. Co-workers ko sila');
+});
