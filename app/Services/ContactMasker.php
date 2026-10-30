@@ -57,7 +57,11 @@ class ContactMasker
     private const LOOK_ALIKES = ['o' => '0', 'O' => '0', 'l' => '1', 'I' => '1'];
 
     /** A Philippine mobile number anywhere in a run's digits beats every exclusion below. */
-    private const MOBILE = '/(?:63|0)9\d{9}/';
+    private const MOBILE = '/(?:63|0)?9\d{9}/';
+
+    private const ROUND_MINUTES = ['00', '15', '30', '45'];
+
+    private const MAX_ROUND_PRICE_DIGITS = 5;
 
     private const MIN_DIGITS = 7;
 
@@ -135,21 +139,31 @@ class ContactMasker
     private function numberRanges(string $text): array
     {
         $ranges = [];
+        $tokens = null;
 
         foreach ($this->runs($text, false) as $run) {
             $range = $this->trimmed($run);
 
-            if ($range !== null && preg_match(self::MOBILE, $range['skeleton']) === 1) {
-                $ranges[] = $this->widen($range, $text);
+            if ($range === null || preg_match_all(self::MOBILE, $range['skeleton'], $found, PREG_OFFSET_CAPTURE) < 1) {
+                continue;
+            }
+
+            $tokens ??= $this->tokens($text);
+
+            if (! $this->benign($range['units'], $tokens)) {
+                $last = $found[0][count($found[0]) - 1];
+                $ranges[] = $this->widen($this->unitSpan($range['units'], $found[0][0][1], $last[1] + strlen($last[0])), $text);
             }
         }
 
         foreach ($this->runs($text, true) as $run) {
-            $range = $this->trimmed($run);
+            foreach ($this->split($run, $text) as $part) {
+                $range = $this->trimmed($part);
 
-            if ($range !== null && $range['digits'] >= self::MIN_DIGITS && $range['real'] >= self::MIN_REAL_DIGITS
-                && (! $run['slash'] || $range['digits'] >= self::MIN_DIGITS_ACROSS_SLASH)) {
-                $ranges[] = $this->widen($range, $text);
+                if ($range !== null && $range['digits'] >= self::MIN_DIGITS && $range['real'] >= self::MIN_REAL_DIGITS
+                    && (! $part['slash'] || $range['digits'] >= self::MIN_DIGITS_ACROSS_SLASH)) {
+                    $ranges[] = $this->widen($range, $text);
+                }
             }
         }
 
@@ -157,7 +171,108 @@ class ContactMasker
     }
 
     /**
-     * @param  array{start: int, end: int, digits: int, real: int, skeleton: string}  $range
+     * The run cut where a comma or plus sign is followed by a space, as in
+     * "Rizal Blvd 123, 6200" or "2 + 3 + 5"; only the landline rule reads it so.
+     *
+     * @param  array{units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>, slash: bool}  $run
+     * @return list<array{units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>, slash: bool}>
+     */
+    private function split(array $run, string $text): array
+    {
+        $parts = [];
+        $units = [];
+        $slash = false;
+
+        foreach ($run['units'] as $unit) {
+            if ($units !== []) {
+                $gap = substr($text, $units[count($units) - 1]['end'], $unit['start'] - $units[count($units) - 1]['end']);
+
+                if (preg_match('/[,+]\s/u', $gap) === 1) {
+                    $parts[] = ['units' => $units, 'slash' => $slash];
+                    $units = [];
+                    $slash = false;
+                    $unit['gap'] = 0;
+                } else {
+                    $slash = $slash || str_contains($gap, '/');
+                }
+            }
+
+            $units[] = $unit;
+        }
+
+        $parts[] = ['units' => $units, 'slash' => $slash];
+
+        return $parts;
+    }
+
+    /**
+     * The units that hold skeleton digits $from to $to.
+     *
+     * @param  list<array{start: int, end: int, digits: string, real: bool, gap: int}>  $units
+     * @return array{start: int, end: int}
+     */
+    private function unitSpan(array $units, int $from, int $to): array
+    {
+        $start = null;
+        $end = 0;
+        $position = 0;
+
+        foreach ($units as $unit) {
+            $next = $position + strlen($unit['digits']);
+
+            if ($next > $from && $position < $to) {
+                $start ??= $unit['start'];
+                $end = $unit['end'];
+            }
+
+            $position = $next;
+        }
+
+        return ['start' => $start ?? $units[0]['start'], 'end' => $end];
+    }
+
+    /**
+     * Whether every digit of the units lies in a date, a time or a single
+     * price, and either a date (with its 19xx/20xx year) is among them or the
+     * times are on the quarter hour and the price is a round one, as in
+     * "Available 09:00-17:00 ₱500". "09:17 12:34 ₱567" is not.
+     *
+     * @param  list<array{start: int, end: int, digits: string, real: bool, gap: int}>  $units
+     * @param  list<array{start: int, end: int, type: string, round: bool}>  $tokens
+     */
+    private function benign(array $units, array $tokens): bool
+    {
+        $used = [];
+
+        foreach ($units as $unit) {
+            $covering = null;
+
+            foreach ($tokens as $i => $token) {
+                if ($unit['start'] >= $token['start'] && $unit['end'] <= $token['end']) {
+                    $covering = $i;
+
+                    break;
+                }
+            }
+
+            if ($covering === null) {
+                return false;
+            }
+
+            $used[$covering] = $tokens[$covering];
+        }
+
+        $types = array_column($used, 'type');
+
+        if (count(array_keys($types, 'price', true)) > 1) {
+            return false;
+        }
+
+        return in_array('date', $types, true) || ! in_array(false, array_column($used, 'round'), true);
+    }
+
+    /**
+     * @param  array{start: int, end: int}  $range
      * @return array{0: int, 1: int}
      */
     private function widen(array $range, string $text): array
@@ -233,7 +348,7 @@ class ContactMasker
      * The run without look-alike letters at its edges that don't touch a digit.
      *
      * @param  array{units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>, slash: bool}  $run
-     * @return array{start: int, end: int, digits: int, real: int, skeleton: string}|null
+     * @return array{start: int, end: int, digits: int, real: int, skeleton: string, units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>}|null
      */
     private function trimmed(array $run): ?array
     {
@@ -257,6 +372,7 @@ class ContactMasker
             'digits' => strlen($skeleton),
             'real' => $real,
             'skeleton' => $skeleton,
+            'units' => $units,
         ];
     }
 
@@ -359,41 +475,77 @@ class ContactMasker
     }
 
     /**
-     * Dates, times, peso prices and thousands that look like numbers. A
-     * Philippine mobile number is found before these apply.
+     * Dates, times and peso prices. A time is round on the quarter hour, a
+     * price when it is a multiple of 50 of at most MAX_ROUND_PRICE_DIGITS.
      *
-     * @return list<array{0: int, 1: int}>
+     * @return list<array{start: int, end: int, type: string, round: bool}>
      */
-    private function excludedSpans(string $text): array
+    private function tokens(string $text): array
     {
         $day = '(?:0?[1-9]|[12]\d|3[01])';
         $month = '(?:0?[1-9]|1[0-2])';
         $year = '(?:19|20)\d{2}';
         $time = '(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?';
         $patterns = [
-            '/(?<![\d\-\/.])'.$year.'-'.$month.'-'.$day.'(?:[T ]'.$time.')?(?![\d:]|[\-\/.]\d)/u',
-            '/(?<![\d\-\/.])'.$day.'[\-\/.]'.$month.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
-            '/(?<![\d\-\/.])'.$month.'[\-\/.]'.$day.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
-            '/(?<![\d:])'.$time.'(?![\d]|:\d)/u',
-            '/(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?(?![\d,])/u',
+            'date' => [
+                '/(?<![\d\-\/.])'.$year.'-'.$month.'-'.$day.'(?:[T ]'.$time.')?(?![\d:]|[\-\/.]\d)/u',
+                '/(?<![\d\-\/.])'.$day.'[\-\/.]'.$month.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
+                '/(?<![\d\-\/.])'.$month.'[\-\/.]'.$day.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
+            ],
+            'time' => ['/(?<![\d:])'.$time.'(?![\d]|:\d)/u'],
+            'price' => ['/(?:₱|\bphp\b|\bp)\s?([1-9][\d,.]*)/iu', '/(?<![\d,.])([1-9][\d,.]*)\s?(?:pesos?|php)\b/iu'],
         ];
-        $spans = [];
+        $tokens = [];
+
+        foreach ($patterns as $type => $list) {
+            foreach ($list as $pattern) {
+                preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
+
+                foreach ($matches[0] as $i => [$match, $offset]) {
+                    $round = true;
+
+                    if ($type === 'time') {
+                        $round = in_array(substr($match, strpos($match, ':') + 1, 2), self::ROUND_MINUTES, true);
+                    } elseif ($type === 'price') {
+                        $digits = (string) preg_replace('/\D/', '', $matches[1][$i][0]);
+
+                        if (strlen($digits) > self::MAX_PRICE_DIGITS) {
+                            continue;
+                        }
+
+                        $round = strlen($digits) <= self::MAX_ROUND_PRICE_DIGITS && (int) $digits % 50 === 0;
+                    }
+
+                    $tokens[] = ['start' => $offset, 'end' => $offset + strlen($match), 'type' => $type, 'round' => $round];
+                }
+            }
+        }
+
+        return $tokens;
+    }
+
+    /**
+     * Dates, times, prices, thousands, hours with am or pm, military times
+     * and year-first serials, none of which the landline rule counts. A
+     * Philippine mobile number is found before these apply.
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    private function excludedSpans(string $text): array
+    {
+        $spans = array_map(fn (array $token) => [$token['start'], $token['end']], $this->tokens($text));
+        $patterns = [
+            '/(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?(?![\d,])/u',
+            '/(?<![\d:])(?:1[0-2]|0?[1-9])\s?[ap]\.?m\b/iu',
+            '/(?<![\d:])(?:[01]\d|2[0-3])[0-5]\dh\b/iu',
+            '/(?<![\d\-\/.])(?:19|20)\d{2}-\d{1,6}(?![\d]|[\-\/.]\d)/u',
+        ];
 
         foreach ($patterns as $pattern) {
             preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
 
             foreach ($matches[0] as [$match, $offset]) {
                 $spans[] = [$offset, $offset + strlen($match)];
-            }
-        }
-
-        foreach (['/(?:₱|\bphp\b|\bp)\s?([1-9][\d,.]*)/iu', '/(?<![\d,.])([1-9][\d,.]*)\s?(?:pesos?|php)\b/iu'] as $pattern) {
-            preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
-
-            foreach ($matches[0] as $i => [$match, $offset]) {
-                if (strlen((string) preg_replace('/\D/', '', $matches[1][$i][0])) <= self::MAX_PRICE_DIGITS) {
-                    $spans[] = [$offset, $offset + strlen($match)];
-                }
             }
         }
 

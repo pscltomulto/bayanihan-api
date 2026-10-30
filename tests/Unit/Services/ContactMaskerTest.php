@@ -272,3 +272,46 @@ dataset('round 2 emails and links', [
 it('hides a round 2 email or link (:dataset)', function (string $text, string $masked) {
     expect((new ContactMasker)->mask($text))->toBe($masked);
 })->with('round 2 emails and links');
+
+/*
+| Fix round 3 (both reviews, MEDIUM over-masking; security L1): a run made only
+| of well-formed dates, times and at most one price keeps a mobile-shaped
+| skeleton when it holds a dated year, or when its times are on the quarter
+| hour and its price is round. A mobile without its leading 0 counts.
+*/
+
+dataset('round 3 kept', [
+    'date and time' => ['Start 09/15/2026 10:30'],
+    'time range and price' => ['Available 09:00-17:00 ₱500'],
+    'times and pesos' => ['09:00 - 12:00 300 pesos'],
+    'month name, year and hour' => ['Oct 30, 2026 3pm'],
+    'month name without a comma' => ['Oct 30 2026 9am'],
+    'day range' => ['Oct 30-31, 2026'],
+    'military times' => ['0800H-1700H'],
+    'house number and ZIP' => ['Rizal Blvd 123, 6200'],
+    'year and serial' => ['ID 2026-0001'],
+    'model year and engine' => ['model 2019, 150cc'],
+    'a sum' => ['2 + 3 + 5 + 10 + 12'],
+    'question with a time' => ['Can you come at 09:00?'],
+    'budget and hours' => ['Budget is ₱1,500, ok for 2 hrs?'],
+    'lot number' => ['Lot 12 sa Daro'],
+]);
+
+it('keeps dates, times and prices (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe($text);
+})->with('round 3 kept');
+
+dataset('round 3 masked', [
+    'times and a price adding up to a mobile' => ['09:17 12:34 ₱567', '[number hidden]'],
+    'ISO-style dashes' => ['0917-12-34-567', '[number hidden]'],
+    'date-style dashes' => ['09-17-1234-567', '[number hidden]'],
+    'mobile before a price' => ['0917-123-4567 1,500 pesos', '[number hidden] 1,500 pesos'],
+    'no leading 0, thousands' => ['9,171,234,567', '[number hidden]'],
+    'no leading 0, pesos' => ['917-123-4567 pesos', '[number hidden] pesos'],
+    'no leading 0, three prices' => ['₱917 ₱123 ₱4567', '₱[number hidden]'],
+    'no leading 0, times' => ['9:17 12:34 5:67', '[number hidden]'],
+]);
+
+it('hides a mobile number among dates, times and prices (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 3 masked');
