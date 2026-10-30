@@ -414,3 +414,21 @@ it('hides a round 3 link (:dataset)', function (string $text, string $masked) {
 it('keeps a sentence whose next word after a full stop is a TLD', function () {
     expect((new ContactMasker)->mask('Salamat po. To confirm, go to/from Daro'))->toBe('Salamat po. To confirm, go to/from Daro');
 });
+
+it('hides the whole text when the number pass cannot run its patterns', function () {
+    $jit = (string) ini_get('pcre.jit');
+    $limit = (string) ini_get('pcre.backtrack_limit');
+    ini_set('pcre.jit', '0');
+    ini_set('pcre.backtrack_limit', '1');
+
+    try {
+        $masked = (new ContactMasker)->mask('Text 09171234567');
+        $across = (new ContactMasker)->maskAcross(['0917 12'], '34567');
+    } finally {
+        ini_set('pcre.jit', $jit);
+        ini_set('pcre.backtrack_limit', $limit);
+    }
+
+    expect($masked)->toBe('[number hidden]')
+        ->and($across)->toBe('[number hidden]');
+});

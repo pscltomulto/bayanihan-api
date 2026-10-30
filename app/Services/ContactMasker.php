@@ -5,6 +5,7 @@ namespace App\Services;
 use IntlChar;
 use InvalidArgumentException;
 use Normalizer;
+use UnexpectedValueException;
 
 /**
  * Hides phone numbers, links, emails and social handles in notes and
@@ -119,7 +120,12 @@ class ContactMasker
             $text = $this->maskMatches($text, $pattern, self::LINK);
         }
 
-        $text = $this->replaceRanges($text, $this->numberRanges($text), 0, self::NUMBER);
+        try {
+            $text = $this->replaceRanges($text, $this->numberRanges($text), 0, self::NUMBER);
+        } catch (UnexpectedValueException) {
+            return self::NUMBER;
+        }
+
         $text = $this->maskMatches($text, self::HANDLE_PATTERN, self::CONTACT, 1, self::NOT_HANDLES);
 
         return $this->maskMatches($text, self::BARE_HANDLE_PATTERN, self::CONTACT, 0, self::NOT_HANDLES);
@@ -140,39 +146,42 @@ class ContactMasker
             return $text;
         }
 
-        $before = implode("\n", $previous);
+        try {
+            $before = implode("\n", $previous);
 
-        if (mb_strlen($before) > self::MAX_TAIL_CHARACTERS) {
-            $before = (string) preg_replace('/^\S*/u', '', mb_substr($before, -self::MAX_TAIL_CHARACTERS));
-        }
-
-        $prefix = $before."\n";
-        $from = strlen($prefix);
-        $joined = $prefix.$text;
-        $lead = $this->edgeRun($text, false);
-        $ranges = [];
-
-        foreach ($this->numberRanges($joined) as [$start, $end]) {
-            if ($start < $from && $end > $from && $lead !== null) {
-                $ranges[] = [$lead['units'][0]['start'], $end - $from];
+            if (mb_strlen($before) > self::MAX_TAIL_CHARACTERS) {
+                $before = (string) preg_replace('/^\S*/u', '', mb_substr($before, -self::MAX_TAIL_CHARACTERS));
             }
-        }
 
-        $tail = $this->edgeRun($before, true);
+            $prefix = $before."\n";
+            $from = strlen($prefix);
+            $joined = $prefix.$text;
+            $lead = $this->edgeRun($text, false);
+            $ranges = [];
 
-        if ($tail !== null && $lead !== null) {
-            $tailUnits = $this->lastDigits($tail['units'], self::MAX_TAIL_DIGITS);
-            $leadUnits = array_map(fn (array $u) => ['start' => $u['start'] + $from, 'end' => $u['end'] + $from] + $u, $lead['units']);
-            $tailDigits = implode('', array_column($tailUnits, 'digits'));
-            $skeleton = $tailDigits.implode('', array_column($leadUnits, 'digits'));
-
-            preg_match_all('/(?=('.trim(self::MOBILE, '/').'))/', $skeleton, $found, PREG_OFFSET_CAPTURE);
-
-            $crosses = array_filter($found[1], fn (array $m) => $m[1] < strlen($tailDigits) && strlen($tailDigits) < $m[1] + strlen($m[0]));
-
-            if ($crosses !== [] && ! $this->benign([...$tailUnits, ...$leadUnits], $this->tokens($joined))) {
-                $ranges[] = [$lead['units'][0]['start'], $lead['units'][count($lead['units']) - 1]['end']];
+            foreach ($this->numberRanges($joined) as [$start, $end]) {
+                if ($start < $from && $end > $from && $lead !== null) {
+                    $ranges[] = [$lead['units'][0]['start'], $end - $from];
+                }
             }
+
+            $tail = $this->edgeRun($before, true);
+
+            if ($tail !== null && $lead !== null) {
+                $tailUnits = $this->lastDigits($tail['units'], self::MAX_TAIL_DIGITS);
+                $leadUnits = array_map(fn (array $u) => ['start' => $u['start'] + $from, 'end' => $u['end'] + $from] + $u, $lead['units']);
+                $tailDigits = implode('', array_column($tailUnits, 'digits'));
+                $skeleton = $tailDigits.implode('', array_column($leadUnits, 'digits'));
+                $found = $this->matchAll('/(?=('.trim(self::MOBILE, '/').'))/', $skeleton);
+
+                $crosses = array_filter($found[1], fn (array $m) => $m[1] < strlen($tailDigits) && strlen($tailDigits) < $m[1] + strlen($m[0]));
+
+                if ($crosses !== [] && ! $this->benign([...$tailUnits, ...$leadUnits], $this->tokens($joined))) {
+                    $ranges[] = [$lead['units'][0]['start'], $lead['units'][count($lead['units']) - 1]['end']];
+                }
+            }
+        } catch (UnexpectedValueException) {
+            return self::NUMBER;
         }
 
         return $this->replaceRanges($text, $ranges, 0, self::NUMBER);
@@ -195,9 +204,7 @@ class ContactMasker
         $run = $last ? $runs[count($runs) - 1] : $runs[0];
         $outside = $last ? substr($text, $run['units'][count($run['units']) - 1]['end']) : substr($text, 0, $run['units'][0]['start']);
 
-        preg_match_all('/\p{L}+|\X/u', $outside, $matches);
-
-        foreach ($matches[0] as $piece) {
+        foreach ($this->matchAll('/\p{L}+|\X/u', $outside)[0] as [$piece]) {
             if ($this->classify($piece, 0, [])[0] !== 'separator') {
                 return null;
             }
@@ -240,7 +247,9 @@ class ContactMasker
         foreach ($this->runs($text, false) as $run) {
             $range = $this->trimmed($run);
 
-            if ($range === null || preg_match_all(self::MOBILE, $range['skeleton'], $found, PREG_OFFSET_CAPTURE) < 1) {
+            $found = $range === null ? [[]] : $this->matchAll(self::MOBILE, $range['skeleton']);
+
+            if ($range === null || $found[0] === []) {
                 continue;
             }
 
@@ -393,8 +402,7 @@ class ContactMasker
     private function runs(string $text, bool $withExclusions): array
     {
         $excluded = $withExclusions ? $this->excludedSpans($text) : [];
-        preg_match_all('/\p{L}+|\X/u', $text, $matches, PREG_OFFSET_CAPTURE);
-
+        $matches = $this->matchAll('/\p{L}+|\X/u', $text);
         $runs = [];
         $run = null;
         $gap = 0;
@@ -622,7 +630,7 @@ class ContactMasker
 
         foreach ($patterns as $type => $list) {
             foreach ($list as $pattern) {
-                preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
+                $matches = $this->matchAll($pattern, $text);
 
                 foreach ($matches[0] as $i => [$match, $offset]) {
                     $round = true;
@@ -665,14 +673,27 @@ class ContactMasker
         ];
 
         foreach ($patterns as $pattern) {
-            preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
-
-            foreach ($matches[0] as [$match, $offset]) {
+            foreach ($this->matchAll($pattern, $text)[0] as [$match, $offset]) {
                 $spans[] = [$offset, $offset + strlen($match)];
             }
         }
 
         return $spans;
+    }
+
+    /**
+     * preg_match_all with offsets. A pattern that cannot run (a PCRE limit)
+     * throws, and the caller hides the whole text rather than let digits through.
+     *
+     * @return array<int, list<array{0: string, 1: int}>>
+     */
+    private function matchAll(string $pattern, string $subject): array
+    {
+        if (preg_match_all($pattern, $subject, $matches, PREG_OFFSET_CAPTURE) === false) {
+            throw new UnexpectedValueException('Text could not be read for numbers.');
+        }
+
+        return $matches;
     }
 
     /**
