@@ -2,7 +2,9 @@
 
 use App\Enums\TaskStatus;
 use App\Models\User;
+use App\Queries\PageCursor;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\AuthFixtures;
 use Tests\Support\TaskFixtures as T;
 
@@ -117,3 +119,10 @@ it('refuses a cursor in the old standard base64 form with 422 on cursor (:datase
 
     AuthFixtures::assertValidationError(T::get($world['viewer'], $uri, $query + ['cursor' => $old]), 'cursor');
 })->with(['feed nearest', 'feed newest', 'my tasks', 'my jobs']);
+
+it('refuses a cursor with a trailing newline', function () {
+    $cursor = PageCursor::encode('feed.newest', null, ['2', '2026-10-28 00:00:00', 'ulid']);
+
+    expect(PageCursor::decode($cursor, 'feed.newest', null, 3))->toBe(['2', '2026-10-28 00:00:00', 'ulid'])
+        ->and(fn () => PageCursor::decode($cursor."\n", 'feed.newest', null, 3))->toThrow(ValidationException::class);
+});

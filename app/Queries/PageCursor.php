@@ -41,7 +41,7 @@ final class PageCursor
     {
         $decoded = null;
 
-        if (preg_match('/^[A-Za-z0-9_-]+$/', $cursor) === 1) {
+        if (preg_match('/\A[A-Za-z0-9_-]+\z/', $cursor) === 1) {
             $standard = strtr($cursor, '-_', '+/');
 
             try {
