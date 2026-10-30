@@ -353,6 +353,11 @@ it('keeps a place or a time after sa, at or @ (:dataset)', function (string $tex
     expect((new ContactMasker)->mask($text))->toBe($text);
 })->with(['Kita ta sa Daro', 'Meet at 3pm', 'Kita ta @ 3pm']);
 
+it('reads a link after sa or at as a link, not an email', function () {
+    expect((new ContactMasker)->mask('Message me sa fb.com/ben.s.dgte'))->toBe('Message me sa [link hidden]')
+        ->and((new ContactMasker)->mask('see me at bit.ly/abc'))->toBe('see me at [link hidden]');
+});
+
 dataset('round 3 handles', [
     'arrow' => ['fb -> juandc88', 'fb -> [contact hidden]'],
     'equals sign' => ['IG = juandc88', 'IG = [contact hidden]'],
