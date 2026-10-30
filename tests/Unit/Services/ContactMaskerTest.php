@@ -352,3 +352,24 @@ it('hides a round 3 email (:dataset)', function (string $text) {
 it('keeps a place or a time after sa, at or @ (:dataset)', function (string $text) {
     expect((new ContactMasker)->mask($text))->toBe($text);
 })->with(['Kita ta sa Daro', 'Meet at 3pm', 'Kita ta @ 3pm']);
+
+dataset('round 3 handles', [
+    'arrow' => ['fb -> juandc88', 'fb -> [contact hidden]'],
+    'equals sign' => ['IG = juandc88', 'IG = [contact hidden]'],
+    'em dash' => ['fb — juandc88', 'fb — [contact hidden]'],
+    'arrow emoji' => ['IG ➡️ juandc88', 'IG ➡️ [contact hidden]'],
+    'quoted' => ['fb "juandc88"', 'fb "[contact hidden]"'],
+    'parenthesised' => ['fb (juandc88)', 'fb ([contact hidden])'],
+    'colon and a spaced at sign' => ['fb: @ juandc88', 'fb: [contact hidden]'],
+    'two fillers' => ['fb ko po juandc88', 'fb ko po [contact hidden]'],
+    'account ko' => ['fb account ko juandc88', 'fb account ko [contact hidden]'],
+    'a stoplist word first' => ['fb lang juandc88', 'fb lang [contact hidden]'],
+]);
+
+it('hides a round 3 handle (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 3 handles');
+
+it('keeps a sentence that only mentions a platform (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe($text);
+})->with(['Nakita ko sa fb. Then I called.', 'May fb page kami', 'fb ko lang.', 'fb live now', 'ig story bukas']);

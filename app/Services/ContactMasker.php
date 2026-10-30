@@ -39,12 +39,20 @@ class ContactMasker
         '/\b[a-z0-9-]+(?:(?:\s*\.\s*|\s+dot\s+)[a-z0-9-]+)*(?:\s*\.\s*|\s+dot\s+)(?:com|net|org|ph)\b(?:\s*(?:\/|\bslash\b)\s*[^\s\'"\[]+)?/iu',
     ];
 
-    private const HANDLE_PATTERN = '/\b(?:fb|facebook|ig|insta|instagram|tiktok|messenger|telegram|tg|viber|whatsapp)\b\s*[:\/-]?\s*(?:(?:is|ko|me|ni|po)\s+)?(@?[A-Za-z0-9._]{3,30})/iu';
+    private const HANDLE_SEPARATOR = '[\s\p{Pd}\p{Sm}\p{So}\p{Pi}\p{Pf}\p{Ps}:\/"\'|*~#]';
+
+    private const HANDLE = '(@?\s*[A-Za-z0-9._]{3,30})';
+
+    /** When the first word after the platform is in NOT_HANDLES, the next word is the handle. */
+    private const HANDLE_PATTERN = '/\b(?:fb|facebook|ig|insta|instagram|tiktok|messenger|telegram|tg|viber|whatsapp)\b'
+        .self::HANDLE_SEPARATOR.'{0,6}(?:(?:is|ko|me|ni|po|account|acct|name)\s+){0,2}'.self::HANDLE
+        .'(?:'.self::HANDLE_SEPARATOR.'{1,6}'.self::HANDLE.')?/iu';
 
     private const BARE_HANDLE_PATTERN = '/(?<![\p{L}\p{N}_.@])@[A-Za-z0-9._]{3,30}/u';
 
     private const NOT_HANDLES = ['page', 'account', 'acct', 'group', 'ako', 'niya', 'nila', 'lang', 'nalang', 'only', 'call', 'chat', 'message', 'kay', 'number', 'num', 'para', 'din', 'rin', 'down', 'not', 'the', 'and', 'messenger', 'viber', 'whatsapp', 'telegram', 'facebook', 'instagram', 'tiktok', 'insta',
-        'post', 'story', 'stories', 'reel', 'reels', 'live', 'video', 'vid', 'pics', 'pic', 'photo', 'nimo', 'nako', 'dili', 'home'];
+        'post', 'story', 'stories', 'reel', 'reels', 'live', 'video', 'vid', 'pics', 'pic', 'photo', 'nimo', 'nako', 'dili', 'home',
+        'later', 'active', 'kami', 'now', 'today', 'tomorrow', 'bukas', 'ugma', 'karon'];
 
     private const SPELLED_DIGITS = [
         'zero' => 0, 'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9,
@@ -615,8 +623,8 @@ class ContactMasker
 
     /**
      * Find $pattern in the normalized text and replace the original graphemes
-     * it covers (or those of capture $group). Matches whose group is in
-     * $keep are left alone.
+     * it covers (or those of capture $group). When that group is in $keep,
+     * the next group that matched and is not is replaced instead.
      *
      * @param  list<string>  $keep
      */
@@ -630,15 +638,21 @@ class ContactMasker
 
         $ranges = [];
 
-        foreach ($matches[$group] as [$match, $offset]) {
-            if ($offset < 0 || in_array(strtolower(ltrim($match, '@')), $keep, true)) {
-                continue;
-            }
+        foreach (array_keys($matches[0]) as $i) {
+            for ($g = $group; isset($matches[$g]); $g++) {
+                [$match, $offset] = $matches[$g][$i];
 
-            $range = $this->originalRange($map, $offset, $offset + strlen($match));
+                if ($offset < 0 || in_array(strtolower(rtrim(ltrim($match, "@ \t"), '.')), $keep, true)) {
+                    continue;
+                }
 
-            if ($range !== null) {
-                $ranges[] = $range;
+                $range = $this->originalRange($map, $offset, $offset + strlen($match));
+
+                if ($range !== null) {
+                    $ranges[] = $range;
+                }
+
+                break;
             }
         }
 
