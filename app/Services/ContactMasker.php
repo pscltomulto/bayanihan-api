@@ -83,7 +83,9 @@ class ContactMasker
     private const LOOK_ALIKES = ['o' => '0', 'O' => '0', 'l' => '1', 'I' => '1'];
 
     /** A Philippine mobile number anywhere in a run's digits beats every exclusion below. */
-    private const MOBILE = '/(?:63|0)?9\d{9}/';
+    private const MOBILE_BODY = '(?:63|0)?9\d{9}';
+
+    private const MOBILE = '/'.self::MOBILE_BODY.'/';
 
     private const ROUND_MINUTES = ['00', '15', '30', '45'];
 
@@ -172,7 +174,7 @@ class ContactMasker
                 $leadUnits = array_map(fn (array $u) => ['start' => $u['start'] + $from, 'end' => $u['end'] + $from] + $u, $lead['units']);
                 $tailDigits = implode('', array_column($tailUnits, 'digits'));
                 $skeleton = $tailDigits.implode('', array_column($leadUnits, 'digits'));
-                $found = $this->matchAll('/(?=('.trim(self::MOBILE, '/').'))/', $skeleton);
+                $found = $this->matchAll('/(?=('.self::MOBILE_BODY.'))/', $skeleton);
 
                 $crosses = array_filter($found[1], fn (array $m) => $m[1] < strlen($tailDigits) && strlen($tailDigits) < $m[1] + strlen($m[0]));
 
