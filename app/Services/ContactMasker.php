@@ -29,13 +29,13 @@ class ContactMasker
 
     private const EMAIL_PATTERNS = [
         '/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*/u',
-        '/[\p{L}\p{N}._%+-]+'.self::SPELLED_AT.'[\p{L}\p{N}-]+(?:(?:'.self::SPELLED_DOT.'|\s*\.\s*)[\p{L}\p{N}-]+)*'
+        '/(?<![\p{L}\p{N}._%+-])(?!(?:me|ako|ko|kami|us|po)\s)[\p{L}\p{N}._%+-]+'.self::SPELLED_AT.'[\p{L}\p{N}-]+(?:(?:'.self::SPELLED_DOT.'|\s*\.\s*)[\p{L}\p{N}-]+)*'
             .'(?:'.self::SPELLED_DOT.'(?:com|net|org|ph|edu|gov|co|io|me)|\s*\.\s*(?:com|net|org|ph))\b(?!\/[^\s\/])/iu',
     ];
 
     private const LINK_END = '(?=[.,!?;:)\]\'"]*(?:\s|$))';
 
-    private const TLDS = 'com|net|org|ph|me|ly|io|co|gl|gg|to|app|info|biz|xyz|link';
+    private const TLDS = 'com|net|org|ph|me|ly|io|co|gl|gg|to|app|info|biz|xyz|link|ee|shop|store|online|site|page|dev';
 
     private const SPACED_DOT = '(?:\s*\.\s*|\s+dot\s+)';
 
@@ -44,10 +44,10 @@ class ContactMasker
     /** The spaced forms of the shorter TLDs need a path, so "po. To confirm" stays. */
     private const LINK_PATTERNS = [
         '/(?:\bhttps?:\/\/|\bwww\.)[^\s\'"]+?'.self::LINK_END
-            .'|\b(?:[a-z0-9-]+\.)+(?:'.self::TLDS.')\b(?:\/[^\s\'"]*?)?'.self::LINK_END.'/iu',
+            .'|\b(?:[a-z0-9-]+\.)+(?:'.self::TLDS.')\b(?:\s*\/\s*[^\s\'"]*?)?'.self::LINK_END.'/iu',
         '/\b[a-z0-9-]+(?:'.self::SPACED_DOT.'[a-z0-9-]+)*'.self::SPACED_DOT.'(?:com|net|org|ph)\b(?:'.self::LINK_PATH.')?/iu',
         '/\b[a-z0-9-]+(?:'.self::SPACED_DOT.'[a-z0-9-]+)*'.self::SPACED_DOT.'(?:'.self::TLDS.')\b'.self::LINK_PATH
-            .'|\b(?:t|m|wa|fb|bit)\s+(?:me|ly)\b'.self::LINK_PATH.'/iu',
+            .'|\b(?:t|m|wa|fb|bit)\s+(?:me|ly|com)\b'.self::LINK_PATH.'/iu',
     ];
 
     private const HANDLE_SEPARATOR = '[\s\p{Pd}\p{Sm}\p{So}\p{Pi}\p{Pf}\p{Ps}:\/"\'|*~#]';

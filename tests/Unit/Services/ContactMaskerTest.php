@@ -540,3 +540,20 @@ it('keeps a handle word that no handle follows', function () {
     expect((new ContactMasker)->mask('Check my fb profile'))->toBe('Check my fb profile')
         ->and((new ContactMasker)->mask('ig handle nako'))->toBe('ig handle nako');
 });
+
+dataset('round 4 links', [
+    'linktree' => ['linktr.ee/juandc88', '[link hidden]'],
+    'spaced linktree' => ['linktr . ee / juandc88', '[link hidden]'],
+    'shop domain' => ['juandc.shop', '[link hidden]'],
+    'online domain' => ['juandc.online', '[link hidden]'],
+    'store domain with a path' => ['juandc.store/x', '[link hidden]'],
+    'fb com and a slash' => ['fb com/juandc88', '[link hidden]'],
+    'fb com and the slash word' => ['fb com slash juandc88', '[link hidden]'],
+    'spaced slash' => ['fb.com / juandc88', '[link hidden]'],
+    'space after the slash' => ['facebook.com/ juandc88', '[link hidden]'],
+    'sa before a spaced slash' => ['Message me sa fb.com / juandc88', 'Message me sa [link hidden]'],
+]);
+
+it('hides a round 4 link (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 4 links');
