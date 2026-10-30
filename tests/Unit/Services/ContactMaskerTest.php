@@ -315,3 +315,19 @@ dataset('round 3 masked', [
 it('hides a mobile number among dates, times and prices (:dataset)', function (string $text, string $masked) {
     expect((new ContactMasker)->mask($text))->toBe($masked);
 })->with('round 3 masked');
+
+dataset('round 3 messages kept', [
+    'a time, then a price and a date' => [['Pwede ko 09:00 bukas?'], '₱1,500 ok, Oct 30 2026?'],
+    'weights and hours, then a price, a purok and a year' => [['10 kilos ok?', 'alas 9 ko abot'], 'bayad 1500, Purok 3, 2026'],
+    'prices and times' => [['bayad 500', 'oras 09:00'], 'mga 12:00 ₱800'],
+    'a question, a budget, a lot' => [['Can you come at 09:00?', 'Budget is ₱1,500, ok for 2 hrs?'], 'Lot 12 sa Daro'],
+    'a date, then its time' => [['Start 09/15/2026'], '10:30 ok'],
+]);
+
+it('keeps a message whose numbers only add up to a mobile with earlier ones (:dataset)', function (array $previous, string $text) {
+    expect((new ContactMasker)->maskAcross($previous, $text))->toBe($text);
+})->with('round 3 messages kept');
+
+it('joins the end of the previous message even when an earlier one held a mobile', function () {
+    expect((new ContactMasker)->maskAcross(['09170001234', '0918 12'], '. . . x 34567'))->toBe('. . . x [number hidden]');
+});

@@ -75,6 +75,11 @@ class ContactMasker
 
     private const MAX_PRICE_DIGITS = 7;
 
+    private const MAX_TAIL_DIGITS = 11;
+
+    /** Earlier messages are read only this far back, which keeps the cost of the join bounded. */
+    private const MAX_TAIL_CHARACTERS = 160;
+
     public function mask(string $text): string
     {
         if (! mb_check_encoding($text, 'UTF-8')) {
@@ -96,8 +101,9 @@ class ContactMasker
     }
 
     /**
-     * Mask $text, then hide the part of it that completes a number begun in the
-     * same sender's earlier messages ($previous, oldest first).
+     * Mask $text, then hide its leading digit run when it completes a number
+     * begun at the end of the same sender's earlier messages ($previous,
+     * oldest first).
      *
      * @param  list<string>  $previous
      */
@@ -109,28 +115,93 @@ class ContactMasker
             return $text;
         }
 
-        $prefix = implode("\n", $previous)."\n";
+        $before = implode("\n", $previous);
+
+        if (mb_strlen($before) > self::MAX_TAIL_CHARACTERS) {
+            $before = (string) preg_replace('/^\S*/u', '', mb_substr($before, -self::MAX_TAIL_CHARACTERS));
+        }
+
+        $prefix = $before."\n";
         $from = strlen($prefix);
+        $joined = $prefix.$text;
+        $lead = $this->edgeRun($text, false);
         $ranges = [];
 
-        foreach ($this->numberRanges($prefix.$text) as [$start, $end]) {
-            if ($end > $from) {
-                $tail = $this->runs(substr($prefix.$text, max($start, $from), $end - max($start, $from)), false);
-                $ranges[] = [max($start, $from) + ($tail[0]['units'][0]['start'] ?? 0) - $from, $end - $from];
+        foreach ($this->numberRanges($joined) as [$start, $end]) {
+            if ($start < $from && $end > $from && $lead !== null) {
+                $ranges[] = [$lead['units'][0]['start'], $end - $from];
             }
         }
 
-        $text = $this->replaceRanges($text, $ranges, 0, self::NUMBER);
+        $tail = $this->edgeRun($before, true);
 
-        $before = $this->skeleton(implode("\n", $previous));
+        if ($tail !== null && $lead !== null) {
+            $tailUnits = $this->lastDigits($tail['units'], self::MAX_TAIL_DIGITS);
+            $leadUnits = array_map(fn (array $u) => ['start' => $u['start'] + $from, 'end' => $u['end'] + $from] + $u, $lead['units']);
+            $tailDigits = implode('', array_column($tailUnits, 'digits'));
+            $skeleton = $tailDigits.implode('', array_column($leadUnits, 'digits'));
 
-        if (preg_match(self::MOBILE, $before) === 1 || preg_match(self::MOBILE, $before.$this->skeleton($text)) !== 1) {
-            return $text;
+            preg_match_all('/(?=('.trim(self::MOBILE, '/').'))/', $skeleton, $found, PREG_OFFSET_CAPTURE);
+
+            $crosses = array_filter($found[1], fn (array $m) => $m[1] < strlen($tailDigits) && strlen($tailDigits) < $m[1] + strlen($m[0]));
+
+            if ($crosses !== [] && ! $this->benign([...$tailUnits, ...$leadUnits], $this->tokens($joined))) {
+                $ranges[] = [$lead['units'][0]['start'], $lead['units'][count($lead['units']) - 1]['end']];
+            }
         }
 
-        $runs = array_map(fn (array $run) => [$run['units'][0]['start'], $run['units'][count($run['units']) - 1]['end']], $this->runs($text, false));
+        return $this->replaceRanges($text, $ranges, 0, self::NUMBER);
+    }
 
-        return $this->replaceRanges($text, $runs, 0, self::NUMBER);
+    /**
+     * The first (or last) digit run of $text when only separators lie
+     * between it and that edge.
+     *
+     * @return array{units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>, slash: bool}|null
+     */
+    private function edgeRun(string $text, bool $last): ?array
+    {
+        $runs = $this->runs($text, false);
+
+        if ($runs === []) {
+            return null;
+        }
+
+        $run = $last ? $runs[count($runs) - 1] : $runs[0];
+        $outside = $last ? substr($text, $run['units'][count($run['units']) - 1]['end']) : substr($text, 0, $run['units'][0]['start']);
+
+        preg_match_all('/\p{L}+|\X/u', $outside, $matches);
+
+        foreach ($matches[0] as $piece) {
+            if ($this->classify($piece, 0, [])[0] !== 'separator') {
+                return null;
+            }
+        }
+
+        return $run;
+    }
+
+    /**
+     * The trailing units that hold the last $count digits.
+     *
+     * @param  list<array{start: int, end: int, digits: string, real: bool, gap: int}>  $units
+     * @return list<array{start: int, end: int, digits: string, real: bool, gap: int}>
+     */
+    private function lastDigits(array $units, int $count): array
+    {
+        $kept = [];
+        $digits = 0;
+
+        foreach (array_reverse($units) as $unit) {
+            if ($digits >= $count) {
+                break;
+            }
+
+            array_unshift($kept, $unit);
+            $digits += strlen($unit['digits']);
+        }
+
+        return $kept;
     }
 
     /**
@@ -374,17 +445,6 @@ class ContactMasker
             'skeleton' => $skeleton,
             'units' => $units,
         ];
-    }
-
-    private function skeleton(string $text): string
-    {
-        $skeleton = '';
-
-        foreach ($this->runs($text, false) as $run) {
-            $skeleton .= implode('', array_column($run['units'], 'digits'));
-        }
-
-        return $skeleton;
     }
 
     /**
