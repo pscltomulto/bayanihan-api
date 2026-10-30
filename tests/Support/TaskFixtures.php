@@ -100,11 +100,6 @@ final class TaskFixtures
     }
 
     /**
-     * boot(), then fail unless the named routes (without the api.v1. prefix) exist.
-     * A missing route answers 404 NOT_FOUND, which would let the 404 tests pass
-     * against nothing.
-     */
-    /**
      * Decrypt a page cursor: base64url of the Crypt payload (decision 0005, fix round 2).
      */
     public static function openCursor(string $cursor): string
@@ -122,6 +117,11 @@ final class TaskFixtures
         return rtrim(strtr($encrypter->encryptString($payload), '+/', '-_'), '=');
     }
 
+    /**
+     * boot(), then fail unless the named routes (without the api.v1. prefix) exist.
+     * A missing route answers 404 NOT_FOUND, which would let the 404 tests pass
+     * against nothing.
+     */
     public static function bootApi(string ...$routes): void
     {
         self::boot();

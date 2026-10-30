@@ -110,7 +110,7 @@ it('issues URL-safe cursors with no +, / or = (:dataset)', function (string $lis
 it('refuses a cursor in the old standard base64 form with 422 on cursor (:dataset)', function (string $list) {
     $world = cursorWorld();
     [$uri, $query] = $world['lists'][$list];
-    $json = (string) base64_decode(strtr(Crypt::encryptString(T::openCursor(firstCursor($world['viewer'], $uri, $query))), '-_', '+/'));
+    $json = (string) base64_decode(Crypt::encryptString(T::openCursor(firstCursor($world['viewer'], $uri, $query))));
     $old = base64_encode($json);
     for ($padding = 1; ! str_contains($old, '='); $padding++) {
         $old = base64_encode($json.str_repeat(' ', $padding));
