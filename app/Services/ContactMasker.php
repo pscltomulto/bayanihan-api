@@ -56,14 +56,15 @@ class ContactMasker
 
     /** When the first word after the platform is in NOT_HANDLES, the next word is the handle. */
     private const HANDLE_PATTERN = '/\b(?:fb|facebook|ig|insta|instagram|tiktok|messenger|telegram|tg|viber|whatsapp)\b'
-        .self::HANDLE_SEPARATOR.'{0,6}(?:(?:is|ko|me|ni|po|account|acct|name)\s+){0,2}'.self::HANDLE
+        .self::HANDLE_SEPARATOR.'{0,6}(?:(?:is|ko|me|ni|po|account|acct|acc|name|username|user|handle|id|profile)(?:\s*:\s*|\s+)){0,2}'.self::HANDLE
         .'(?:'.self::HANDLE_SEPARATOR.'{1,6}'.self::HANDLE.')?/iu';
 
     private const BARE_HANDLE_PATTERN = '/(?<![\p{L}\p{N}_.@])@[A-Za-z0-9._]{3,30}/u';
 
     private const NOT_HANDLES = ['page', 'account', 'acct', 'group', 'ako', 'niya', 'nila', 'lang', 'nalang', 'only', 'call', 'chat', 'message', 'kay', 'number', 'num', 'para', 'din', 'rin', 'down', 'not', 'the', 'and', 'messenger', 'viber', 'whatsapp', 'telegram', 'facebook', 'instagram', 'tiktok', 'insta',
         'post', 'story', 'stories', 'reel', 'reels', 'live', 'video', 'vid', 'pics', 'pic', 'photo', 'nimo', 'nako', 'dili', 'home',
-        'later', 'active', 'kami', 'now', 'today', 'tomorrow', 'bukas', 'ugma', 'karon'];
+        'later', 'active', 'kami', 'now', 'today', 'tomorrow', 'bukas', 'ugma', 'karon',
+        'username', 'user', 'handle', 'acc', 'profile'];
 
     private const SPELLED_DIGITS = [
         'zero' => 0, 'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9,

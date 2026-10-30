@@ -522,3 +522,21 @@ dataset('round 4 emails before a slash', [
 it('hides the whole spelled email when a slash without a path follows (:dataset)', function (string $text, string $masked) {
     expect((new ContactMasker)->mask($text))->toBe($masked);
 })->with('round 4 emails before a slash');
+
+dataset('round 4 handles after a handle word', [
+    'username and a colon' => ['IG username: juandc88', 'IG username: [contact hidden]'],
+    'handle and a colon' => ['IG handle: juandc88', 'IG handle: [contact hidden]'],
+    'user' => ['IG user juandc88', 'IG user [contact hidden]'],
+    'handle' => ['ig handle juandc88', 'ig handle [contact hidden]'],
+    'profile' => ['fb profile juandc88', 'fb profile [contact hidden]'],
+    'username' => ['ig username juandc88', 'ig username [contact hidden]'],
+]);
+
+it('hides a handle after username, user, handle, id, acc or profile (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 4 handles after a handle word');
+
+it('keeps a handle word that no handle follows', function () {
+    expect((new ContactMasker)->mask('Check my fb profile'))->toBe('Check my fb profile')
+        ->and((new ContactMasker)->mask('ig handle nako'))->toBe('ig handle nako');
+});
