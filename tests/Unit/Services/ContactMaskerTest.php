@@ -389,3 +389,28 @@ it('hides a number written with teens, tens or repeats (:dataset)', function (st
 it('keeps a sentence with double or triple in it', function () {
     expect((new ContactMasker)->mask('Double check po, triple room 2'))->toBe('Double check po, triple room 2');
 });
+
+dataset('Hangul fillers', [
+    'U+3164' => ["0917\u{3164}\u{3164}123\u{3164}\u{3164}4567"],
+    'U+115F' => ["0917\u{115F}123\u{115F}4567"],
+    'U+1160' => ["0917\u{1160}123\u{1160}4567"],
+    'U+FFA0' => ["0917\u{FFA0}123\u{FFA0}4567"],
+]);
+
+it('reads a Hangul filler as nothing (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe('[number hidden]');
+})->with('Hangul fillers');
+
+dataset('round 3 links', [
+    'spaced short link' => ['bit . ly / abc123', '[link hidden]'],
+    'space for the dot' => ['t me/juandc88', '[link hidden]'],
+    'dot me slash' => ['fb dot me slash juandc88', '[link hidden]'],
+]);
+
+it('hides a round 3 link (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 3 links');
+
+it('keeps a sentence whose next word after a full stop is a TLD', function () {
+    expect((new ContactMasker)->mask('Salamat po. To confirm, go to/from Daro'))->toBe('Salamat po. To confirm, go to/from Daro');
+});

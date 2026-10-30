@@ -33,10 +33,19 @@ class ContactMasker
 
     private const LINK_END = '(?=[.,!?;:)\]\'"]*(?:\s|$))';
 
+    private const TLDS = 'com|net|org|ph|me|ly|io|co|gl|gg|to|app|info|biz|xyz|link';
+
+    private const SPACED_DOT = '(?:\s*\.\s*|\s+dot\s+)';
+
+    private const LINK_PATH = '\s*(?:\/|\bslash\b)\s*[^\s\'"\[]+';
+
+    /** The spaced forms of the shorter TLDs need a path, so "po. To confirm" stays. */
     private const LINK_PATTERNS = [
         '/(?:\bhttps?:\/\/|\bwww\.)[^\s\'"]+?'.self::LINK_END
-            .'|\b(?:[a-z0-9-]+\.)+(?:com|net|org|ph|me|ly|io|co|gl|gg|to|app|info|biz|xyz|link)\b(?:\/[^\s\'"]*?)?'.self::LINK_END.'/iu',
-        '/\b[a-z0-9-]+(?:(?:\s*\.\s*|\s+dot\s+)[a-z0-9-]+)*(?:\s*\.\s*|\s+dot\s+)(?:com|net|org|ph)\b(?:\s*(?:\/|\bslash\b)\s*[^\s\'"\[]+)?/iu',
+            .'|\b(?:[a-z0-9-]+\.)+(?:'.self::TLDS.')\b(?:\/[^\s\'"]*?)?'.self::LINK_END.'/iu',
+        '/\b[a-z0-9-]+(?:'.self::SPACED_DOT.'[a-z0-9-]+)*'.self::SPACED_DOT.'(?:com|net|org|ph)\b(?:'.self::LINK_PATH.')?/iu',
+        '/\b[a-z0-9-]+(?:'.self::SPACED_DOT.'[a-z0-9-]+)*'.self::SPACED_DOT.'(?:'.self::TLDS.')\b'.self::LINK_PATH
+            .'|\b(?:t|m|wa|fb|bit)\s+(?:me|ly)\b'.self::LINK_PATH.'/iu',
     ];
 
     private const HANDLE_SEPARATOR = '[\s\p{Pd}\p{Sm}\p{So}\p{Pi}\p{Pf}\p{Ps}:\/"\'|*~#]';
@@ -502,11 +511,15 @@ class ContactMasker
         }
 
         if (preg_match('/^\p{L}+$/u', $piece) === 1) {
+            $word = mb_strtolower($this->normalize($piece));
+
+            if ($word === '') {
+                return ['separator', '', false, 0];
+            }
+
             if (isset(self::LOOK_ALIKES[$piece[0]]) && preg_match('/^[oOlI]{1,6}$/', $piece) === 1) {
                 return ['digit', strtr($piece, self::LOOK_ALIKES), false, 1];
             }
-
-            $word = mb_strtolower($this->normalize($piece));
 
             if (isset(self::REPEATS[$word])) {
                 return ['repeat', '', false, 1];
@@ -569,13 +582,13 @@ class ContactMasker
     }
 
     /**
-     * NFKC without combining marks or format characters (the zero-width joiner
-     * included), with numeric symbols NFKC leaves alone (❶, ➓, ⓿) as digits.
+     * NFKC without combining marks, format characters (the zero-width joiner
+     * included) or the blank Hangul fillers, with numeric symbols NFKC leaves alone (❶, ➓, ⓿) as digits.
      */
     private function normalize(string $piece): string
     {
         $normal = (string) Normalizer::normalize($piece, Normalizer::FORM_KC);
-        $normal = (string) preg_replace('/[\p{M}\p{Cf}]+/u', '', $normal);
+        $normal = (string) preg_replace('/[\p{M}\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}]+/u', '', $normal);
 
         return (string) preg_replace_callback('/\p{No}/u', function (array $m): string {
             $value = IntlChar::getNumericValue($m[0]);
