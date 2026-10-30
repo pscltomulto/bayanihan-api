@@ -315,3 +315,25 @@ it('does not count an applicant whose account was deleted or suspended (:dataset
 
     expect(A::standing($task->poster))->toBe(100);
 })->with(['deleted', 'suspended']);
+
+/*
+| Owner decision 2026-10-29, fix round 3: a star or question given before a
+| reopen still ends the grace that the reopen restarts.
+*/
+
+it('costs 10 five minutes after a reopen when the poster starred an applicant before the dropout', function () {
+    $poster = T::poster(1000);
+    $task = A::lockedTask($poster);
+    [[$worker, $picked], [, $starred]] = A::pendingApplicants($task, 2);
+    A::shortlist($poster, $starred)->assertOk();
+    A::accept($poster, $picked)->assertOk();
+    A::dropout($worker, $task)->assertOk();
+
+    expect($starred->fresh()->status)->toBe(ApplicationStatus::Pending)
+        ->and($starred->fresh()->shortlisted)->toBeTrue();
+
+    $this->travel(5)->minutes();
+    T::cancel($poster, $task)->assertOk();
+
+    expect(A::standing($poster))->toBe(90);
+});

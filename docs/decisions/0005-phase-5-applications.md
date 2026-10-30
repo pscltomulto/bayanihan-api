@@ -127,4 +127,15 @@ Code review and security review asked for changes; the owner decided 1–3, the 
 - The band refresh `UPDATE` takes next-key locks on all of the poster's tasks in the index range it scans. Accepted.
 - A puppet applicant left pending for more than an hour still makes a cancel cost 10. Accepted under the owner rule.
 - A signed photo URL stays valid for its 30 minutes after a task is deleted. Accepted.
-- A poster can dodge the penalty with puppet dropouts (max_reopens + 1 picks and dropouts, each one costing the puppet standing). Accepted, because it is costly.
+- A poster can dodge the penalty with a puppet dropout. Accepted by the owner; the cost is corrected in fix round 3.
+
+## Fix round 3 (2026-10-30)
+
+### Owner decisions (2026-10-29), recorded
+
+1. **Puppet-dropout dodge, accepted.** A poster with a counted applicant past the grace picks a profile-complete puppet, the puppet drops out, and the reopen restarts the grace, so a cancel within the next hour is free. The cost is ONE pick and ONE dropout: −10 standing to the puppet, nothing to the poster. (Fix round 2 wrote max_reopens + 1 picks and dropouts; one is enough.)
+2. **A star or question before a reopen still ends the restarted grace.** The grace looks at the current `shortlisted` flag and `poster_questions` of the counted applications, whenever they were given. Tested: star an applicant, accept another, the worker drops out, cancel 5 minutes after the reopen, and the poster loses 10.
+3. **Accepted as is.**
+   - The cancel reads the waiting workers' `users.status` with a plain SELECT, without a lock. A worker suspended or deleted while the cancel runs can be counted (or not) by a few milliseconds.
+   - The masker's worst-case cost: about 0.6 s on 2000 characters. Notes and messages are capped at 300 characters, and the cross-message join reads at most 160 characters of earlier messages.
+
