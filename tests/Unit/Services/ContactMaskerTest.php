@@ -373,3 +373,19 @@ it('hides a round 3 handle (:dataset)', function (string $text, string $masked) 
 it('keeps a sentence that only mentions a platform (:dataset)', function (string $text) {
     expect((new ContactMasker)->mask($text))->toBe($text);
 })->with(['Nakita ko sa fb. Then I called.', 'May fb page kami', 'fb ko lang.', 'fb live now', 'ig story bukas']);
+
+dataset('round 3 number words', [
+    'teens and tens' => ['zero nine seventeen one twenty three forty five sixty seven'],
+    'oh for zero, grouped' => ['oh nine one seven, one two three, forty five, six seven'],
+    'double' => ['zero nine one seven double one two three four five six'],
+    'triple' => ['zero nine one seven triple one two three four five'],
+    'run-together tens' => ['zeronine seventeen onetwentythree fortyfive sixtyseven'],
+]);
+
+it('hides a number written with teens, tens or repeats (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe('[number hidden]');
+})->with('round 3 number words');
+
+it('keeps a sentence with double or triple in it', function () {
+    expect((new ContactMasker)->mask('Double check po, triple room 2'))->toBe('Double check po, triple room 2');
+});

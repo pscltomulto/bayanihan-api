@@ -60,8 +60,15 @@ class ContactMasker
         'usa' => 1, 'duha' => 2, 'tulo' => 3, 'upat' => 4, 'unom' => 6, 'anum' => 6,
         'sero' => 0, 'cero' => 0, 'uno' => 1, 'dos' => 2, 'tres' => 3, 'kwatro' => 4, 'kuwatro' => 4, 'kuatro' => 4, 'cuatro' => 4,
         'singko' => 5, 'sinko' => 5, 'cinco' => 5, 'sais' => 6, 'seis' => 6, 'siyete' => 7, 'syete' => 7, 'siete' => 7,
-        'otso' => 8, 'ocho' => 8, 'nuwebe' => 9, 'nueve' => 9, 'nuebe' => 9, 'nwebe' => 9,
+        'otso' => 8, 'ocho' => 8, 'nuwebe' => 9, 'nueve' => 9, 'nuebe' => 9, 'nwebe' => 9, 'oh' => 0,
+        'ten' => 10, 'eleven' => 11, 'twelve' => 12, 'thirteen' => 13, 'fourteen' => 14, 'fifteen' => 15, 'sixteen' => 16,
+        'seventeen' => 17, 'eighteen' => 18, 'nineteen' => 19,
+        'twenty' => 20, 'thirty' => 30, 'forty' => 40, 'fifty' => 50, 'sixty' => 60, 'seventy' => 70, 'eighty' => 80, 'ninety' => 90,
     ];
+
+    private const TENS = '/(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)$/';
+
+    private const REPEATS = ['double' => 2, 'triple' => 3];
 
     private const LOOK_ALIKES = ['o' => '0', 'O' => '0', 'l' => '1', 'I' => '1'];
 
@@ -368,7 +375,9 @@ class ContactMasker
 
     /**
      * Digit runs: digit units joined by up to MAX_GAP separator graphemes. A
-     * separator is anything but a digit or a word of two or more letters.
+     * separator is anything but a digit or a word of two or more letters. A
+     * tens word takes the unit after it ("twenty three"), and double or
+     * triple repeats the next digit.
      *
      * @return list<array{units: list<array{start: int, end: int, digits: string, real: bool, gap: int}>, slash: bool}>
      */
@@ -381,12 +390,27 @@ class ContactMasker
         $run = null;
         $gap = 0;
         $slash = false;
+        $tens = false;
+        $repeat = null;
 
         foreach ($matches[0] as [$piece, $offset]) {
             [$kind, $digits, $real, $width] = $this->classify($piece, $offset, $excluded);
 
             if ($kind === 'digit') {
-                $unit = ['start' => $offset, 'end' => $offset + strlen($piece), 'digits' => $digits, 'real' => $real];
+                $last = $run === null ? null : count($run['units']) - 1;
+
+                if ($last !== null && $tens && $gap <= 1 && preg_match('/^[1-9]$/', $digits) === 1) {
+                    $run['units'][$last]['digits'] = substr($run['units'][$last]['digits'], 0, -1).$digits;
+                    $run['units'][$last]['end'] = $offset + strlen($piece);
+                    $gap = 0;
+                    $tens = false;
+
+                    continue;
+                }
+
+                $tens = preg_match('/^\p{L}+$/u', $piece) === 1 && preg_match(self::TENS, mb_strtolower($this->normalize($piece))) === 1;
+                $unit = ['start' => $repeat[1] ?? $offset, 'end' => $offset + strlen($piece), 'digits' => str_repeat($digits[0], ($repeat[0] ?? 1) - 1).$digits, 'real' => $real];
+                $repeat = null;
 
                 if ($run !== null) {
                     $run['units'][] = $unit + ['gap' => $gap];
@@ -401,8 +425,15 @@ class ContactMasker
                 continue;
             }
 
-            if ($kind === 'separator' && $run !== null && $gap + $width <= self::MAX_GAP) {
-                $gap += $width;
+            if ($kind === 'repeat' && ($run === null || $gap + $width <= self::MAX_GAP)) {
+                $repeat = [self::REPEATS[mb_strtolower($this->normalize($piece))], $run === null ? $offset : null];
+                $gap += $run === null ? 0 : $width;
+
+                continue;
+            }
+
+            if ($kind === 'separator' && ($run === null ? $repeat !== null : $gap + $width <= self::MAX_GAP)) {
+                $gap += $run === null ? 0 : $width;
                 $slash = $slash || $piece === '/';
 
                 continue;
@@ -415,6 +446,8 @@ class ContactMasker
             $run = null;
             $gap = 0;
             $slash = false;
+            $tens = false;
+            $repeat = null;
         }
 
         if ($run !== null) {
@@ -458,7 +491,7 @@ class ContactMasker
 
     /**
      * @param  list<array{0: int, 1: int}>  $excluded
-     * @return array{0: string, 1: string, 2: bool, 3: int} kind (digit, separator, other), digits, real, width
+     * @return array{0: string, 1: string, 2: bool, 3: int} kind (digit, repeat, separator, other), digits, real, width
      */
     private function classify(string $piece, int $offset, array $excluded): array
     {
@@ -473,7 +506,13 @@ class ContactMasker
                 return ['digit', strtr($piece, self::LOOK_ALIKES), false, 1];
             }
 
-            $words = $this->spelledDigits(mb_strtolower($this->normalize($piece)));
+            $word = mb_strtolower($this->normalize($piece));
+
+            if (isset(self::REPEATS[$word])) {
+                return ['repeat', '', false, 1];
+            }
+
+            $words = $this->spelledDigits($word);
 
             if ($words !== null) {
                 return ['digit', $words, true, 1];
@@ -511,6 +550,7 @@ class ContactMasker
 
         $length = strlen($word);
         $best = [0 => ''];
+        $tens = [0 => false];
 
         for ($i = 0; $i < $length; $i++) {
             if (! isset($best[$i])) {
@@ -518,8 +558,9 @@ class ContactMasker
             }
 
             foreach (self::SPELLED_DIGITS as $name => $digit) {
-                if (substr_compare($word, $name, $i, strlen($name)) === 0) {
-                    $best[$i + strlen($name)] ??= $best[$i].$digit;
+                if (substr_compare($word, $name, $i, strlen($name)) === 0 && ! isset($best[$i + strlen($name)])) {
+                    $best[$i + strlen($name)] = $tens[$i] && $digit >= 1 && $digit <= 9 ? substr($best[$i], 0, -1).$digit : $best[$i].$digit;
+                    $tens[$i + strlen($name)] = $digit >= 20;
                 }
             }
         }
