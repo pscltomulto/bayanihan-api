@@ -141,6 +141,13 @@ it('stays unique for 15 minutes and never runs twice at once for one user', func
         ->and($middleware->releaseAfter)->toBeGreaterThan(0);
 });
 
+it('lets the overlap lock expire after the Horizon timeout, so a killed worker cannot hold it forever', function () {
+    $middleware = collect((new RefreshTaskBands(42))->middleware())->first(fn ($m) => $m instanceof WithoutOverlapping);
+
+    expect($middleware->expiresAfter)->toBeGreaterThan(0)
+        ->and($middleware->expiresAfter)->toBeGreaterThan(config('horizon.defaults.supervisor-1.timeout'));
+});
+
 it('waits while another refresh for the same user holds the lock, and runs once it is free', function () {
     $poster = A::worker(standing: 100);
     $task = T::task($poster, ['standing_band' => 2]);

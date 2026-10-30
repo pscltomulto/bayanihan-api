@@ -43,7 +43,7 @@ class RefreshTaskBands implements ShouldBeUniqueUntilProcessing, ShouldQueue
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping((string) $this->userId))->releaseAfter(5)];
+        return [(new WithoutOverlapping((string) $this->userId))->releaseAfter(5)->expireAfter(120)];
     }
 
     public function handle(StandingService $standing): void
