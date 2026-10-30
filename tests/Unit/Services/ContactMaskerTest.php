@@ -437,3 +437,25 @@ it('hides the whole text when the number pass cannot run its patterns', function
     expect($masked)->toBe('[number hidden]')
         ->and($across)->toBe('[number hidden]');
 });
+
+/*
+| Fix round 4 (security M1): a date keeps a mobile-shaped run only when its
+| 19xx/20xx year lies inside every mobile number found in the run.
+*/
+
+dataset('round 4 dated mobiles', [
+    'ISO date before times and a price' => ['2026-10-30 09:17 12:34 ₱567', '2026-10-30 [number hidden]'],
+    'month-first date before times and a price' => ['10/30/2026 09:17 12:34 ₱567', '10/30/2026 [number hidden]'],
+    'day-first date in a sentence' => ['Sched 30/10/2026 09:17 12:34 ₱567 ok?', 'Sched 30/10/2026 [number hidden] ok?'],
+    'dotted date before times' => ['30.10.2026 9:05 12:34 5:07', '30.10.2026 [number hidden]'],
+    'mobile inside the date' => ['2026-09-17 12:34 ₱567', '2026-[number hidden]'],
+    'mobile inside the date, then a price and a time' => ['2026-09-17 ₱9876 5:43', '2026-[number hidden]'],
+]);
+
+it('hides a mobile number that a date does not hold its year inside (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 4 dated mobiles');
+
+it('hides the end of a mobile number begun after a date in an earlier message', function () {
+    expect((new ContactMasker)->maskAcross(['Sched 2026-10-30 09:17'], '12:34 ₱567'))->toBe('[number hidden]');
+});

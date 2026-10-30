@@ -85,7 +85,7 @@ class ContactMasker
     /** A Philippine mobile number anywhere in a run's digits beats every exclusion below. */
     private const MOBILE_BODY = '(?:63|0)?9\d{9}';
 
-    private const MOBILE = '/'.self::MOBILE_BODY.'/';
+    private const MOBILE = '/(?=('.self::MOBILE_BODY.'))/';
 
     private const ROUND_MINUTES = ['00', '15', '30', '45'];
 
@@ -174,11 +174,11 @@ class ContactMasker
                 $leadUnits = array_map(fn (array $u) => ['start' => $u['start'] + $from, 'end' => $u['end'] + $from] + $u, $lead['units']);
                 $tailDigits = implode('', array_column($tailUnits, 'digits'));
                 $skeleton = $tailDigits.implode('', array_column($leadUnits, 'digits'));
-                $found = $this->matchAll('/(?=('.self::MOBILE_BODY.'))/', $skeleton);
+                $units = [...$tailUnits, ...$leadUnits];
+                $crosses = array_filter($this->matchAll(self::MOBILE, $skeleton)[1], fn (array $m) => $m[1] < strlen($tailDigits) && strlen($tailDigits) < $m[1] + strlen($m[0]));
+                $spans = array_map(fn (array $m) => $this->unitSpan($units, $m[1], $m[1] + strlen($m[0])), array_values($crosses));
 
-                $crosses = array_filter($found[1], fn (array $m) => $m[1] < strlen($tailDigits) && strlen($tailDigits) < $m[1] + strlen($m[0]));
-
-                if ($crosses !== [] && ! $this->benign([...$tailUnits, ...$leadUnits], $this->tokens($joined))) {
+                if ($crosses !== [] && ! $this->benign($units, $this->tokens($joined), $spans)) {
                     $ranges[] = [$lead['units'][0]['start'], $lead['units'][count($lead['units']) - 1]['end']];
                 }
             }
@@ -249,17 +249,17 @@ class ContactMasker
         foreach ($this->runs($text, false) as $run) {
             $range = $this->trimmed($run);
 
-            $found = $range === null ? [[]] : $this->matchAll(self::MOBILE, $range['skeleton']);
+            $found = $range === null ? [] : $this->matchAll(self::MOBILE, $range['skeleton'])[1];
 
-            if ($range === null || $found[0] === []) {
+            if ($range === null || $found === []) {
                 continue;
             }
 
             $tokens ??= $this->tokens($text);
+            $spans = array_map(fn (array $m) => $this->unitSpan($range['units'], $m[1], $m[1] + strlen($m[0])), $found);
 
-            if (! $this->benign($range['units'], $tokens)) {
-                $last = $found[0][count($found[0]) - 1];
-                $ranges[] = $this->widen($this->unitSpan($range['units'], $found[0][0][1], $last[1] + strlen($last[0])), $text);
+            if (! $this->benign($range['units'], $tokens, $spans)) {
+                $ranges[] = $this->widen(['start' => $spans[0]['start'], 'end' => max(array_column($spans, 'end'))], $text);
             }
         }
 
@@ -340,14 +340,15 @@ class ContactMasker
 
     /**
      * Whether every digit of the units lies in a date, a time or a single
-     * price, and either a date (with its 19xx/20xx year) is among them or the
-     * times are on the quarter hour and the price is a round one, as in
-     * "Available 09:00-17:00 ₱500". "09:17 12:34 ₱567" is not.
+     * price, and either the 19xx/20xx year of a date lies inside every mobile
+     * span or the times are on the quarter hour and the price is a round one,
+     * as in "Available 09:00-17:00 ₱500". "09:17 12:34 ₱567" is not.
      *
      * @param  list<array{start: int, end: int, digits: string, real: bool, gap: int}>  $units
-     * @param  list<array{start: int, end: int, type: string, round: bool}>  $tokens
+     * @param  list<array{start: int, end: int, type: string, round: bool, year: int|null}>  $tokens
+     * @param  list<array{start: int, end: int}>  $spans
      */
-    private function benign(array $units, array $tokens): bool
+    private function benign(array $units, array $tokens, array $spans): bool
     {
         $used = [];
 
@@ -369,13 +370,19 @@ class ContactMasker
             $used[$covering] = $tokens[$covering];
         }
 
-        $types = array_column($used, 'type');
-
-        if (count(array_keys($types, 'price', true)) > 1) {
+        if (count(array_keys(array_column($used, 'type'), 'price', true)) > 1) {
             return false;
         }
 
-        return in_array('date', $types, true) || ! in_array(false, array_column($used, 'round'), true);
+        foreach ($used as $token) {
+            $year = $token['year'];
+
+            if ($year !== null && array_filter($spans, fn (array $s) => $year < $s['start'] || $year + 4 > $s['end']) === []) {
+                return true;
+            }
+        }
+
+        return ! in_array(false, array_column($used, 'round'), true);
     }
 
     /**
@@ -611,7 +618,7 @@ class ContactMasker
      * Dates, times and peso prices. A time is round on the quarter hour, a
      * price when it is a multiple of 50 of at most MAX_ROUND_PRICE_DIGITS.
      *
-     * @return list<array{start: int, end: int, type: string, round: bool}>
+     * @return list<array{start: int, end: int, type: string, round: bool, year: int|null}>
      */
     private function tokens(string $text): array
     {
@@ -621,9 +628,9 @@ class ContactMasker
         $time = '(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?';
         $patterns = [
             'date' => [
-                '/(?<![\d\-\/.])'.$year.'-'.$month.'-'.$day.'(?:[T ]'.$time.')?(?![\d:]|[\-\/.]\d)/u',
-                '/(?<![\d\-\/.])'.$day.'[\-\/.]'.$month.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
-                '/(?<![\d\-\/.])'.$month.'[\-\/.]'.$day.'[\-\/.]'.$year.'(?![\d]|[\-\/.]\d)/u',
+                '/(?<![\d\-\/.])('.$year.')-'.$month.'-'.$day.'(?![\d:]|[\-\/.]\d)/u',
+                '/(?<![\d\-\/.])'.$day.'[\-\/.]'.$month.'[\-\/.]('.$year.')(?![\d]|[\-\/.]\d)/u',
+                '/(?<![\d\-\/.])'.$month.'[\-\/.]'.$day.'[\-\/.]('.$year.')(?![\d]|[\-\/.]\d)/u',
             ],
             'time' => ['/(?<![\d:])'.$time.'(?![\d]|:\d)/u'],
             'price' => ['/(?:₱|\bphp\b|\bp)\s?([1-9][\d,.]*)/iu', '/(?<![\d,.])([1-9][\d,.]*)\s?(?:pesos?|php)\b/iu'],
@@ -649,7 +656,8 @@ class ContactMasker
                         $round = strlen($digits) <= self::MAX_ROUND_PRICE_DIGITS && (int) $digits % 50 === 0;
                     }
 
-                    $tokens[] = ['start' => $offset, 'end' => $offset + strlen($match), 'type' => $type, 'round' => $round];
+                    $tokens[] = ['start' => $offset, 'end' => $offset + strlen($match), 'type' => $type, 'round' => $round,
+                        'year' => $type === 'date' ? $matches[1][$i][1] : null];
                 }
             }
         }
