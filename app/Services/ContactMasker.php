@@ -27,10 +27,14 @@ class ContactMasker
 
     private const SPELLED_DOT = '(?:\s*[\(\[\{]\s*dot\s*[\)\]\}]\s*|\s+dot\s+|\.)';
 
+    private const PROVIDERS = '(?:gmail|yahoo|ymail|outlook|hotmail|icloud)\b';
+
     private const EMAIL_PATTERNS = [
         '/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*/u',
         '/(?<![\p{L}\p{N}._%+-])(?!(?:me|ako|ko|kami|us|po)\s)[\p{L}\p{N}._%+-]+'.self::SPELLED_AT.'[\p{L}\p{N}-]+(?:(?:'.self::SPELLED_DOT.'|\s*\.\s*)[\p{L}\p{N}-]+)*'
             .'(?:'.self::SPELLED_DOT.'(?:com|net|org|ph|edu|gov|co|io|me)|\s*\.\s*(?:com|net|org|ph))\b(?!\/[^\s\/])/iu',
+        '/(?<![\p{L}\p{N}._%+-])(?!(?:me|ako|ko|kami|us|po)\s)[\p{L}\p{N}._%+-]+'
+            .'(?:(?:\s*@\s*|\s*[\(\[\{]\s*(?:at|@)\s*[\)\]\}]\s*)'.self::PROVIDERS.'(?:\s+(?:com|net|ph)\b)?|\s+(?:at|sa)\s+'.self::PROVIDERS.'\s+(?:com|net|ph)\b)/iu',
     ];
 
     private const LINK_END = '(?=[.,!?;:)\]\'"]*(?:\s|$))';

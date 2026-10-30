@@ -557,3 +557,20 @@ dataset('round 4 links', [
 it('hides a round 4 link (:dataset)', function (string $text, string $masked) {
     expect((new ContactMasker)->mask($text))->toBe($masked);
 })->with('round 4 links');
+
+dataset('round 4 emails without a TLD', [
+    'spaced at sign' => ['juandc88 @ gmail'],
+    'space after the at sign' => ['juandc88@ gmail'],
+    'spaced at sign and com' => ['juandc88 @ gmail com'],
+    'at and com' => ['juandc88 at gmail com'],
+]);
+
+it('hides an email with a spaced or spelled at sign and a provider but no TLD (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe('[email hidden]');
+})->with('round 4 emails without a TLD');
+
+it('keeps a provider named after at or sa without a TLD', function () {
+    expect((new ContactMasker)->mask('Naa sa gmail nako'))->toBe('Naa sa gmail nako')
+        ->and((new ContactMasker)->mask('Meet at 3pm'))->toBe('Meet at 3pm')
+        ->and((new ContactMasker)->mask('Kita ta @ 3pm'))->toBe('Kita ta @ 3pm');
+});
