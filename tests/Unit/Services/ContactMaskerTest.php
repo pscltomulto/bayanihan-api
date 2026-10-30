@@ -331,3 +331,7 @@ it('keeps a message whose numbers only add up to a mobile with earlier ones (:da
 it('joins the end of the previous message even when an earlier one held a mobile', function () {
     expect((new ContactMasker)->maskAcross(['09170001234', '0918 12'], '. . . x 34567'))->toBe('. . . x [number hidden]');
 });
+
+it('keeps ordinary words after a platform name (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe($text);
+})->with(['ig story', 'ig reel', 'fb post nako', 'fb live later', 'tiktok video', 'insta pics', 'whatsapp nimo', 'fb ko dili active', '@home ko']);

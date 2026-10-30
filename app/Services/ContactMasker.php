@@ -43,7 +43,8 @@ class ContactMasker
 
     private const BARE_HANDLE_PATTERN = '/(?<![\p{L}\p{N}_.@])@[A-Za-z0-9._]{3,30}/u';
 
-    private const NOT_HANDLES = ['page', 'account', 'acct', 'group', 'ako', 'niya', 'nila', 'lang', 'nalang', 'only', 'call', 'chat', 'message', 'kay', 'number', 'num', 'para', 'din', 'rin', 'down', 'not', 'the', 'and', 'messenger', 'viber', 'whatsapp', 'telegram', 'facebook', 'instagram', 'tiktok', 'insta'];
+    private const NOT_HANDLES = ['page', 'account', 'acct', 'group', 'ako', 'niya', 'nila', 'lang', 'nalang', 'only', 'call', 'chat', 'message', 'kay', 'number', 'num', 'para', 'din', 'rin', 'down', 'not', 'the', 'and', 'messenger', 'viber', 'whatsapp', 'telegram', 'facebook', 'instagram', 'tiktok', 'insta',
+        'post', 'story', 'stories', 'reel', 'reels', 'live', 'video', 'vid', 'pics', 'pic', 'photo', 'nimo', 'nako', 'dili', 'home'];
 
     private const SPELLED_DIGITS = [
         'zero' => 0, 'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9,
@@ -97,7 +98,7 @@ class ContactMasker
         $text = $this->replaceRanges($text, $this->numberRanges($text), 0, self::NUMBER);
         $text = $this->maskMatches($text, self::HANDLE_PATTERN, self::CONTACT, 1, self::NOT_HANDLES);
 
-        return $this->maskMatches($text, self::BARE_HANDLE_PATTERN, self::CONTACT);
+        return $this->maskMatches($text, self::BARE_HANDLE_PATTERN, self::CONTACT, 0, self::NOT_HANDLES);
     }
 
     /**
