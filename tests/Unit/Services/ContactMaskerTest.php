@@ -448,8 +448,8 @@ dataset('round 4 dated mobiles', [
     'month-first date before times and a price' => ['10/30/2026 09:17 12:34 ₱567', '10/30/2026 [number hidden]'],
     'day-first date in a sentence' => ['Sched 30/10/2026 09:17 12:34 ₱567 ok?', 'Sched 30/10/2026 [number hidden] ok?'],
     'dotted date before times' => ['30.10.2026 9:05 12:34 5:07', '30.10.2026 [number hidden]'],
-    'mobile inside the date' => ['2026-09-17 12:34 ₱567', '2026-[number hidden]'],
-    'mobile inside the date, then a price and a time' => ['2026-09-17 ₱9876 5:43', '2026-[number hidden]'],
+    'mobile inside the date' => ['2026-09-17 12:34 ₱567', '[number hidden]'],
+    'mobile inside the date, then a price and a time' => ['2026-09-17 ₱9876 5:43', '[number hidden]'],
 ]);
 
 it('hides a mobile number that a date does not hold its year inside (:dataset)', function (string $text, string $masked) {
@@ -476,3 +476,38 @@ it('keeps a sentence after at or sa whose next sentence starts with a short TLD'
     expect((new ContactMasker)->mask('I am at home. Me and Ben will go'))->toBe('I am at home. Me and Ben will go')
         ->and((new ContactMasker)->mask('Kita ta sa Daro. Co-workers ko sila'))->toBe('Kita ta sa Daro. Co-workers ko sila');
 });
+
+/*
+| Fix round 4 (code M3): only the digits of the mobile number found are read
+| as dates, times and prices, a month name with a day is a date, and a hidden
+| number takes in the whole of any date, time or price it cuts.
+*/
+
+dataset('round 4 kept', [
+    'month name and day before a time range' => ['Oct 31 9:00-12:00 ₱500'],
+    'month name, day and comma' => ['Nov 3, 9:00-12:00 ₱500'],
+    'month and day without a year' => ['10/31 9:00-12:00 ₱500'],
+    'purok before a time range' => ['Purok 2 9:00-11:00 ₱300'],
+    'time range in pesos' => ['Oct 31 9:00-17:00 500 pesos'],
+    'month name, day and year' => ['Oct 9, 2026 10:00-12:00 ₱500'],
+    'purok 9 and a comma' => ['Purok 9, 10:00-12:00 ₱500'],
+    'half-hour range and a thousand' => ['Oct 31 9:30-11:30 ₱1,000'],
+]);
+
+it('keeps a line of dates, times and a price (:dataset)', function (string $text) {
+    expect((new ContactMasker)->mask($text))->toBe($text);
+})->with('round 4 kept');
+
+it('hides the whole time a mobile number cuts into', function () {
+    expect((new ContactMasker)->mask('1:00 9:17 12:34 5:67'))->toBe('[number hidden]');
+});
+
+dataset('round 4 several prices', [
+    'a sum of prices' => ['₱950 + ₱1,200 = ₱2,150', '₱[number hidden]'],
+    'P prices' => ['P950 P1200 P3450', 'P[number hidden]'],
+    'peso prices' => ['₱950 ₱1,200 ₱3,450', '₱[number hidden]'],
+]);
+
+it('hides a mobile-shaped run of more than one price, an accepted false positive (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('round 4 several prices');

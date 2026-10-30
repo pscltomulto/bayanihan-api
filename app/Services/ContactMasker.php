@@ -177,9 +177,10 @@ class ContactMasker
                 $skeleton = $tailDigits.implode('', array_column($leadUnits, 'digits'));
                 $units = [...$tailUnits, ...$leadUnits];
                 $crosses = array_filter($this->matchAll(self::MOBILE, $skeleton)[1], fn (array $m) => $m[1] < strlen($tailDigits) && strlen($tailDigits) < $m[1] + strlen($m[0]));
-                $spans = array_map(fn (array $m) => $this->unitSpan($units, $m[1], $m[1] + strlen($m[0])), array_values($crosses));
+                $tokens = $crosses === [] ? [] : $this->tokens($joined);
+                $unsafe = array_filter($crosses, fn (array $m) => ! $this->benign($this->spanUnits($units, $m[1], $m[1] + strlen($m[0])), $tokens, $joined));
 
-                if ($crosses !== [] && ! $this->benign($units, $this->tokens($joined), $spans)) {
+                if ($unsafe !== []) {
                     $ranges[] = [$lead['units'][0]['start'], $lead['units'][count($lead['units']) - 1]['end']];
                 }
             }
@@ -257,10 +258,13 @@ class ContactMasker
             }
 
             $tokens ??= $this->tokens($text);
-            $spans = array_map(fn (array $m) => $this->unitSpan($range['units'], $m[1], $m[1] + strlen($m[0])), $found);
 
-            if (! $this->benign($range['units'], $tokens, $spans)) {
-                $ranges[] = $this->widen(['start' => $spans[0]['start'], 'end' => max(array_column($spans, 'end'))], $text);
+            foreach ($found as [$match, $at]) {
+                $units = $this->spanUnits($range['units'], $at, $at + strlen($match));
+
+                if (! $this->benign($units, $tokens, $text)) {
+                    $ranges[] = $this->widen(['start' => $units[0]['start'], 'end' => $units[count($units) - 1]['end']], $text, $tokens);
+                }
             }
         }
 
@@ -317,43 +321,53 @@ class ContactMasker
      * The units that hold skeleton digits $from to $to.
      *
      * @param  list<array{start: int, end: int, digits: string, real: bool, gap: int}>  $units
-     * @return array{start: int, end: int}
+     * @return non-empty-list<array{start: int, end: int, digits: string, real: bool, gap: int}>
      */
-    private function unitSpan(array $units, int $from, int $to): array
+    private function spanUnits(array $units, int $from, int $to): array
     {
-        $start = null;
-        $end = 0;
+        $span = [];
         $position = 0;
 
         foreach ($units as $unit) {
             $next = $position + strlen($unit['digits']);
 
             if ($next > $from && $position < $to) {
-                $start ??= $unit['start'];
-                $end = $unit['end'];
+                $span[] = $unit;
             }
 
             $position = $next;
         }
 
-        return ['start' => $start ?? $units[0]['start'], 'end' => $end];
+        return $span === [] ? [$units[0]] : $span;
     }
 
     /**
-     * Whether every digit of the units lies in a date, a time or a single
-     * price, and either the 19xx/20xx year of a date lies inside every mobile
-     * span or the times are on the quarter hour and the price is a round one,
-     * as in "Available 09:00-17:00 ₱500". "09:17 12:34 ₱567" is not.
+     * Whether every digit of a mobile span lies in a date, a time or a single
+     * price, and either the 19xx/20xx year of a date lies inside the span or
+     * the times are on the quarter hour and the price is a round one, as in
+     * "Available 09:00-17:00 ₱500". "09:17 12:34 ₱567" is not. A number of up
+     * to two digits that opens the span and ends in a comma and a space is a
+     * label, as in "Purok 9, 10:00-12:00 ₱500".
      *
-     * @param  list<array{start: int, end: int, digits: string, real: bool, gap: int}>  $units
-     * @param  list<array{start: int, end: int, type: string, round: bool, year: int|null}>  $tokens
-     * @param  list<array{start: int, end: int}>  $spans
+     * @param  non-empty-list<array{start: int, end: int, digits: string, real: bool, gap: int}>  $units
+     * @param  list<array{start: int, end: int, type: string, round: bool, year: int|null, from: int, to: int}>  $tokens
      */
-    private function benign(array $units, array $tokens, array $spans): bool
+    private function benign(array $units, array $tokens, string $text): bool
     {
         $used = [];
+        $start = $units[0]['start'];
+        $end = $units[count($units) - 1]['end'];
+        $label = 0;
 
-        foreach ($units as $unit) {
+        for ($k = 0, $digits = 0; isset($units[$k + 1]) && ($digits += strlen($units[$k]['digits'])) <= 2; $k++) {
+            if (preg_match('/,\s/u', substr($text, $units[$k]['end'], $units[$k + 1]['start'] - $units[$k]['end'])) === 1) {
+                $label = $k + 1;
+
+                break;
+            }
+        }
+
+        foreach ($units as $k => $unit) {
             $covering = null;
 
             foreach ($tokens as $i => $token) {
@@ -362,6 +376,10 @@ class ContactMasker
 
                     break;
                 }
+            }
+
+            if ($covering === null && $k < $label) {
+                continue;
             }
 
             if ($covering === null) {
@@ -378,7 +396,7 @@ class ContactMasker
         foreach ($used as $token) {
             $year = $token['year'];
 
-            if ($year !== null && array_filter($spans, fn (array $s) => $year < $s['start'] || $year + 4 > $s['end']) === []) {
+            if ($year !== null && $year >= $start && $year + 4 <= $end) {
                 return true;
             }
         }
@@ -387,18 +405,33 @@ class ContactMasker
     }
 
     /**
+     * The range grown to the whole digits of any token it cuts, and to a
+     * plus sign or bracket before it.
+     *
      * @param  array{start: int, end: int}  $range
+     * @param  list<array{start: int, end: int, type: string, round: bool, year: int|null, from: int, to: int}>  $tokens
      * @return array{0: int, 1: int}
      */
-    private function widen(array $range, string $text): array
+    private function widen(array $range, string $text, array $tokens = []): array
     {
         $start = $range['start'];
+        $end = $range['end'];
+
+        foreach ($tokens as $token) {
+            if ($token['from'] < $start && $start < $token['to']) {
+                $start = $token['from'];
+            }
+
+            if ($token['from'] < $end && $end < $token['to']) {
+                $end = $token['to'];
+            }
+        }
 
         while ($start > 0 && in_array($text[$start - 1], ['+', '('], true)) {
             $start--;
         }
 
-        return [$start, $range['end']];
+        return [$start, $end];
     }
 
     /**
@@ -619,7 +652,7 @@ class ContactMasker
      * Dates, times and peso prices. A time is round on the quarter hour, a
      * price when it is a multiple of 50 of at most MAX_ROUND_PRICE_DIGITS.
      *
-     * @return list<array{start: int, end: int, type: string, round: bool, year: int|null}>
+     * @return list<array{start: int, end: int, type: string, round: bool, year: int|null, from: int, to: int}>
      */
     private function tokens(string $text): array
     {
@@ -627,8 +660,11 @@ class ContactMasker
         $month = '(?:0?[1-9]|1[0-2])';
         $year = '(?:19|20)\d{2}';
         $time = '(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?';
+        $name = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
         $patterns = [
             'date' => [
+                '/\b'.$name.'(?:\.\s*|\s+)'.$day.'(?:st|nd|rd|th)?(?![\p{L}\d:])(?:,?\s+('.$year.')(?!\d))?/iu',
+                '/(?<![\d\-\/.])(?:'.$month.'\/'.$day.'|'.$day.'\/'.$month.')(?![\d]|[\-\/.]\d)/u',
                 '/(?<![\d\-\/.])('.$year.')-'.$month.'-'.$day.'(?![\d:]|[\-\/.]\d)/u',
                 '/(?<![\d\-\/.])'.$day.'[\-\/.]'.$month.'[\-\/.]('.$year.')(?![\d]|[\-\/.]\d)/u',
                 '/(?<![\d\-\/.])'.$month.'[\-\/.]'.$day.'[\-\/.]('.$year.')(?![\d]|[\-\/.]\d)/u',
@@ -657,8 +693,10 @@ class ContactMasker
                         $round = strlen($digits) <= self::MAX_ROUND_PRICE_DIGITS && (int) $digits % 50 === 0;
                     }
 
+                    preg_match_all('/\d/', $match, $positions, PREG_OFFSET_CAPTURE);
                     $tokens[] = ['start' => $offset, 'end' => $offset + strlen($match), 'type' => $type, 'round' => $round,
-                        'year' => $type === 'date' ? $matches[1][$i][1] : null];
+                        'year' => $type === 'date' && ($matches[1][$i][0] ?? '') !== '' ? $matches[1][$i][1] : null,
+                        'from' => $offset + $positions[0][0][1], 'to' => $offset + $positions[0][count($positions[0]) - 1][1] + 1];
                 }
             }
         }
@@ -675,7 +713,8 @@ class ContactMasker
      */
     private function excludedSpans(string $text): array
     {
-        $spans = array_map(fn (array $token) => [$token['start'], $token['end']], $this->tokens($text));
+        $tokens = array_filter($this->tokens($text), fn (array $token) => $token['type'] !== 'date' || $token['year'] !== null);
+        $spans = array_map(fn (array $token) => [$token['start'], $token['end']], array_values($tokens));
         $patterns = [
             '/(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?(?![\d,])/u',
             '/(?<![\d:])(?:1[0-2]|0?[1-9])\s?[ap]\.?m\b/iu',
