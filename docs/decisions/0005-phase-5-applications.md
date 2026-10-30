@@ -114,7 +114,7 @@ Code review and security review asked for changes; the owner decided 1–3, the 
    - Across messages, the digit skeletons of the sender's earlier messages and the new one are joined, so a letter or punctuation mark before the rest of a number doesn't break it.
    - Handles: fb, facebook, ig, insta, instagram, tiktok, messenger, telegram, tg, viber and whatsapp, with an optional filler (is, ko, me, ni, po), `:` or `/` before the handle, and a bare `@handle`. A stoplist keeps phrases such as "fb ko lang" and "fb page".
    - Emails and links are matched on the normalized text: fullwidth forms, an email without a TLD (`x@gmail`), and spelled-out or spaced dots and slashes in links ("facebook . com / x", "facebook dot com slash x").
-   - **Residuals, accepted:** a number spread over separators of more than 5 characters or broken by a word of two or more letters; number words in other languages or misspelled; a number split between the note and a message, or across the two sides; a landline of up to 7 digits next to a peso word; handles after a platform name not listed, or after a filler word not listed; spelled-out emails without a TLD ("ben at gmail"); and some false positives, such as a short handle-like word after a platform name that is not in the stoplist.
+   - **Residuals, accepted (superseded by the final list in fix round 3):** a number spread over separators of more than 5 characters or broken by a word of two or more letters; number words in other languages or misspelled; a number split between the note and a message, or across the two sides; a landline of up to 7 digits next to a peso word; handles after a platform name not listed, or after a filler word not listed; spelled-out emails without a TLD ("ben at gmail"); and some false positives, such as a short handle-like word after a platform name that is not in the stoplist.
 2. **Cancel penalty (owner).** The grace restarts at the last reopen (`tasks.reopened_at`, set by `releaseWorker`). A star or question counts only on a counted application, and only workers who are active and not deleted count (security LOW-1). The unstar dodge stays accepted.
 3. **`RefreshTaskBands`.** Now has `uniqueFor` 900 and `WithoutOverlapping` keyed on the user.
 4. **Cursor (code L3).** Unpadded base64url, see item 5 of fix round 1.
@@ -130,6 +130,38 @@ Code review and security review asked for changes; the owner decided 1–3, the 
 - A poster can dodge the penalty with a puppet dropout. Accepted by the owner; the cost is corrected in fix round 3.
 
 ## Fix round 3 (2026-10-30)
+
+### ContactMasker (both reviews, MEDIUM; security L1)
+
+- **Dates, times and prices.** A mobile-shaped run is kept when every digit lies in a well-formed date (with its 19xx/20xx year), time (hour up to 23, minute up to 59) or a single peso price, and either a date is among them or every time is on the quarter hour (:00, :15, :30, :45) and the price is a multiple of 50 of at most 5 digits ("Available 09:00-17:00 ₱500"). Otherwise only the digits of the mobile are hidden, so a price after it stays ("[number hidden] 1,500 pesos"). The brief's rule (keep only without a mobile or with a year) would have hidden "Available 09:00-17:00 ₱500" and "09:00 - 12:00 300 pesos", which are must-keep; the quarter-hour and round-price condition keeps them and still hides "09:17 12:34 ₱567".
+- **Mobile without the leading 0.** `(?:63|0)?9\d{9}` in a run's digits: "9,171,234,567", "917-123-4567 pesos", "₱917 ₱123 ₱4567", "9:17 12:34 5:67".
+- **Landline rule (7+ digits).** It skips hours with am/pm ("3pm"), military times ("0800H"), year-first serials ("2026-0001") and thousands groupings, and a comma or plus sign followed by a space ends its run ("Rizal Blvd 123, 6200", "model 2019, 150cc", "2 + 3 + 5 + 10 + 12").
+- **Across messages.** Only the trailing digit run of the sender's earlier messages (its last 11 digits, read at most 160 characters back, continuing into an earlier message only when the later ones are digits and separators alone) is joined with the leading run of the new message, and only that leading run is hidden, when the join makes a mobile (or, through the normal 5-character gap, a 7+ digit number). The early return when the earlier messages already held a mobile (the decoy bypass) is gone. The brief said a mobile only; the 7+ digit join is kept because the existing test "zero nine / one seven zero / zero zero one two" (9 digits) requires it.
+- **Handles.** Up to 6 separator characters after the platform name (dashes, math symbols such as `=` and `>`, arrows and other symbols, quotes, opening brackets, `:`, `/`, a spaced `@`), but not `. , ! ? ;`, so "sa fb. Then" stays. Up to two fillers (is, ko, me, ni, po, account, acct, name). When the first word is in the stoplist, the next word is the handle unless it is in the stoplist too. The stoplist gained post, story, stories, reel, reels, live, video, vid, pics, pic, photo, nimo, nako, dili, home, later, active, kami, now, today, tomorrow, bukas, ugma and karon, and it also applies to a bare `@word` ("@home ko").
+- **Emails.** A spaced or bracketed `@` ("x @ gmail.com", "x (@) gmail.com") and `sa` as a spelled at sign, all needing a dotted TLD, and never ending in a path (so "me sa fb.com/x" is a link).
+- **Number words.** ten to nineteen, twenty to ninety composed with the next unit (also run together, "fortyfive"), `oh` for zero, and double or triple repeating the next digit.
+- **Normalization and links.** U+115F, U+1160, U+3164 and U+FFA0 are dropped like zero-width characters. The spaced-link pattern uses the whole TLD list, but a spaced form of a TLD other than com, net, org and ph needs a path ("bit . ly / abc123", so "po. To confirm" stays), and t, m, wa, fb or bit followed by me or ly and a path is a link even with a space for the dot ("t me/juandc88").
+- **Fail closed.** When `preg_match_all` cannot run (a PCRE limit) in the digit runs, the tokens or the exclusions, the whole text becomes `[number hidden]`.
+
+### Masker residuals and false positives (final; supersedes the fix round 2 list)
+
+Residuals, accepted (contacts that get through):
+
+- A number spread over separators of more than 5 characters, or broken by a word of two or more letters that is not a number word.
+- Number words in other languages or misspelled; composed tens only in English.
+- A number split between the note and a message, across the poster's and the worker's sides, across messages when the earlier message does not end with its digits or the new one does not start with them ("0917 12 ok" then "34567"), or more than 160 characters back.
+- A mobile laid out as well-formed dates, times and one price that hold a dated year ("09/17/1920 4:56"), or whose times are on the quarter hour with a round price ("09:15 12:30 ₱4550").
+- A landline of 7 to 10 digits next to a peso word ("4220000 pesos"), written with a comma or plus sign and a space between its groups ("422, 0000", "4 + 2 + 2 + 0 0 0 0"), or year-first with a hyphen ("2019-000").
+- A handle after a platform name not listed, after more than two fillers or an unlisted filler, or one that is itself a stoplist word; a handle written after a sentence-ending mark ("fb. juandc88").
+- A spelled-out email without a TLD ("ben at gmail"); a spaced short link without a path ("bit . ly abc"); a space for the dot other than after t, m, wa, fb or bit.
+
+False positives, accepted (ordinary text that gets hidden):
+
+- A word after a platform name that is not in the stoplist ("fb mamaya", "fb live tonight").
+- A run of 7 or more digits that is not a phone: "Lot 123 4567", "2 3 5 10 12", "1500000 points", a joined pair across messages (["Lot 123"] then "4567 sqm").
+- A mobile-shaped run of times and a price off the quarter hour or not round ("09:10 12:20 ₱500", "Available 09:00-17:00 ₱520").
+- Large numbers whose digits start with 9 and run to 10 or more digits ("9,500,000,000"), and a peso amount of 8 or more digits ("₱12345678").
+- `oh`, `ten` and the other number words next to digits count as digits ("oh 2 3 4 5 6 7"; "0917 123 4567 ten" hides the "ten").
 
 ### Owner decisions (2026-10-29), recorded
 
