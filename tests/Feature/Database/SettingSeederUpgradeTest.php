@@ -105,3 +105,58 @@ it('does not touch the other settings groups when upgrading limits', function ()
     expect($fees['rate_percent'])->toBe(7)
         ->and($fees['max_applicants'])->toBe(30);
 });
+
+// --- Phase 6 (plan task 1) -------------------------------------------------------------
+
+function storedSetting(string $key): array
+{
+    return json_decode((string) DB::table('settings')->where('key', $key)->value('value'), true);
+}
+
+it('seeds a fresh database with max_proof_photos 4, deadline_reminder_hours 6 and auto_release_warning_hours 2', function () {
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('limits')['max_proof_photos'] ?? null)->toBe(4)
+        ->and(storedSetting('timers')['deadline_reminder_hours'] ?? null)->toBe(6)
+        ->and(storedSetting('timers')['auto_release_warning_hours'] ?? null)->toBe(2);
+});
+
+it('adds the Phase 6 keys to stored limits and timers rows and keeps the owner-edited values', function () {
+    storeLimits(['max_task_photos' => 3]);
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12, 'chat_lock_days' => 5]])->save();
+
+    (new SettingSeeder)->run();
+
+    $limits = storedSetting('limits');
+    $timers = storedSetting('timers');
+    expect($limits['max_proof_photos'] ?? null)->toBe(4)
+        ->and($limits['max_task_photos'])->toBe(3)
+        ->and($timers['auto_release_hours'])->toBe(12)
+        ->and($timers['chat_lock_days'])->toBe(5)
+        ->and($timers['deadline_reminder_hours'] ?? null)->toBe(6)
+        ->and($timers['auto_release_warning_hours'] ?? null)->toBe(2)
+        ->and(Settings::get('timers.auto_release_warning_hours'))->toBe(2);
+});
+
+it('keeps an owner value of the Phase 6 keys', function () {
+    storeLimits(['max_proof_photos' => 2]);
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['deadline_reminder_hours' => 3]])->save();
+
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('limits')['max_proof_photos'])->toBe(2)
+        ->and(storedSetting('timers')['deadline_reminder_hours'])->toBe(3)
+        ->and(storedSetting('timers')['auto_release_warning_hours'] ?? null)->toBe(2);
+});
+
+it('changes nothing on a second run after adding the Phase 6 keys', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12]])->save();
+    (new SettingSeeder)->run();
+    $first = DB::table('settings')->orderBy('key')->get(['key', 'value'])->all();
+
+    expect(storedSetting('timers')['auto_release_warning_hours'] ?? null)->toBe(2);
+
+    (new SettingSeeder)->run();
+
+    expect(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first);
+});

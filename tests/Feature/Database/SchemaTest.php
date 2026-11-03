@@ -161,6 +161,7 @@ function expectedSchema(): array
             'auto_release_at' => $tsN, 'completed_by' => 'varchar(16)?', 'proof_note' => 'varchar(300)?',
             'moderation' => 'varchar(16)', 'report_count' => 'smallint unsigned', 'poster_rated' => $bool,
             'worker_rated' => $bool, 'version' => $uint, 'create_key' => 'varchar(64)?', 'standing_band' => 'tinyint unsigned',
+            'proof_photos_required' => $bool, 'pick_reminded_at' => $tsN, 'deadline_reminded_at' => $tsN, 'auto_release_warned_at' => $tsN,
             ...$createdUpdatedDeletedN,
         ], unique: [['ulid'], ['poster_id', 'create_key']], index: [
             ['status', 'moderation', 'standing_band', 'created_at', 'ulid'],
@@ -213,9 +214,9 @@ function expectedSchema(): array
         ], index: [['application_id', 'created_at']]),
 
         'chat_messages' => $table([
-            'id' => $big, 'task_id' => $big, 'sender_id' => $bigN, 'type' => 'varchar(16)', 'body' => 'varchar(1000)?',
+            'id' => $big, 'ulid' => $ulid, 'task_id' => $big, 'worker_id' => $big, 'sender_id' => $bigN, 'type' => 'varchar(16)', 'body' => 'varchar(1000)?',
             'image_path' => 'varchar(255)?', 'flagged' => $bool, 'created_at' => $ts,
-        ], index: [['task_id', 'id']]),
+        ], unique: [['ulid']], index: [['task_id', 'worker_id', 'id']]),
 
         'chat_reads' => $table([
             'task_id' => $big, 'user_id' => $big, 'last_read_message_id' => $bigN, 'updated_at' => $ts,
@@ -225,7 +226,7 @@ function expectedSchema(): array
             'id' => 'char(36)', 'type' => 'varchar(255)', 'notifiable_type' => 'varchar(255)',
             'notifiable_id' => $big, 'data' => 'json', 'read_at' => $tsN,
             ...$createdUpdated,
-        ]),
+        ], index: [['notifiable_type', 'notifiable_id', 'created_at', 'id'], ['notifiable_type', 'notifiable_id', 'read_at']]),
 
         'ratings' => $table([
             'id' => $big, 'task_id' => $big, 'from_user_id' => $big, 'to_user_id' => $big,
@@ -313,6 +314,7 @@ function expectedForeignKeys(): array
         ['application_messages', 'sender_id', 'users', 'id'],
         ['chat_messages', 'task_id', 'tasks', 'id'],
         ['chat_messages', 'sender_id', 'users', 'id'],
+        ['chat_messages', 'worker_id', 'users', 'id'],
         ['chat_reads', 'task_id', 'tasks', 'id'],
         ['chat_reads', 'user_id', 'users', 'id'],
         ['ratings', 'task_id', 'tasks', 'id'],

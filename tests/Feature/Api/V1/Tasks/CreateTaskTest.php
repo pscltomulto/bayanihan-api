@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Models\Task;
 use App\Models\TaskLocation;
 use App\Support\Settings;
+use Illuminate\Support\Facades\DB;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 use Tests\Support\AuthFixtures;
 use Tests\Support\TaskFixtures as T;
@@ -571,4 +572,77 @@ it('accepts the boundary lengths of title and description', function () {
 
     T::post($poster, T::payload(['title' => str_repeat('a', 5), 'description' => str_repeat('b', 20), 'points' => 50]))->assertCreated();
     T::post($poster, T::payload(['title' => str_repeat('a', 60), 'description' => str_repeat('b', 1000), 'points' => 50, 'landmark' => str_repeat('c', 120), 'address_text' => str_repeat('d', 200)]))->assertCreated();
+});
+
+// --- Phase 6: the poster's proof photo choice and tasks_posted (plan task 3) -----------
+
+it('stores proof_photos_required false when the app omits it (owner Q1)', function () {
+    $response = T::post(T::poster(1000), T::payload())->assertCreated();
+
+    expect($response->json('data.proof_photos_required'))->toBeFalse()
+        ->and(taskOf($response)->fresh()->proof_photos_required)->toBeFalse();
+});
+
+it('stores the poster choice of proof photos (:dataset)', function (mixed $sent, bool $stored) {
+    $response = T::post(T::poster(1000), T::payload(['proof_photos_required' => $sent]))->assertCreated();
+
+    expect($response->json('data.proof_photos_required'))->toBe($stored)
+        ->and(taskOf($response)->fresh()->proof_photos_required)->toBe($stored);
+})->with([
+    'true' => [true, true],
+    'false' => [false, false],
+    '1' => [1, true],
+    '0' => [0, false],
+]);
+
+it('refuses a proof_photos_required that is not a boolean with 422 (:dataset)', function (mixed $value) {
+    $poster = T::poster(1000);
+
+    AuthFixtures::assertValidationError(T::post($poster, T::payload(['proof_photos_required' => $value])), 'proof_photos_required');
+    expect(Task::query()->count())->toBe(0);
+})->with(['"no"' => 'no', '2' => 2, 'a list' => [[true]]]);
+
+it('returns the original proof_photos_required on a replay with the same Idempotency-Key', function () {
+    $poster = T::poster(1000);
+    T::post($poster, T::payload(['proof_photos_required' => true, 'deadline_at' => T::deadline(2)]), 'proof-choice-0001')->assertCreated();
+
+    $replay = T::post($poster, T::payload(['proof_photos_required' => true, 'deadline_at' => T::deadline(2)]), 'proof-choice-0001')->assertOk();
+
+    expect($replay->json('data.proof_photos_required'))->toBeTrue()
+        ->and(Task::query()->count())->toBe(1);
+});
+
+it('counts the post in user_stats.tasks_posted once, not again on a replay', function () {
+    $poster = T::poster(1000);
+    expect((int) DB::table('user_stats')->where('user_id', $poster->id)->value('tasks_posted'))->toBe(0);
+
+    T::post($poster, T::payload(['deadline_at' => T::deadline(2)]), 'posted-count-0001')->assertCreated();
+    expect((int) DB::table('user_stats')->where('user_id', $poster->id)->value('tasks_posted'))->toBe(1);
+
+    T::post($poster, T::payload(['deadline_at' => T::deadline(2)]), 'posted-count-0001')->assertOk();
+    expect((int) DB::table('user_stats')->where('user_id', $poster->id)->value('tasks_posted'))->toBe(1);
+
+    T::post($poster, T::payload(['deadline_at' => T::deadline(3)]), 'posted-count-0002')->assertCreated();
+    expect((int) DB::table('user_stats')->where('user_id', $poster->id)->value('tasks_posted'))->toBe(2);
+});
+
+it('does not count a refused post in tasks_posted, only the next accepted one', function () {
+    $poster = T::poster(400);
+
+    assertErrorShape(T::post($poster, T::payload(['points' => 500])), 409, 'INSUFFICIENT_POINTS');
+    expect((int) DB::table('user_stats')->where('user_id', $poster->id)->value('tasks_posted'))->toBe(0);
+
+    T::post($poster, T::payload(['points' => 300]))->assertCreated();
+    expect((int) DB::table('user_stats')->where('user_id', $poster->id)->value('tasks_posted'))->toBe(1)
+        ->and(Task::query()->count())->toBe(1);
+});
+
+it('returns the lifecycle keys of a fresh task as null and no worker yet', function () {
+    $data = T::post(T::poster(1000), T::payload())->assertCreated()->json('data');
+
+    expect($data['started_at'])->toBeNull()
+        ->and($data['proof_submitted_at'])->toBeNull()
+        ->and($data['auto_release_at'])->toBeNull()
+        ->and($data['completed_at'])->toBeNull()
+        ->and($data['completed_by'])->toBeNull();
 });

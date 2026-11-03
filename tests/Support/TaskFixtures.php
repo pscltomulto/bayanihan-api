@@ -50,14 +50,17 @@ final class TaskFixtures
         'distance_km', 'deadline_at', 'status', 'moderation', 'applicant_count', 'applications_open', 'photos', 'poster',
         'my_role', 'location', 'cancel_reason', 'cancelled_at', 'created_at',
         'worker', 'my_application', 'applications_closed_reason', 'reopen_count',
+        'proof_photos_required', 'started_at', 'proof_submitted_at', 'auto_release_at', 'completed_at', 'completed_by',
+        'work', 'checkin',
     ];
 
     /**
-     * Task keys only the poster may receive. worker and my_application are always
-     * present: worker is null unless the viewer is the poster or the accepted
-     * worker, my_application is null for the poster and for non-applicants.
+     * Task keys only the poster may receive. worker, my_application and work are
+     * always present: worker and work are null unless the viewer is the poster or
+     * the accepted worker, my_application is null for the poster and for
+     * non-applicants. checkin (distances to the pin) is the poster's only.
      */
-    public const POSTER_ONLY_KEYS = ['moderation', 'cancel_reason', 'cancelled_at', 'location', 'applications_closed_reason', 'reopen_count'];
+    public const POSTER_ONLY_KEYS = ['moderation', 'cancel_reason', 'cancelled_at', 'location', 'applications_closed_reason', 'reopen_count', 'checkin'];
 
     /** Keys of the TaskCard resource (feed). */
     public const CARD_KEYS = [

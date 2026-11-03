@@ -1,11 +1,14 @@
 <?php
 
+use App\Enums\ApplicationStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\TaskPhoto;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\ApplicationFixtures;
 use Tests\Support\AuthFixtures;
 use Tests\Support\TaskFixtures as T;
 
@@ -176,3 +179,65 @@ it('rejects an out-of-range lat or lng with 422', function (string $field, float
 
     AuthFixtures::assertValidationError(showTask(T::viewer(), $task, ['lat' => 9.3, 'lng' => 123.3, $field => $value]), $field);
 })->with(['lat' => ['lat', 91.0], 'lng' => ['lng', 181.0]]);
+
+// --- Phase 6: lifecycle keys, work and checkin (plan task 3) ----------------------------
+
+/**
+ * An in-progress-and-beyond task with every lifecycle timestamp set, an applicant who was not picked, and a stranger.
+ *
+ * @return array{poster: User, worker: User, applicant: User, stranger: User, task: Task}
+ */
+function lifecycleWorld(): array
+{
+    $poster = T::poster(0);
+    $worker = T::viewer();
+    $applicant = T::viewer();
+    $task = T::assignedTask($poster, $worker, TaskStatus::Completed);
+    DB::table('tasks')->where('id', $task->id)->update([
+        'started_at' => '2026-11-01 01:00:00', 'proof_submitted_at' => '2026-11-01 03:30:00', 'auto_release_at' => '2026-11-02 03:30:00',
+        'completed_at' => '2026-11-02 03:30:00', 'completed_by' => 'auto_release', 'proof_photos_required' => true,
+    ]);
+    ApplicationFixtures::application($task, $applicant, ['status' => ApplicationStatus::NotSelected]);
+
+    return ['poster' => $poster, 'worker' => $worker, 'applicant' => $applicant, 'stranger' => T::viewer(), 'task' => $task->fresh()];
+}
+
+it('shows each role exactly its task keys: checkin for the poster only (:dataset)', function (string $role) {
+    $w = lifecycleWorld();
+
+    $data = showTask($w[$role], $w['task'])->assertOk()->json('data');
+
+    $expected = match ($role) {
+        'poster' => T::TASK_KEYS,
+        'worker' => [...array_diff(T::TASK_KEYS, T::POSTER_ONLY_KEYS), 'location'],
+    };
+    expect(array_keys($data))->toEqualCanonicalizing(array_values($expected));
+})->with(['poster', 'worker']);
+
+it('shows the lifecycle timestamps as ISO 8601 UTC and completed_by', function () {
+    $w = lifecycleWorld();
+
+    $data = showTask($w['poster'], $w['task'])->assertOk()->json('data');
+
+    expect($data['proof_photos_required'])->toBeTrue()
+        ->and($data['started_at'])->toBe('2026-11-01T01:00:00Z')
+        ->and($data['proof_submitted_at'])->toBe('2026-11-01T03:30:00Z')
+        ->and($data['auto_release_at'])->toBe('2026-11-02T03:30:00Z')
+        ->and($data['completed_at'])->toBe('2026-11-02T03:30:00Z')
+        ->and($data['completed_by'])->toBe('auto_release');
+});
+
+it('gives an applicant and a stranger of an open task work null and no checkin', function () {
+    $poster = T::poster(0);
+    $task = T::task($poster);
+    $applicant = T::viewer();
+    ApplicationFixtures::application($task, $applicant);
+
+    foreach ([$applicant, T::viewer()] as $viewer) {
+        $data = showTask($viewer, $task)->assertOk()->json('data');
+
+        expect(array_keys($data))->toEqualCanonicalizing(array_values(array_diff(T::TASK_KEYS, T::POSTER_ONLY_KEYS)))
+            ->and($data['work'])->toBeNull()
+            ->and($data)->not->toHaveKey('checkin');
+    }
+});
