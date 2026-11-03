@@ -349,7 +349,8 @@ class ContactMasker
      * Whether every digit of a mobile span lies in a date, a time or a single
      * price, and either the 19xx/20xx year of a date lies inside the span or
      * the times are on the quarter hour and the price is a round one, as in
-     * "Available 09:00-17:00 ₱500". "09:17 12:34 ₱567" is not. A number of up
+     * "Available 09:00-17:00 ₱500". "09:17 12:34 ₱567" is not, and neither is
+     * a span with more than one yearless date ("09/17, 12/3, 4/5, 6/7"). A number of up
      * to two digits that opens the span and ends in a comma and a space is a
      * label, as in "Purok 9, 10:00-12:00 ₱500".
      *
@@ -393,7 +394,8 @@ class ContactMasker
             $used[$covering] = $tokens[$covering];
         }
 
-        if (count(array_keys(array_column($used, 'type'), 'price', true)) > 1) {
+        if (count(array_keys(array_column($used, 'type'), 'price', true)) > 1
+            || count(array_filter($used, fn (array $t) => $t['type'] === 'date' && $t['year'] === null)) > 1) {
             return false;
         }
 

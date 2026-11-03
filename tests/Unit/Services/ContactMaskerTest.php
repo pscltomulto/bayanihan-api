@@ -594,3 +594,21 @@ it('hides the whole text when the email, link or handle pass cannot run its patt
         ->and($handle)->toBe('[number hidden]')
         ->and($across)->toBe('[number hidden]');
 });
+
+dataset('chains of yearless dates', [
+    'comma gaps' => ['09/17, 12/3, 4/5, 6/7', '[number hidden]'],
+    'no leading 0' => ['9/17, 12/3, 4/5, 6/7', '[number hidden]'],
+    'in a sentence' => ['Free ako 09/17, 12/3, 4/5, 6/7 ok?', 'Free ako [number hidden] ok?'],
+    'other dates' => ['09/27, 10/8, 5/3, 1/2', '[number hidden]'],
+    'plus gaps' => ['09/17 + 12/3 + 4/5 + 6/7', '[number hidden]'],
+    'a time among them' => ['09/17 12:30, 4/5, 6/7', '[number hidden]'],
+    'a label first' => ['09, 17/1 2/3 4/5 6/7', '[number hidden]'],
+]);
+
+it('hides a mobile number laid out as more than one yearless date (:dataset)', function (string $text, string $masked) {
+    expect((new ContactMasker)->mask($text))->toBe($masked);
+})->with('chains of yearless dates');
+
+it('hides the end of a chain of yearless dates begun in an earlier message', function () {
+    expect((new ContactMasker)->maskAcross(['09/17, 12/3'], '4/5, 6/7'))->toBe('[number hidden]');
+});
