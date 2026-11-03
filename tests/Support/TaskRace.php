@@ -33,6 +33,7 @@ final class TaskRace
             'CACHE_STORE' => 'array',
             'QUEUE_CONNECTION' => 'sync',
             'BROADCAST_CONNECTION' => 'null',
+            'PUSH_DRIVER' => 'log',
             'SESSION_DRIVER' => 'array',
             'TASK_OP_HOLD_MS' => (string) self::HOLD_MS,
         ];

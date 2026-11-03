@@ -21,6 +21,22 @@
 |   php tests/Support/task-op.php withdraw-task {sanctumToken} {taskUlid}
 |   php tests/Support/task-op.php standing-penalise - {userId}
 |   php tests/Support/task-op.php standing-reward - {userId}
+|   php tests/Support/task-op.php start {sanctumToken} {taskUlid} {base64 JSON body}
+|   php tests/Support/task-op.php proof {sanctumToken} {taskUlid} {base64 JSON body}
+|   php tests/Support/task-op.php confirm {sanctumToken} {taskUlid}
+|   php tests/Support/task-op.php chat-message {sanctumToken} {taskUlid} {base64 JSON body}
+|   php tests/Support/task-op.php job-auto-release - - [{now}]
+|   php tests/Support/task-op.php job-expire - - [{now}]
+|   php tests/Support/task-op.php job-pick-reminders - - [{now}]
+|   php tests/Support/task-op.php job-auto-release-warnings - - [{now}]
+|
+| accept also takes an optional {now} as its fourth argument. {now} (any
+| date Carbon parses) freezes the clock of that process only, so two racers
+| can stand on either side of a deadline.
+|
+| The job ops run the job's handle() with no request. The reminder and warning
+| jobs take no row lock: their first locking statement is the atomic UPDATE of
+| a reminder stamp on tasks, which is what the racing processes queue on.
 |
 | The standing ops call StandingService inside one transaction, with no request:
 | their first locking statement is the UPDATE of user_stats, which is the row
@@ -41,11 +57,16 @@
 */
 
 use App\Enums\StandingReason;
+use App\Jobs\AutoReleaseTasks;
+use App\Jobs\ExpireTasks;
+use App\Jobs\SendAutoReleaseWarnings;
+use App\Jobs\SendPickReminders;
 use App\Services\StandingService;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -67,7 +88,19 @@ $lockedAt = null;
 $goAt = null;
 
 $isLock = static fn (string $sql): bool => str_contains(strtolower($sql), 'for update')
-    || (str_starts_with($op ?? '', 'standing-') && preg_match('/^\s*update\s+`?user_stats`?\s/i', $sql) === 1);
+    || (str_starts_with($op ?? '', 'standing-') && preg_match('/^\s*update\s+`?user_stats`?\s/i', $sql) === 1)
+    || (in_array($op, ['job-pick-reminders', 'job-auto-release-warnings'], true) && preg_match('/^\s*update\s+`?tasks`?\s.*(reminded_at|warned_at)/is', $sql) === 1);
+
+$jobs = [
+    'job-auto-release' => AutoReleaseTasks::class,
+    'job-expire' => ExpireTasks::class,
+    'job-pick-reminders' => SendPickReminders::class,
+    'job-auto-release-warnings' => SendAutoReleaseWarnings::class,
+];
+
+if (($op === 'accept' || isset($jobs[$op])) && $key !== null && $key !== '') {
+    Carbon::setTestNow(Carbon::parse($key));
+}
 
 DB::beforeExecuting(function (string $sql) use (&$firstLockStartedAt, $isLock) {
     if ($firstLockStartedAt === null && $isLock($sql)) {
@@ -94,7 +127,11 @@ try {
         'shortlist' => Request::create("/api/v1/applications/{$arg}/shortlist", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
         'message' => Request::create("/api/v1/applications/{$arg}/messages", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
         'withdraw-task' => Request::create("/api/v1/tasks/{$arg}/withdraw", 'POST', [], [], [], $server),
-        'standing-penalise', 'standing-reward' => null,
+        'start' => Request::create("/api/v1/tasks/{$arg}/start", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
+        'proof' => Request::create("/api/v1/tasks/{$arg}/proof", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
+        'confirm' => Request::create("/api/v1/tasks/{$arg}/confirm", 'POST', [], [], [], $server),
+        'chat-message' => Request::create("/api/v1/tasks/{$arg}/messages", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
+        'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
     };
 
@@ -104,7 +141,11 @@ try {
 
     $value = null;
 
-    if ($request === null) {
+    if ($request === null && isset($jobs[$op])) {
+        $app->call([new $jobs[$op], 'handle']);
+        $body = [];
+        $status = 200;
+    } elseif ($request === null) {
         $standing = $app->make(StandingService::class);
         $value = DB::transaction(fn () => $op === 'standing-penalise'
             ? $standing->penalise((int) $arg, StandingReason::WorkerDropout)
