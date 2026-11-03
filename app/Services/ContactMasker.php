@@ -120,23 +120,22 @@ class ContactMasker
             throw new InvalidArgumentException('Text is not valid UTF-8.');
         }
 
-        foreach (self::EMAIL_PATTERNS as $pattern) {
-            $text = $this->maskMatches($text, $pattern, self::EMAIL);
-        }
-
-        foreach (self::LINK_PATTERNS as $pattern) {
-            $text = $this->maskMatches($text, $pattern, self::LINK);
-        }
-
         try {
+            foreach (self::EMAIL_PATTERNS as $pattern) {
+                $text = $this->maskMatches($text, $pattern, self::EMAIL);
+            }
+
+            foreach (self::LINK_PATTERNS as $pattern) {
+                $text = $this->maskMatches($text, $pattern, self::LINK);
+            }
+
             $text = $this->replaceRanges($text, $this->numberRanges($text), 0, self::NUMBER);
+            $text = $this->maskMatches($text, self::HANDLE_PATTERN, self::CONTACT, 1, self::NOT_HANDLES);
+
+            return $this->maskMatches($text, self::BARE_HANDLE_PATTERN, self::CONTACT, 0, self::NOT_HANDLES);
         } catch (UnexpectedValueException) {
             return self::NUMBER;
         }
-
-        $text = $this->maskMatches($text, self::HANDLE_PATTERN, self::CONTACT, 1, self::NOT_HANDLES);
-
-        return $this->maskMatches($text, self::BARE_HANDLE_PATTERN, self::CONTACT, 0, self::NOT_HANDLES);
     }
 
     /**
@@ -738,14 +737,14 @@ class ContactMasker
 
     /**
      * preg_match_all with offsets. A pattern that cannot run (a PCRE limit)
-     * throws, and the caller hides the whole text rather than let digits through.
+     * throws, and the caller hides the whole text rather than let a contact through.
      *
      * @return array<int, list<array{0: string, 1: int}>>
      */
     private function matchAll(string $pattern, string $subject): array
     {
         if (preg_match_all($pattern, $subject, $matches, PREG_OFFSET_CAPTURE) === false) {
-            throw new UnexpectedValueException('Text could not be read for numbers.');
+            throw new UnexpectedValueException('Text could not be read for contacts.');
         }
 
         return $matches;
@@ -762,10 +761,7 @@ class ContactMasker
     {
         [$normal, $map] = $this->normalizedMap($text);
 
-        if (preg_match_all($pattern, $normal, $matches, PREG_OFFSET_CAPTURE) === false) {
-            throw new InvalidArgumentException('Text could not be masked.');
-        }
-
+        $matches = $this->matchAll($pattern, $normal);
         $ranges = [];
 
         foreach (array_keys($matches[0]) as $i) {
@@ -794,7 +790,7 @@ class ContactMasker
      */
     private function normalizedMap(string $text): array
     {
-        preg_match_all('/\X/u', $text, $matches, PREG_OFFSET_CAPTURE);
+        $matches = $this->matchAll('/\X/u', $text);
         $normal = '';
         $map = [];
 

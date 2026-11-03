@@ -574,3 +574,23 @@ it('keeps a provider named after at or sa without a TLD', function () {
         ->and((new ContactMasker)->mask('Meet at 3pm'))->toBe('Meet at 3pm')
         ->and((new ContactMasker)->mask('Kita ta @ 3pm'))->toBe('Kita ta @ 3pm');
 });
+
+it('hides the whole text when the email, link or handle pass cannot run its patterns', function () {
+    $jit = (string) ini_get('pcre.jit');
+    $limit = (string) ini_get('pcre.backtrack_limit');
+    ini_set('pcre.jit', '0');
+    ini_set('pcre.backtrack_limit', '5');
+
+    try {
+        $email = (new ContactMasker)->mask('email juandc88@gmail.com ok');
+        $handle = (new ContactMasker)->mask('ig juandc88');
+        $across = (new ContactMasker)->maskAcross(['hello'], 'ig juandc88');
+    } finally {
+        ini_set('pcre.jit', $jit);
+        ini_set('pcre.backtrack_limit', $limit);
+    }
+
+    expect($email)->toBe('[number hidden]')
+        ->and($handle)->toBe('[number hidden]')
+        ->and($across)->toBe('[number hidden]');
+});
