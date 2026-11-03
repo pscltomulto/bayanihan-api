@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 6 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; --blue:#8fb3e0; --node:#0e0d0b; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; white-space:pre; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .chg { border-color: var(--warn); color: var(--warn); }
+  .new { border-color: var(--ok); color: var(--ok); }
+  .later { border-style: dashed; }
+  .q { border-left: 3px solid var(--warn); }
+  .warn { color: var(--warn); } .ok { color: var(--ok); } .neg { color: var(--neg); }
+  .m { font-weight:700; font-family: ui-monospace, monospace; }
+  .get { color: var(--ok); } .post { color: var(--gold); } .del { color: var(--neg); }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; }
+  .step { flex:1 1 150px; background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
+  .step b { display:block; color: var(--gold); margin-bottom:4px; }
+  .arrow { align-self:center; color: var(--muted); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: var(--gold); }
+  .yes { color: var(--ok); font-weight:600; } .no { color: var(--neg); font-weight:600; }
+  .rec { color: var(--ok); font-weight:600; }
+  .qlist > li { margin-bottom: 12px; }
+  .alt { color: var(--muted); }
+  svg { width:100%; height:auto; display:block; }
+  svg .node { fill: var(--node); stroke: var(--line); stroke-width: 1.5; }
+  svg .node.hot { stroke: var(--gold); }
+  svg .node.end { stroke: var(--neg); }
+  svg .node.done { stroke: var(--ok); }
+  svg .node.later { stroke-dasharray: 5 4; }
+  svg .nlabel { fill: var(--text); font: 600 14px ui-monospace, monospace; text-anchor: middle; }
+  svg .elabel { fill: var(--muted); font: 12px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; }
+  svg .edge { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  svg .edge.main { stroke: var(--gold); }
+  svg .edge.back { stroke: var(--ok); }
+  svg .edge.bad { stroke: var(--neg); }
+  svg .edge.later { stroke-dasharray: 5 4; }
+  svg .ah { fill: var(--muted); } svg .ah.main { fill: var(--gold); } svg .ah.back { fill: var(--ok); } svg .ah.bad { fill: var(--neg); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 6: Doing the work, jobs, chat, notifications</h1>
+  <p class="muted">Run <code>phase-6</code> · branch <code>team/phase-6</code> (from <code>team/phase-5</code> <code>fdc2f53</code>) · the picked worker starts, reports the work done with photos, the poster confirms (or the points release on their own after 24 hours), the two chat live, and every notification also goes out as a push.</p>
+
+  <div class="card">
+    <strong>Done when</strong> (BUILD_PLAN): a full end-to-end test posts a task, applies, accepts, starts, submits proof and auto-releases, with correct balances.
+    <p class="muted" style="margin-bottom:0">Not in this phase: "Report a problem", disputes, mutual and no-start cancels, ratings, <code>POST /reports</code> (Phase 7); admins reading chats and the review queues (Phase 8); real payment providers (Phase 9); <code>PurgeIdImages</code> (Phase 10). <strong>Points move once per task:</strong> at completion through <code>WalletService::releaseToWorker</code>, or back to the poster through <code>refundPoster</code> when the task expires.</p>
+  </div>
+
+  <div class="card q">
+    <strong>Your direction from the Phase 5 review (2026-10-28), as planned here</strong>
+    <ul style="margin-bottom:0">
+      <li><strong>Proof photos are optional.</strong> When posting, the poster chooses "needs photo proof" (yes → 1 to 4 photos, no → 0 to 4). Q1.</li>
+      <li><strong>Done when the poster agrees.</strong> The poster's Confirm pays the worker. The 24-hour auto-release stays, so a silent poster can't hold the pay (Q2, Q3).</li>
+      <li><strong>The worker's Report button</strong> is built now as the worker's work report: before photos at Start, after photos and a note at "Report done". The poster sees both. A worker's report of a <em>problem</em> is Phase 7 (Q5, Q6).</li>
+      <li><strong>Standing +2 to both sides</strong> on every completed task (confirm and auto-release), capped at 100. An expired task costs nobody standing.</li>
+    </ul>
+  </div>
+
+  <h2>1. Scope</h2>
+  <div class="wrap"><table>
+    <tr><th>Piece</th><th>What gets built</th></tr>
+    <tr><td><code>TaskService::start</code></td><td>The worker taps Start Task. Records the check-in distance to the pin (flag over 500 m or with no location), stores optional before photos, posts a system message in the chat, tells the poster.</td></tr>
+    <tr><td><code>TaskService::submitProof</code> <span class="badge chg">your Report button</span></td><td>The worker reports the work done: after photos (1–4 if the task needs proof, else 0–4), optional note (masked, keyword-filtered), check-in. Sets <code>auto_release_at</code> = now + 24 h. Tells the poster when the points will release.</td></tr>
+    <tr><td><code>TaskService::confirm</code> / <code>autoRelease</code></td><td>One shared completion: status <code>completed</code>, pay the worker minus the fee, +2 standing to both, worker's <code>tasks_done</code> and category count +1, the pin hides from the worker 7 days later, notify both.</td></tr>
+    <tr><td><code>TaskService::expire</code></td><td>An open task past its deadline is cancelled (<code>expired</code>) and fully refunded; waiting applicants are told. No standing change.</td></tr>
+    <tr><td>Jobs</td><td><code>AutoReleaseTasks</code> and <code>SendAutoReleaseWarnings</code> (every 5 min), <code>ExpireTasks</code> (15 min), <code>SendPickReminders</code> (hourly), <code>HideTaskLocations</code>, <code>PurgeApplicationPhotos</code>, <code>PruneNotifications</code> (daily). All safe to run twice.</td></tr>
+    <tr><td><code>ChatService</code> + Reverb</td><td>One chat per task between the poster and the current worker: text and photos, contacts masked, live on the private channel <code>task.{ulid}</code>, read markers and unread counts, closes for sending 7 days after the task ends.</td></tr>
+    <tr><td>Push (FCM)</td><td>Every notification, old and new, goes to the database <em>and</em> to the user's phones (up to 5 devices). Written against the FCM HTTP v1 API, no new package (Q17).</td></tr>
+    <tr><td><code>GET /me/notifications</code>, <code>POST /me/notifications/read</code></td><td>The in-app notification list with unread count, and marking read.</td></tr>
+  </table></div>
+
+  <h3>Settings this phase reads</h3>
+  <div class="wrap"><table>
+    <tr><th>Key</th><th>Value</th><th>Used for</th></tr>
+    <tr><td><code>timers.auto_release_hours</code></td><td>24</td><td><code>auto_release_at</code> = proof time + this</td></tr>
+    <tr><td><span class="badge new">new</span> <code>timers.auto_release_warning_hours</code></td><td>2</td><td>"Points release in 2 hours" to the poster (spec §5.9)</td></tr>
+    <tr><td><code>timers.pick_reminder_hours</code></td><td>24</td><td>Reminder to pick, after the first applicant</td></tr>
+    <tr><td><span class="badge new">new</span> <code>timers.deadline_reminder_hours</code></td><td>6</td><td>Reminder before the deadline (spec §5.4)</td></tr>
+    <tr><td><code>timers.chat_lock_days</code> / <code>pin_hide_days</code></td><td>7 / 7</td><td>Chat stops taking messages, and the worker loses the pin, 7 days after the task ends</td></tr>
+    <tr><td><code>location.checkin_flag_m</code></td><td>500</td><td>Check-in farther than this from the pin sets <code>checkin_flag</code></td></tr>
+    <tr><td><span class="badge new">new</span> <code>limits.max_proof_photos</code></td><td>4</td><td>Most before photos, and most after photos, per task</td></tr>
+  </table></div>
+  <p class="muted">The seeder adds the new keys and never overwrites values you changed. Rate limits stay hard-coded (§10).</p>
+
+  <h2>2. Task lifecycle after this phase</h2>
+  <div class="card">
+    <svg viewBox="0 0 960 420" role="img" aria-label="Task states: open to assigned on accept; assigned back to open on dropout; assigned to in_progress on Start; in_progress to proof_submitted on Report done; proof_submitted to completed on Confirm or auto-release after 24 hours; open to cancelled on poster cancel or deadline expiry; proof_submitted to disputed in Phase 7">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah main" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah back" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ax" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah bad" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+      <!-- open -> assigned -->
+      <path class="edge" d="M150,90 L238,90" marker-end="url(#a)"/>
+      <text class="elabel" x="195" y="80">accept</text>
+      <!-- assigned -> open (dropout) -->
+      <path class="edge back" d="M300,114 C260,160 160,160 110,116" marker-end="url(#ab)"/>
+      <text class="elabel" x="205" y="170" style="fill:var(--ok)">dropout, reopen ≤ 2</text>
+      <!-- assigned -> in_progress -->
+      <path class="edge main" d="M362,90 L458,90" marker-end="url(#am)"/>
+      <text class="elabel" x="410" y="62" style="fill:var(--gold)">Start Task</text>
+      <text class="elabel" x="410" y="78" style="fill:var(--gold)">check-in · before photos</text>
+      <!-- in_progress -> proof_submitted -->
+      <path class="edge main" d="M600,90 L688,90" marker-end="url(#am)"/>
+      <text class="elabel" x="644" y="62" style="fill:var(--gold)">Report done</text>
+      <text class="elabel" x="644" y="78" style="fill:var(--gold)">after photos · note</text>
+      <!-- proof_submitted -> completed -->
+      <path class="edge main" d="M790,116 L790,226" marker-end="url(#am)"/>
+      <text class="elabel" x="870" y="160" style="fill:var(--gold)">poster Confirms</text>
+      <text class="elabel" x="870" y="176" style="fill:var(--gold)">or 24 h auto-release</text>
+      <text class="elabel" x="870" y="192" style="fill:var(--gold)">pay · +2 standing each</text>
+      <!-- proof_submitted -> disputed (later) -->
+      <path class="edge later" d="M712,116 C660,200 640,300 600,330" marker-end="url(#a)"/>
+      <text class="elabel" x="640" y="260">Report a problem (Phase 7)</text>
+      <!-- open -> cancelled -->
+      <path class="edge bad" d="M90,116 L90,318" marker-end="url(#ax)"/>
+      <text class="elabel" x="96" y="352" style="fill:var(--neg)">poster cancels (Phase 4)</text>
+      <text class="elabel" x="96" y="368" style="fill:var(--neg)">or deadline passes: ExpireTasks</text>
+      <text class="elabel" x="96" y="384" style="fill:var(--neg)">full refund · no standing change</text>
+      <!-- assigned -> cancelled (third dropout) -->
+      <path class="edge bad" d="M300,116 C300,250 220,320 172,330" marker-end="url(#ax)"/>
+      <text class="elabel" x="300" y="250" style="fill:var(--neg)">3rd dropout</text>
+      <!-- nodes -->
+      <rect class="node" x="30" y="66" width="120" height="48" rx="10"/><text class="nlabel" x="90" y="95">open</text>
+      <rect class="node" x="240" y="66" width="120" height="48" rx="10"/><text class="nlabel" x="300" y="95">assigned</text>
+      <rect class="node hot" x="460" y="66" width="140" height="48" rx="10"/><text class="nlabel" x="530" y="95">in_progress</text>
+      <rect class="node hot" x="690" y="66" width="200" height="48" rx="10"/><text class="nlabel" x="790" y="95">proof_submitted</text>
+      <rect class="node done" x="720" y="228" width="140" height="48" rx="10"/><text class="nlabel" x="790" y="257">completed</text>
+      <rect class="node later" x="470" y="306" width="130" height="48" rx="10"/><text class="nlabel" x="535" y="335">disputed</text>
+      <rect class="node end" x="30" y="306" width="140" height="44" rx="10"/><text class="nlabel" x="100" y="333">cancelled</text>
+    </svg>
+    <p class="muted" style="margin-bottom:0">Gold edges are new in this phase. Every arrow locks the task row, checks the current status and bumps <code>version</code>; a wrong status is <code>409 INVALID_TRANSITION</code>. A repeated tap by the same person (Start twice, Confirm twice) answers <code>200</code> and writes nothing. Confirm is only possible after "Report done" (Q4).</p>
+  </div>
+
+  <h3>One task, start to finish (the end-to-end test)</h3>
+  <div class="flow">
+    <div class="step"><b>Mon 9:00</b>Ana Reyes (Piapi) posts "Car wash sa Piapi", ₱300, needs photo proof. 300 points locked.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>Mon 11:20</b>Ben Santos applies; Ana accepts. Chat opens; Ben sees the pin.</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>Tue 8:05</b>Ben taps Start, 120 m from the pin, 1 before photo. Ana: "Ben started the task."</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>Tue 15:00</b>Ben reports done: 2 after photos. Ana: "Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner."</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>Wed 13:00</b>Ana: "Points release to Ben in about 2 hours."</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>Wed 15:00</b><code>AutoReleaseTasks</code>: Ben +285, platform +15, Ana locked −300. Standing Ana 90 → 92, Ben 96 → 98.</div>
+  </div>
+  <p class="muted">Times in Manila. If Ana taps Confirm on Tuesday at 18:00 instead, the same completion runs with <code>completed_by = poster</code>, and Wednesday's job finds nothing to do.</p>
+
+  <h2>3. Endpoints (<code>/api/v1</code>, JSON, Sanctum token)</h2>
+  <div class="wrap"><table>
+    <tr><th>Method · path</th><th>Who</th><th>Input</th><th>Success</th><th>Errors</th></tr>
+    <tr><td><span class="m post">POST</span> /tasks <span class="badge chg">changed</span></td><td>poster</td><td>adds <code>proof_photos_required?</code> (boolean, default false — owner 2026-11-03, Q1)</td><td>201 Task</td><td>as Phase 4 · 422 on a non-boolean</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/start</td><td>the current worker, active</td><td>multipart or JSON: <code>lat?</code>, <code>lng?</code> (both or neither), <code>before_photos[]?</code> (≤ 4, jpg/png/webp, 5 MB)</td><td>200 Task (<code>in_progress</code>); 200 again on a retry</td><td>403 (poster, suspended) · 404 · 409 <code>INVALID_TRANSITION</code> · 422 · 429</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/proof</td><td>the current worker, active</td><td><code>photos[]</code> (1–4 if the task needs proof, else 0–4), <code>note?</code> (≤ 300), <code>lat?</code>, <code>lng?</code></td><td>200 Task (<code>proof_submitted</code>, <code>auto_release_at</code>)</td><td>403 · 404 · 409 <code>INVALID_TRANSITION</code> · 422 <code>VALIDATION_FAILED</code> / <code>CONTENT_BLOCKED</code> · 429</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/confirm</td><td>poster, active</td><td>— (optional <code>Idempotency-Key</code>, Q25)</td><td>200 Task (<code>completed</code>); 200 if already completed by either path</td><td>403 (worker, suspended) · 404 · 409 <code>INVALID_TRANSITION</code> · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /tasks/{ulid}/messages</td><td>poster or current worker</td><td><code>cursor</code>, <code>per_page</code> (≤ 50, default 30)</td><td>200 <code>{data: [Message], meta}</code>, newest first</td><td>403 (stranger, open task) · 404 · 422</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/messages</td><td>poster or current worker, active</td><td><code>body</code> (1–1000) and/or <code>image</code> (one, 5 MB)</td><td>201 Message, also broadcast</td><td>404 · 409 <code>CHAT_NOT_OPEN</code> / <code>CHAT_LOCKED</code> · 422 <code>CONTENT_BLOCKED</code> · 429</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/messages/read</td><td>poster or current worker</td><td><code>up_to?</code> (message ulid; default the latest)</td><td>200 <code>{data: {unread_count}}</code></td><td>404 · 422</td></tr>
+    <tr><td><span class="m get">GET</span> /me/notifications</td><td>signed in</td><td><code>unread?</code>, <code>cursor</code>, <code>per_page</code> (≤ 50, default 20)</td><td>200 <code>{data: [Notification], meta: {next_cursor, per_page, unread_count}}</code></td><td>422</td></tr>
+    <tr><td><span class="m post">POST</span> /me/notifications/read</td><td>signed in</td><td><code>ids?</code> (≤ 100 UUIDs; none = all)</td><td>200 <code>{data: {unread_count}}</code></td><td>422 · 429</td></tr>
+    <tr><td><span class="m get">GET</span> /tasks/{ulid}/work-photos/{before|after}/{sort}</td><td>anyone holding the signed URL (30 min)</td><td>signed query</td><td>200 image/jpeg</td><td>403 (bad or expired) · 404</td></tr>
+    <tr><td><span class="m get">GET</span> /tasks/{ulid}/messages/{message}/image</td><td>anyone holding the signed URL (30 min)</td><td>signed query</td><td>200 image/jpeg</td><td>403 · 404</td></tr>
+    <tr><td><span class="m post">POST</span> /api/broadcasting/auth <span class="badge chg">changed</span></td><td>poster or current worker</td><td><code>channel_name=private-task.{ulid}</code>, <code>socket_id</code></td><td>200 Reverb auth signature</td><td>401 · 403 (anyone else, closed account)</td></tr>
+  </table></div>
+  <p class="muted">Anyone who is not the poster or the current worker gets <code>404</code> on an assigned or later task, the same masking as Phase 4/5. A released worker is "anyone else" from the moment they drop out.</p>
+
+  <h3>Request and response examples</h3>
+  <div class="grid">
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JC4N2Q8R6T0V2X4Z6B8D0F2H/start</summary>
+<pre>Content-Type: multipart/form-data
+lat             = 9.30791      (worker's phone, never returned)
+lng             = 123.30866
+before_photos[0] = kotse-before.jpg</pre>
+<pre>200
+{"data": {
+  "ulid": "01JC4N2Q8R6T0V2X4Z6B8D0F2H",
+  "title": "Car wash sa Piapi",
+  "points": 300, "fee": 15, "worker_receives": 285,
+  "status": "in_progress",
+  "proof_photos_required": true,
+  "started_at": "2026-11-04T00:05:12Z",
+  "proof_submitted_at": null, "auto_release_at": null,
+  "completed_at": null, "completed_by": null,
+  "my_role": "worker",
+  "work": {
+    "note": null,
+    "before_photos": [{"url": "https://api.bayanihan.test/api/v1/tasks/01JC4N…/work-photos/before/0?expires=…&amp;signature=…", "sort": 0}],
+    "after_photos": []
+  },
+  "location": {"lat": 9.30712, "lng": 123.30891,
+               "landmark": "Blue gate beside the sari-sari store",
+               "address_text": "Purok 3, Piapi"},
+  "…": "other Task keys as Phase 5"
+}}</pre>
+<p class="muted">The worker sees no <code>checkin</code> block. The poster's copy has <code>"checkin": {"start_distance_m": 120, "proof_distance_m": null, "flagged": false}</code>.</p>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JC4N…/proof</summary>
+<pre>Content-Type: multipart/form-data
+photos[0] = kotse-after-1.jpg
+photos[1] = kotse-after-2.jpg
+note      = Tapos na po, nilinis ko rin ang loob.
+            Text me 0917 000 1234 kung may kulang.
+lat = 9.30735   lng = 123.30902</pre>
+<pre>200
+{"data": {
+  "status": "proof_submitted",
+  "proof_submitted_at": "2026-11-04T07:00:00Z",
+  "auto_release_at":    "2026-11-05T07:00:00Z",
+  "work": {
+    "note": "Tapos na po, nilinis ko rin ang loob. Text me [number hidden] kung may kulang.",
+    "before_photos": [{"url": "…/work-photos/before/0?…", "sort": 0}],
+    "after_photos":  [{"url": "…/work-photos/after/0?…", "sort": 0},
+                      {"url": "…/work-photos/after/1?…", "sort": 1}]
+  },
+  "…": "…"
+}}</pre>
+<pre>422 (task needs proof, no photos sent)
+{"message": "This task needs 1 to 4 proof photos.",
+ "code": "VALIDATION_FAILED",
+ "errors": {"photos": ["This task needs 1 to 4 proof photos."]}}</pre>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JC4N…/confirm (poster)</summary>
+<pre>Idempotency-Key: 6f1c2a9e-confirm   (optional)</pre>
+<pre>200
+{"data": {
+  "status": "completed",
+  "completed_at": "2026-11-04T10:00:00Z",
+  "completed_by": "poster",
+  "checkin": {"start_distance_m": 120, "proof_distance_m": 35, "flagged": false},
+  "…": "…"
+}}</pre>
+<pre>Ledger group (key settle:task:4821), sums to 0
+Ana   locked     escrow_release  −300
+Ben   available  task_payout     +285
+Platform available platform_fee   +15</pre>
+<pre>409 (worker hasn't reported done yet)
+{"message": "Only a task with proof can be confirmed.",
+ "code": "INVALID_TRANSITION",
+ "errors": {"status": "in_progress"}}</pre>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m get">GET</span> /tasks/01JC4N…/messages</summary>
+<pre>200
+{"data": [
+  {"ulid": "01JC5B7K3M5P7R9T1V3X5Z7B9D", "from": "system", "type": "system",
+   "body": "Ben reported the work done.", "image_url": null,
+   "created_at": "2026-11-04T07:00:01Z"},
+  {"ulid": "01JC5A2H4K6M8P0R2T4V6X8Z0B", "from": "worker", "type": "image",
+   "body": "Ganito na po.", "image_url": "…/messages/01JC5A…/image?expires=…&amp;signature=…",
+   "created_at": "2026-11-04T06:58:40Z"},
+  {"ulid": "01JC59QW1E3R5T7Y9U1I3O5P7A", "from": "poster", "type": "text",
+   "body": "Salamat Ben! Ang number ko [number hidden].",
+   "created_at": "2026-11-04T01:12:09Z", "image_url": null}
+ ],
+ "meta": {"next_cursor": "eyJpdiI6…", "per_page": 30,
+          "unread_count": 1, "locked_at": null}}</pre>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JC4N…/messages</summary>
+<pre>{"body": "Nasa gate na po ako, sa may Daro side."}</pre>
+<pre>201
+{"data": {"ulid": "01JC5C0A2B4C6D8E0F2G4H6J8K", "from": "worker", "type": "text",
+          "body": "Nasa gate na po ako, sa may Daro side.",
+          "image_url": null, "created_at": "2026-11-04T00:02:44Z"}}</pre>
+<pre>Broadcast on private-task.01JC4N2Q8R6T0V2X4Z6B8D0F2H
+event "message.sent", payload = the same "data" object</pre>
+<pre>409 (7 days after completion)
+{"message": "This chat is closed.", "code": "CHAT_LOCKED",
+ "errors": {"locked_at": "2026-11-11T10:00:00Z"}}</pre>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m get">GET</span> /me/notifications (Ana)</summary>
+<pre>200
+{"data": [
+  {"id": "5b0c3e1a-7d2f-4c8e-9a41-2f6d8b1c0e77", "kind": "completed",
+   "title": "Task completed",
+   "body": "\"Car wash sa Piapi\" is done. Rate Ben when you're ready.",
+   "task_ulid": "01JC4N2Q8R6T0V2X4Z6B8D0F2H",
+   "reason": null, "standing": null,
+   "read_at": null, "created_at": "2026-11-04T10:00:02Z"},
+  {"id": "a91e…", "kind": "proof_submitted", "title": "Work reported done",
+   "body": "Ben says \"Car wash sa Piapi\" is done. Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner.",
+   "task_ulid": "01JC4N…", "reason": null, "standing": null,
+   "read_at": "2026-11-04T07:30:00Z", "created_at": "2026-11-04T07:00:02Z"}
+ ],
+ "meta": {"next_cursor": null, "per_page": 20, "unread_count": 1}}</pre>
+<pre>POST /me/notifications/read   {"ids": ["5b0c3e1a-7d2f-4c8e-9a41-2f6d8b1c0e77"]}
+200 {"data": {"unread_count": 0}}</pre>
+      </details>
+    </div>
+  </div>
+
+  <h2>4. Completion: locking and the confirm-vs-auto-release race</h2>
+  <div class="card">
+    <p style="margin-top:0"><strong>Lock order</strong> (every action takes a part of it, never backwards): poster's <code>users</code> row → task row → the task's <code>task_locations</code> row → applications (ascending id) → <code>user_stats</code> rows <span class="warn">in ascending user id</span> → <code>user_category_stats</code> → wallets (inside <code>WalletService</code>, ascending user id).</p>
+    <ol>
+      <li>Lock the task. If it is already <code>completed</code>: a Confirm answers 200, the job skips it.</li>
+      <li>Status must be <code>proof_submitted</code> (the job also needs <code>auto_release_at</code> ≤ now). Guarded update to <code>completed</code>, <code>version</code> + 1.</li>
+      <li><code>task_locations.hidden_at</code> = completed + 7 days.</li>
+      <li>For Ana and Ben in ascending id: Ben's <code>tasks_done</code> + 1; <code>StandingService::reward()</code> (+2, cap 100) for each.</li>
+      <li>Ben's category count + 1 (feeds the match score's "done in this category").</li>
+      <li><code>WalletService::releaseToWorker</code> with key <code>settle:task:{id}</code>.</li>
+      <li>System message in the chat. After commit: <code>completed</code> to both, band refresh for both.</li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Ana's Confirm and the 5-minute job can arrive at the same moment. The second one waits on the task lock, then sees <code>completed</code> and stops, so the worker is paid once. Even if that check were skipped, the ledger key <code>settle:task:{id}</code> is shared by release and refund, so a second settlement is impossible. Why ascending ids: Ana confirming Ben's job while Ben confirms a job Ana did for him would otherwise lock their two rows in opposite orders and deadlock. Tested with real parallel processes (§11 task 17).</p>
+  </div>
+
+  <h2>5. Chat</h2>
+  <div class="grid">
+    <div class="card">
+      <h3 style="margin-top:0">Who, when</h3>
+      <ul>
+        <li>Opens when a worker is picked (no row is written at accept). Before that: <code>409 CHAT_NOT_OPEN</code>.</li>
+        <li>Only the poster and the <em>current</em> worker. After a dropout and a new pick, each pairing sees only its own messages (new column <code>chat_messages.worker_id</code>, Q14).</li>
+        <li>Sending stops 7 days after the task ends (<code>CHAT_LOCKED</code>); reading stays open. Computed from <code>completed_at</code>, no job needed. A disputed task never locks.</li>
+        <li>System lines at Start, Report done and completion (Q15).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">What gets hidden</h3>
+      <div class="wrap"><table>
+        <tr><th>Typed</th><th>Stored and shown</th></tr>
+        <tr><td>Text me 0917 000 1234 po</td><td>Text me [number hidden] po</td></tr>
+        <tr><td>"0917 000" then "1234"</td><td>second message: [number hidden]</td></tr>
+        <tr><td>fb ko juandc88</td><td>fb ko [contact hidden]</td></tr>
+        <tr><td>ben.s@gmail.com</td><td>[email hidden]</td></tr>
+        <tr><td>Sa may Silliman, 3pm, ₱500 dagdag</td><td>unchanged</td></tr>
+      </table></div>
+      <p class="muted" style="margin-bottom:0">Same <code>ContactMasker</code> as the Phase 5 questions (Q11). Masked or review-word messages are kept with <code>flagged</code> for later review; block words are refused (Q12). Notification and push texts never contain the message.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Live (Reverb)</h3>
+      <ul style="margin-bottom:0">
+        <li>Private channel <code>task.{ulid}</code>, event <code>message.sent</code>, payload = the message as the API returns it.</li>
+        <li>Channel auth: poster or current worker only; closed accounts refused (that guard is added to the broadcasting route).</li>
+        <li>Reverb and Horizon are already installed; nothing to add.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>6. Job schedule</h2>
+  <div class="wrap"><table>
+    <tr><th>Job</th><th>When</th><th>Picks</th><th>Does</th><th>Run twice?</th></tr>
+    <tr><td><code>AutoReleaseTasks</code></td><td>every 5 min</td><td><code>proof_submitted</code> with <code>auto_release_at</code> ≤ now (index <code>status, auto_release_at</code>), 100 at a time</td><td>Completes and pays each, <code>completed_by = auto_release</code></td><td>Second run finds them <code>completed</code> and skips</td></tr>
+    <tr><td><code>SendAutoReleaseWarnings</code></td><td>every 5 min</td><td><code>proof_submitted</code> releasing within 2 h, not yet warned</td><td><code>auto_release_soon</code> to the poster</td><td>Stamp <code>auto_release_warned_at</code> set once</td></tr>
+    <tr><td><code>ExpireTasks</code></td><td>every 15 min</td><td><code>open</code> with <code>deadline_at</code> ≤ now (index <code>status, deadline_at</code>)</td><td>Cancel <code>expired</code>, full refund, applications expired, <code>task_expired</code> to poster + applicants; <strong>no standing change</strong></td><td>Already cancelled → skipped</td></tr>
+    <tr><td><code>SendPickReminders</code></td><td>hourly</td><td><code>open</code> with pending applicants: 24 h after the first one; 6 h before the deadline</td><td><code>pick_reminder</code> to the poster, once each</td><td>Stamps <code>pick_reminded_at</code>, <code>deadline_reminded_at</code></td></tr>
+    <tr><td><code>HideTaskLocations</code></td><td>daily 03:00 Manila</td><td>Ended tasks with no <code>hidden_at</code></td><td>Backstop: sets it to end + 7 days (completion already sets it)</td><td>Only fills empty values</td></tr>
+    <tr><td><code>PurgeApplicationPhotos</code></td><td>daily</td><td>Tasks ended more than 7 days ago</td><td>Deletes their applicants' past-work photos (the item left open in Phase 5)</td><td>Nothing left to delete</td></tr>
+    <tr><td><code>PruneNotifications</code></td><td>daily</td><td>Rows older than 90 days</td><td>Deletes them in batches</td><td>Nothing left to delete</td></tr>
+    <tr><td><code>PruneIdleTokens</code></td><td>daily</td><td colspan="2">Unchanged (Phase 3)</td><td>—</td></tr>
+  </table></div>
+  <p class="muted">Every scheduled job runs with "without overlapping" and "on one server". Each job only collects ids; the service then locks each task and checks everything again, so a task that changed in between (confirmed, cancelled, accepted) is skipped quietly. One broken task is reported and the rest of the batch continues. Each job is tested twice in a row and twice at the same time.</p>
+
+  <h2>7. Notification kinds</h2>
+  <div class="wrap"><table>
+    <tr><th>Kind</th><th>To</th><th>When</th><th>Example text</th><th>Built in</th></tr>
+    <tr><td><code>task_started</code></td><td>poster</td><td>Start</td><td>Ben started "Car wash sa Piapi".</td><td><span class="badge new">Phase 6</span></td></tr>
+    <tr><td><code>proof_submitted</code></td><td>poster</td><td>Report done</td><td>Ben says "Car wash sa Piapi" is done. Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner.</td><td><span class="badge new">Phase 6</span></td></tr>
+    <tr><td><code>auto_release_soon</code></td><td>poster</td><td>2 h before release</td><td>Points for "Car wash sa Piapi" release to Ben in about 2 hours.</td><td><span class="badge new">Phase 6</span></td></tr>
+    <tr><td><code>completed</code></td><td>poster, worker</td><td>Confirm or auto-release</td><td>Worker: You received 285 points for "Car wash sa Piapi". Poster: "Car wash sa Piapi" is done.</td><td><span class="badge new">Phase 6</span></td></tr>
+    <tr><td><code>task_expired</code></td><td>poster, waiting applicants</td><td>Deadline passed with no pick</td><td>"Linis ng bakuran sa Bantayan" expired. Your 250 points are back.</td><td><span class="badge new">Phase 6</span></td></tr>
+    <tr><td><code>pick_reminder</code></td><td>poster</td><td>24 h after first applicant; 6 h before deadline</td><td>8 people applied to "Car wash sa Piapi". Pick one when you're ready.</td><td><span class="badge new">Phase 6</span></td></tr>
+    <tr><td><code>new_message</code></td><td>the other party</td><td>Chat message</td><td>New message about "Car wash sa Piapi". (never the text; one row per unread burst, Q16)</td><td><span class="badge new">Phase 6</span></td></tr>
+    <tr><td><code>new_applicant</code>, <code>applications_full</code>, <code>applicant_withdrew</code>, <code>question_received</code>, <code>accepted</code>, <code>not_selected</code>, <code>cancelled</code>, <code>task_reopened</code>, <code>standing_lowered</code>, <code>new_sign_in</code></td><td colspan="3">Unchanged texts and recipients; <strong>now also pushed</strong> to the user's phones</td><td><span class="badge chg">push added</span></td></tr>
+    <tr><td><code>dispute_opened</code>, <code>dispute_resolved</code>, <code>rate_reminder</code></td><td colspan="3">The channel supports them; the events come with disputes and ratings</td><td><span class="badge later">Phase 7</span></td></tr>
+    <tr><td><code>verification_result</code></td><td colspan="3">Sent when admins decide IDs</td><td><span class="badge later">Phase 8</span></td></tr>
+    <tr><td><code>cash_in_paid</code>, <code>cash_out_paid</code>, <code>cash_out_failed</code></td><td colspan="3">Sent with cash-in and cash-out</td><td><span class="badge later">Phase 9</span></td></tr>
+  </table></div>
+  <p class="muted">A test sends every one of the 24 kinds and checks one database row and one push per device. Texts never contain a phone, the pin, the landmark, an address, a note or a chat message.</p>
+
+  <h2>8. Push (FCM), without a new package</h2>
+  <div class="card">
+    <ul style="margin-top:0">
+      <li>A small <code>PushSender</code> with three drivers: <code>fcm</code> (production, required at start-up), <code>log</code> (your laptop), <code>fake</code> (tests).</li>
+      <li><code>fcm</code> signs a Google service-account token itself and calls the FCM HTTP v1 endpoint with Laravel's HTTP client. The usual package (<code>laravel-notification-channels/fcm</code>) pulls in the whole Firebase PHP SDK and Google auth library for one POST request (Q17).</li>
+      <li>Each push carries the same title and body as the in-app notification, plus <code>kind</code> and <code>task_ulid</code> for the app to open the right screen. Chat pushes collapse into one per task on the phone.</li>
+      <li>A phone that uninstalled the app (FCM says <code>UNREGISTERED</code>) is removed from <code>devices</code>. A failed push never removes the in-app notification and never fails the action that caused it.</li>
+      <li>Setup you'll need before launch: a Firebase project id and a service-account JSON file on the server (<code>PUSH_DRIVER=fcm</code>, <code>FCM_PROJECT_ID</code>, <code>FCM_CREDENTIALS</code>).</li>
+    </ul>
+  </div>
+
+  <h2>9. Privacy matrix</h2>
+  <div class="wrap"><table>
+    <tr><th>Data</th><th>Poster</th><th>Current worker</th><th>Released worker / applicant / stranger</th></tr>
+    <tr><td>Exact pin, landmark, address</td><td class="yes">always</td><td class="yes">until 7 days after completion</td><td class="no">never</td></tr>
+    <tr><td>Worker's check-in coordinates</td><td class="no">never (stored for disputes)</td><td class="no">never</td><td class="no">never</td></tr>
+    <tr><td>Check-in distances + flag</td><td class="yes">yes (Q9)</td><td class="no">no</td><td class="no">no</td></tr>
+    <tr><td>Before / after photos, proof note</td><td class="yes">yes, signed URLs</td><td class="yes">yes</td><td class="no">no</td></tr>
+    <tr><td>Chat messages and images</td><td class="yes">own pairing</td><td class="yes">own pairing</td><td class="no">no (404)</td></tr>
+    <tr><td>Notifications</td><td colspan="3">Only your own; never another user's, even by id</td></tr>
+  </table></div>
+
+  <h2>10. Rate limits</h2>
+  <div class="wrap"><table>
+    <tr><th>Limiter</th><th>Applies to</th><th>Limit</th></tr>
+    <tr><td><code>task-work</code></td><td>start, proof, confirm</td><td>30 per hour per user</td></tr>
+    <tr><td><code>chat-messages</code> / <code>chat-images</code></td><td>sending</td><td>30 per minute / 20 images per hour per user</td></tr>
+    <tr><td><code>chat-reads</code></td><td>read markers</td><td>120 per minute per user</td></tr>
+    <tr><td><code>notification-reads</code></td><td>marking notifications read</td><td>60 per minute per user</td></tr>
+    <tr><td><code>work-photos</code></td><td>signed work and chat photo links</td><td>60 per minute per task and address</td></tr>
+  </table></div>
+
+  <h2>11. Build tasks (one commit each, tests first)</h2>
+  <div class="wrap"><table>
+    <tr><th>#</th><th>Task</th><th>Main files</th><th>Tests</th></tr>
+    <tr><td>1</td><td>Decision record 0006, settings, enums, exceptions</td><td><code>docs/decisions/0006-…</code>, <code>SettingSeeder</code>, <code>TaskPhotoKind::Before</code>, <code>ChatLocked</code>, <code>ChatNotOpen</code>, push config</td><td>New keys added, your edits kept; exceptions render</td></tr>
+    <tr><td>2</td><td>Schema</td><td>migration: <code>tasks.proof_photos_required</code>, three reminder stamps, <code>chat_messages.ulid</code> + <code>worker_id</code>, notification indexes, <code>tasks_posted</code> backfill</td><td>Columns, defaults, index names</td></tr>
+    <tr><td>3</td><td>Posting choice + lifecycle keys on the task</td><td><code>StoreTaskRequest</code>, <code>TaskService::create</code>, <code>TaskResource</code></td><td>Default false (owner); keys per role; <code>tasks_posted</code> counts</td></tr>
+    <tr><td>4</td><td>Push channel</td><td><code>app/Services/Push/*</code>, <code>FcmChannel</code></td><td>HTTP v1 request shape, token caching, dead tokens removed, production guard</td></tr>
+    <tr><td>5</td><td>Every notification on database + push</td><td><code>TaskNotice</code>, <code>StandingLowered</code>, <code>NewSignIn</code></td><td>All 24 kinds: one row + one push per device; nothing on rollback</td></tr>
+    <tr><td>6</td><td>Notifications API</td><td>controller, requests, resource, cursor</td><td>Keys, paging, unread filter, mark read, only your own</td></tr>
+    <tr><td>7</td><td>Chat core + live channel</td><td><code>ChatService</code>, <code>ChatMessageSent</code>, <code>routes/channels.php</code></td><td>Channel auth per role; masking; broadcast after commit; lock</td></tr>
+    <tr><td>8</td><td>Chat API</td><td>controller, request, resource, <code>chat</code> disk, <code>NewChatMessage</code></td><td>Send/read/list, images, pairing privacy, unread counts, limits</td></tr>
+    <tr><td>9</td><td>Start</td><td><code>TaskService::start</code>, <code>proofs</code> disk, signed photo route</td><td>Check-in distance and flag, before photos, replay, roles</td></tr>
+    <tr><td>10</td><td>Report done (proof)</td><td><code>TaskService::submitProof</code></td><td>Required vs optional photos, note masking, 24 h timer, roles</td></tr>
+    <tr><td>11</td><td>Completion core</td><td><code>TaskService::complete</code> / <code>autoRelease</code></td><td>Balances, standing both sides, counters, pin hiding, all-or-nothing</td></tr>
+    <tr><td>12</td><td>Confirm</td><td><code>TaskService::confirm</code>, controller, policy</td><td>Pays once; replays; wrong status 409</td></tr>
+    <tr><td>13</td><td>Auto-release + warning (5 min)</td><td>two jobs, schedule</td><td>Due vs not due, run twice, one broken task, EXPLAIN</td></tr>
+    <tr><td>14</td><td>Expiry (15 min)</td><td><code>TaskService::expire</code>, job</td><td>Refund, no standing, held tasks, run twice, EXPLAIN</td></tr>
+    <tr><td>15</td><td>Pick reminders (hourly)</td><td>job</td><td>24 h and 6 h rules, once each</td></tr>
+    <tr><td>16</td><td>Daily jobs</td><td>three jobs, schedule</td><td>Pin backstop, photo purge, prune</td></tr>
+    <tr><td>17</td><td>Concurrency suite</td><td><code>task-op.php</code>, <code>WorkConcurrencyTest</code></td><td>Confirm vs auto-release (one payout), job double-runs, expiry vs accept/cancel, cross-role completions (no deadlock)</td></tr>
+    <tr><td>18</td><td>End-to-end lifecycle</td><td><code>LifecycleTest</code></td><td>§2 story with exact balances, standing, notifications; confirm and no-photo variants</td></tr>
+    <tr><td>19</td><td>Privacy sweep, limits, Scribe, docs, gates</td><td>sweep test, <code>.scribe/</code>, spec/database.md (Q26)</td><td>§9 matrix; every limiter 429; full gates</td></tr>
+  </table></div>
+
+  <h2>12. Where the docs and the code disagree (flagged, not fixed silently)</h2>
+  <ul>
+    <li><strong>Proof photos "1–4"</strong> (BUILD_PLAN, spec §5.6, spec §6 "Photo proof: required before the poster can confirm", database.md <code>task_photos</code>) vs your "optional, poster chooses". → Q1, Q26.</li>
+    <li><strong>"Finished when the poster agrees"</strong> vs the spec's 24-hour auto-release and BUILD_PLAN's done criterion, which needs it. → Q2, Q3.</li>
+    <li><strong>Before and after photos</strong> have no place in the spec or schema; <code>task_photos.kind</code> only has <code>task</code> and <code>proof</code>. → Q5, Q6.</li>
+    <li><strong><code>chat_messages</code> has no ulid</strong> (the API never shows numeric ids) and nothing ties a message to the worker of the pairing, so a new worker would read the released worker's thread. → Q14.</li>
+    <li><strong>Notifications:</strong> no index for a per-user list; database.md says <code>type</code> holds the class name (the code stores the kind since Phase 5); database.md's kind list misses <code>new_sign_in</code>.</li>
+    <li><strong>Reminders</strong> (spec §5.4, §5.9) have nowhere to record "already sent", and no setting for the 6 h and 2 h. → Q18, Q19.</li>
+    <li><strong><code>task_locations.hidden_at</code></strong> is checked but never written today, so a finished worker would keep the pin forever. → Q22.</li>
+    <li><strong>Profile counters</strong> <code>tasks_done</code>, <code>tasks_posted</code> and the per-category count are never increased today, so every applicant shows 0 jobs done and the match score's category part is always 0. → Q21.</li>
+    <li><strong>Chat masking:</strong> spec §5.5 hides phone numbers; database.md also flags links and banned words. → Q11, Q12.</li>
+    <li><strong>The broadcasting auth route</strong> lets a closed account authorise a channel. Fixed in task 7.</li>
+    <li><strong>Place name:</strong> spec §1 and BUILD_PLAN Phase 1 still say Bongao, Tawi-Tawi; the project notes say Dumaguete. Not touched in this phase.</li>
+  </ul>
+
+  <h2>13. Open questions — recommended defaults</h2>
+  <div class="card q">
+    <p style="margin-top:0">The plan assumes every <span class="rec">recommended</span> answer. Reply "all as recommended", or name the numbers you want changed.</p>
+    <ol class="qlist">
+      <li><strong>Proof photos per task.</strong> <span class="rec">Recommended: the poster picks "needs photo proof" when posting; if the app sends nothing it counts as yes. Yes → 1–4 after photos; no → 0–4.</span> <span class="alt">Alternative: default no, as in your note "not required by default".</span></li>
+      <li><strong>Auto-release when the poster agreed is the finish line.</strong> <span class="rec">Recommended: keep the 24-hour auto-release for every task, photos or not</span>, so a silent poster can't hold the worker's pay. <span class="alt">Alternative: no auto-release when no photos were required.</span></li>
+      <li><strong>Until Phase 7 the poster can't stop an auto-release</strong> ("Report a problem" comes with disputes). <span class="rec">Recommended: accept; nothing goes to real users before Phase 7, and disputes will stop the job without changing it.</span></li>
+      <li><strong>Confirm before the worker reports done?</strong> <span class="rec">Recommended: no; the worker taps Report done (even with no photos), then the poster confirms.</span> <span class="alt">Alternative: let the poster confirm straight from "in progress".</span></li>
+      <li><strong>The worker's Report button.</strong> <span class="rec">Recommended: Phase 6, as the work report: before photos at Start, after photos and a note at Report done, both shown to the poster.</span> A worker's report of a problem with the poster goes to Phase 7 with disputes and reports.</li>
+      <li><strong>When before photos are sent.</strong> <span class="rec">Recommended: with Start</span>, so their time on the server is before the work. <span class="alt">Alternative: both sets at Report done (simpler for the app, weaker proof).</span></li>
+      <li><strong>Who sees work photos.</strong> <span class="rec">Recommended: private storage, 30-minute links, the poster and the worker (admins in Phase 8), kept for disputes.</span></li>
+      <li><strong>Location turned off at Start or Report done.</strong> <span class="rec">Recommended: allowed; the distance is empty and the check-in flag is set.</span> <span class="alt">Alternative: refuse without a location (the spec says check-in never blocks).</span></li>
+      <li><strong>Who sees the check-in.</strong> <span class="rec">Recommended: the poster only, as metres from the pin and the flag; never the worker's coordinates.</span></li>
+      <li><strong>Start after the deadline.</strong> <span class="rec">Recommended: allowed.</span> The poster's no-start cancel comes in Phase 7.</li>
+      <li><strong>What chat hides.</strong> <span class="rec">Recommended: everything the Phase 5 masker hides (numbers, links, emails, social handles), also across a sender's messages.</span> <span class="alt">Alternative: phone numbers only (spec wording).</span></li>
+      <li><strong>Banned words in chat.</strong> <span class="rec">Recommended: block words refuse the message; review words and hidden contacts are kept and flagged for review.</span></li>
+      <li><strong>Chat size and photos.</strong> <span class="rec">Recommended: up to 1,000 characters (with a speed test on the masker), one photo per message, 5 MB.</span></li>
+      <li><strong>Chat after a dropout.</strong> <span class="rec">Recommended: each poster–worker pairing sees only its own messages; the dropped worker loses the chat at once; sending stops 7 days after the task ends, reading stays.</span> Needs two new columns.</li>
+      <li><strong>System lines in chat.</strong> <span class="rec">Recommended: yes</span> ("Ben started the task.", "Ben reported the work done.", "Ana confirmed the task." / "Points were released automatically.").</li>
+      <li><strong>Chat notifications.</strong> <span class="rec">Recommended: one in-app notification per unread burst, a push for every message, grouped per task on the phone.</span></li>
+      <li><strong>Push without a new package.</strong> <span class="rec">Recommended: yes, a small FCM HTTP v1 sender</span> (about 150 lines, fully tested). <span class="alt">Alternative: add <code>laravel-notification-channels/fcm</code> and the Firebase SDK.</span></li>
+      <li><strong>Remembering reminders.</strong> <span class="rec">Recommended: three "sent at" stamps on the task; each reminder at most once per task, also after a reopen.</span> <span class="alt">Alternative: a separate reminders table.</span></li>
+      <li><strong>Timing.</strong> <span class="rec">Recommended: warning 2 hours before auto-release; pick reminder 24 hours after the first applicant and 6 hours before the deadline</span> (all settings you can change).</li>
+      <li><strong>Expiry.</strong> <span class="rec">Recommended: open tasks past the deadline, held ones included, are cancelled with a full refund and everyone waiting is told; no standing change. Tasks already assigned or started are left alone.</span></li>
+      <li><strong>Profile counters.</strong> <span class="rec">Recommended: the worker's "tasks done" and per-category count go up at completion; "tasks posted" goes up at posting (it never did; existing tasks are counted once).</span> <span class="alt">Alternative: count only completed tasks as "posted".</span></li>
+      <li><strong>Hiding the pin.</strong> <span class="rec">Recommended: set at completion to 7 days later; the daily job is a safety net.</span></li>
+      <li><strong>Applicants' past-work photos</strong> (left open in Phase 5). <span class="rec">Recommended: delete all of a task's application photos 7 days after it ends.</span> <span class="alt">Alternative: delete the not-picked ones right at accept.</span></li>
+      <li><strong>Notification list.</strong> <span class="rec">Recommended: newest first, 20 per page, unread filter and count; mark some or all read; delete after 90 days.</span></li>
+      <li><strong>Retrying Confirm.</strong> <span class="rec">Recommended: accept an <code>Idempotency-Key</code> but don't need it; a completed task always answers 200 and the ledger allows one settlement per task.</span></li>
+      <li><strong>Doc edits.</strong> <span class="rec">Recommended: update <code>docs/spec.md</code> and <code>docs/database.md</code> directly in the last task, as you allowed in Phase 5</span> (optional proof photos, before photos, chat masking, new columns, settings). <span class="alt">Alternative: list them in decision 0006 for you to apply in the spec doc.</span></li>
+      <li><strong>Rate limits.</strong> <span class="rec">Recommended: the table in §10.</span></li>
+    </ol>
+    <p class="muted" style="margin-bottom:0">Already decided in Phase 5 and built as such: +2 standing to both sides on every completion (S1); no standing penalty when a task expires (S3). The post-pick cancel penalties (S2) stay with Phase 7.</p>
+  </div>
+</main>
+</body>
+</html>
