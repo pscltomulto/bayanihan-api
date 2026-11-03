@@ -143,25 +143,9 @@ Code review and security review asked for changes; the owner decided 1–3, the 
 - **Normalization and links.** U+115F, U+1160, U+3164 and U+FFA0 are dropped like zero-width characters. The spaced-link pattern uses the whole TLD list, but a spaced form of a TLD other than com, net, org and ph needs a path ("bit . ly / abc123", so "po. To confirm" stays), and t, m, wa, fb or bit followed by me or ly and a path is a link even with a space for the dot ("t me/juandc88").
 - **Fail closed.** When `preg_match_all` cannot run (a PCRE limit) in the digit runs, the tokens or the exclusions, the whole text becomes `[number hidden]`.
 
-### Masker residuals and false positives (final; supersedes the fix round 2 list)
+### Masker residuals and false positives
 
-Residuals, accepted (contacts that get through):
-
-- A number spread over separators of more than 5 characters, or broken by a word of two or more letters that is not a number word.
-- Number words in other languages or misspelled; composed tens only in English.
-- A number split between the note and a message, across the poster's and the worker's sides, across messages when the earlier message does not end with its digits or the new one does not start with them ("0917 12 ok" then "34567"), or more than 160 characters back.
-- A mobile laid out as well-formed dates, times and one price that hold a dated year ("09/17/1920 4:56"), or whose times are on the quarter hour with a round price ("09:15 12:30 ₱4550").
-- A landline of 7 to 10 digits next to a peso word ("4220000 pesos"), written with a comma or plus sign and a space between its groups ("422, 0000", "4 + 2 + 2 + 0 0 0 0"), or year-first with a hyphen ("2019-000").
-- A handle after a platform name not listed, after more than two fillers or an unlisted filler, or one that is itself a stoplist word; a handle written after a sentence-ending mark ("fb. juandc88").
-- A spelled-out email without a TLD ("ben at gmail"); a spaced short link without a path ("bit . ly abc"); a space for the dot other than after t, m, wa, fb or bit.
-
-False positives, accepted (ordinary text that gets hidden):
-
-- A word after a platform name that is not in the stoplist ("fb mamaya", "fb live tonight").
-- A run of 7 or more digits that is not a phone: "Lot 123 4567", "2 3 5 10 12", "1500000 points", a joined pair across messages (["Lot 123"] then "4567 sqm").
-- A mobile-shaped run of times and a price off the quarter hour or not round ("09:10 12:20 ₱500", "Available 09:00-17:00 ₱520").
-- Large numbers whose digits start with 9 and run to 10 or more digits ("9,500,000,000"), and a peso amount of 8 or more digits ("₱12345678").
-- `oh`, `ten` and the other number words next to digits count as digits ("oh 2 3 4 5 6 7"; "0917 123 4567 ten" hides the "ten").
+Superseded by the list at the end of fix round 4.
 
 ### Owner decisions (2026-10-29), recorded
 
@@ -171,3 +155,38 @@ False positives, accepted (ordinary text that gets hidden):
    - The cancel reads the waiting workers' `users.status` with a plain SELECT, without a lock. A worker suspended or deleted while the cancel runs can be counted (or not) by a few milliseconds.
    - The masker's worst-case cost: about 0.6 s on 2000 characters. Notes and messages are capped at 300 characters, and the cross-message join reads at most 160 characters of earlier messages.
 
+## Fix round 4 (2026-11-03, owner-approved extra round)
+
+### ContactMasker (security M1, M2; code M3, M4; LOWs)
+
+- **A date's year must lie inside the mobile (M1).** Every mobile number in a run's digits is found, overlapping ones included, and each is judged on its own. A date keeps it only when the date's 19xx/20xx year lies inside that number's digits, so "2026-10-30 09:17 12:34 ₱567" hides the times and price and "Start 09/15/2026 10:30" stays. The same rule applies across messages (["Sched 2026-10-30 09:17"] then "12:34 ₱567"). An ISO date no longer swallows the time after it; the time is its own token.
+- **Only the mobile's own digits are read (M3).** Coverage by dates, times and one price is checked over the digits of each mobile number found, not the whole run, so "Oct 31 9:00-12:00 ₱500" and "Purok 2 9:00-11:00 ₱300" stay. A month name with a day (and an optional year, "Oct 9, 2026") is a date, and so is a yearless day and month with a slash ("10/31"). A yearless date counts as covered and round but never grants the year exemption. A number of up to two digits that opens the mobile and ends in a comma and a space is a label ("Purok 9, 10:00-12:00 ₱500"). A hidden number grows to the whole digits of any date, time or price it cuts, so no "0" or "2:00" is left ("1:00 9:17 12:34 5:67" becomes "[number hidden]"). The brief's fix (benign over the span) alone still hid "Purok 9, 10:00-12:00 ₱500", because the 9 opens the mobile; the label rule is the deviation that keeps it.
+- **Spaced dot in a spelled email (M2).** A spaced dot ("gmail . com") counts before com, net, org or ph only. The other TLDs (me, co, io, ...) still need an unspaced or spelled dot, so "I am at home. Me and Ben" and "sa Daro. Co-workers" stay.
+- **A slash after a spelled email (M4).** The email reading is refused only when a path follows the domain directly (`(?!\/[^\s\/])`). "juandc88 at gmail.com/", "... dot com slash", "... yahoo.com / ok" and "... gmail.com/ salamat" hide the whole email; "me sa fb.com/ben.s.dgte" stays a link. A spelled email whose local part is me, ako, ko, kami, us or po is not read as one, so "Message me sa fb.com / juandc88" is a link.
+- **LOWs.** username, user, handle, id, acc and profile are fillers (and stoplist words); TLDs ee, shop, store, online, site, page and dev; "fb com/x" and "fb com slash x"; a dotted domain followed by a spaced slash takes the next word ("fb.com / juandc88"); a spaced, bracketed or spelled `@` before gmail, yahoo, ymail, outlook, hotmail or icloud with no dotted TLD ("juandc88 @ gmail"; with at or sa a com, net or ph word is needed: "juandc88 at gmail com"); the mobile body in its own constant; every pass (emails, links, numbers, handles and the grapheme map) fails closed the same way, the whole text becomes `[number hidden]`.
+- **Cost.** 300 characters of worst-case input (all 9s, repeated times, dates, prices, spaced dots and "at") take at most about 15 ms for `mask` and for `maskAcross` with 2 earlier messages.
+
+### Owner decision (2026-10-30), recorded
+
+- **One price per run.** A mobile-shaped run of two or more prices stays hidden: "₱950 + ₱1,200 = ₱2,150", "P950 P1200 P3450" and "₱950 ₱1,200 ₱3,450" (tested).
+
+### Masker residuals and false positives (final; supersedes the fix round 2 and 3 lists)
+
+Residuals, accepted (contacts that get through):
+
+- A number spread over separators of more than 5 characters, or broken by a word of two or more letters that is not a number word.
+- Number words in other languages or misspelled; composed tens only in English.
+- A number split between the note and a message, across the poster's and the worker's sides, across messages when the earlier message does not end with its digits or the new one does not start with them ("0917 12 ok" then "34567"), or more than 160 characters back.
+- A mobile laid out as well-formed dates, times and one price whose digits hold a dated year ("09/17/1920 4:56", "9, 17.12.2009 5:00"), or whose times are on the quarter hour with a round price, a yearless date or a label before it ("09:15 12:30 ₱4550", "09/17 12:30 ₱4550", "Oct 9 17:15 ₱34550", "Purok 9, 17:15 ₱34550").
+- A landline of 7 to 10 digits next to a peso word ("4220000 pesos"), written with a comma or plus sign and a space between its groups ("422, 0000", "4 + 2 + 2 + 0 0 0 0"), or year-first with a hyphen ("2019-000").
+- A handle after a platform name not listed, after more than two fillers or an unlisted filler, after two stoplist words in a row ("fb page nako juandc88"), or one that is itself a stoplist word; a handle written after a sentence-ending mark ("fb. juandc88"); a spaced `@` with no platform name ("@ juandc88"); a Facebook display name ("Juan Dela Cruz sa fb").
+- A spelled-out email with at or sa, a provider and no TLD ("ben at gmail"; closing it would hide "check at gmail" and "naa sa gmail nako"); a spelled email followed directly by a path, read as a link that leaves the local part ("x at gmail.com/abc" becomes "x at [link hidden]"); a spaced short link without a path ("bit . ly abc"); a space for the dot other than after t, m, wa, fb or bit.
+
+False positives, accepted (ordinary text that gets hidden):
+
+- A word after a platform name that is not in the stoplist ("fb mamaya", "fb live tonight", "Viber 3pm" becomes "Viber [contact hidden]").
+- A run of 7 or more digits that is not a phone: "Lot 123 4567", "2 3 5 10 12", "1500000 points"; a joined pair across messages (["Lot 123"] then "4567 sqm", ["bayad 1500"] then "200 pamasahe").
+- A mobile-shaped run of times and a price off the quarter hour or not round ("09:10 12:20 ₱500", "Available 09:00-17:00 ₱520"), of more than one price ("₱950 + ₱1,200 = ₱2,150", "P950 P1200 P3450", "₱950 ₱1,200 ₱3,450"), or opened by a number that is not a label with a comma ("Purok 9 10:00-12:00 ₱500").
+- Large numbers whose digits start with 9 and run to 10 or more digits ("9,500,000,000"), and a peso amount of 8 or more digits ("₱12345678").
+- `oh`, `ten` and the other number words next to digits count as digits ("oh 2 3 4 5 6 7"; "0917 123 4567 ten" hides the "ten").
+- The word after a domain and a spaced slash goes with the link ("fb.com / ok po" becomes "[link hidden] po").
