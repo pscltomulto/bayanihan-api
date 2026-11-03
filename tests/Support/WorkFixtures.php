@@ -434,7 +434,7 @@ final class WorkFixtures
 
     public static function settleGroups(Task $task): int
     {
-        return DB::table('ledger_entries')->where('idempotency_key', 'like', "settle:task:{$task->id}%")->distinct()->count('group_ulid');
+        return DB::table('ledger_entries')->where('idempotency_key', 'like', "settle:task:{$task->id}:%")->distinct()->count('group_ulid');
     }
 
     /**
