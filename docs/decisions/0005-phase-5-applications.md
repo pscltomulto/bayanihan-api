@@ -181,6 +181,8 @@ Residuals, accepted (contacts that get through):
 - A landline of 7 to 10 digits next to a peso word ("4220000 pesos"), written with a comma or plus sign and a space between its groups ("422, 0000", "4 + 2 + 2 + 0 0 0 0"), or year-first with a hyphen ("2019-000").
 - A handle after a platform name not listed, after more than two fillers or an unlisted filler, after two stoplist words in a row ("fb page nako juandc88"), or one that is itself a stoplist word; a handle written after a sentence-ending mark ("fb. juandc88"); a spaced `@` with no platform name ("@ juandc88"); a Facebook display name ("Juan Dela Cruz sa fb").
 - A spelled-out email with at or sa, a provider and no TLD ("ben at gmail"; closing it would hide "check at gmail" and "naa sa gmail nako"); a spelled email followed directly by a path, read as a link that leaves the local part ("x at gmail.com/abc" becomes "x at [link hidden]"); a spaced short link without a path ("bit . ly abc"); a space for the dot other than after t, m, wa, fb or bit.
+- A stoplist word just before a spaced @ ("juandc88 ako @ yahoo"); a spaced dot before a short TLD other than com, net, org or ph ("juandc88 @ proton . me").
+- Times with seconds, whose seconds carry free digits ("09:15:17 12:30:45 ₱67").
 
 False positives, accepted (ordinary text that gets hidden):
 
@@ -190,3 +192,10 @@ False positives, accepted (ordinary text that gets hidden):
 - Large numbers whose digits start with 9 and run to 10 or more digits ("9,500,000,000"), and a peso amount of 8 or more digits ("₱12345678").
 - `oh`, `ten` and the other number words next to digits count as digits ("oh 2 3 4 5 6 7"; "0917 123 4567 ten" hides the "ten").
 - The word after a domain and a spaced slash goes with the link ("fb.com / ok po" becomes "[link hidden] po").
+- A spaced dot before com, net, org or ph after at or sa, read as an email: "I'm at work. Net pay ₱500" becomes "I'[email hidden] pay ₱500", and "Ok sa SM. Com" becomes "[email hidden]".
+- A word before a spaced @ and a mail provider, read as an email: "check inbox @ gmail" becomes "check [email hidden]", and "Pa check sa imo email @ yahoo" becomes "Pa check sa imo [email hidden]".
+
+### After fix round 4 (2026-11-03)
+
+- **At most one yearless date per mobile span.** A span that holds two or more yearless dates is not benign, so "09/17, 12/3, 4/5, 6/7", "09/17 + 12/3 + 4/5 + 6/7", "09, 17/1 2/3 4/5 6/7" and ["09/17, 12/3"] then "4/5, 6/7" are hidden (security re-review, MEDIUM).
+- **Owner decision (2026-11-03).** The remaining lows above (the stoplist word before @, the spaced dot before a short TLD, times with seconds, and the four email false positives) are accepted, and phase 5 closes.
