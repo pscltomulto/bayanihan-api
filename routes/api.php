@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeApplicationController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskController;
@@ -45,6 +46,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('applications/{application}', [ApplicationController::class, 'show'])->whereUlid('application')->name('applications.show');
         Route::get('applications/{application}/messages', [ApplicationController::class, 'messages'])->whereUlid('application')->name('applications.messages.index');
         Route::get('me/applications', [MeApplicationController::class, 'index'])->name('me.applications.index');
+        Route::get('me/notifications', [MeNotificationController::class, 'index'])->name('me.notifications.index');
+        Route::post('me/notifications/read', [MeNotificationController::class, 'read'])
+            ->middleware('throttle:notification-reads')->name('me.notifications.read');
 
         // Suspended users are read-only (decision 0003 #2).
         Route::middleware(EnsureUserIsActive::class)->group(function () {

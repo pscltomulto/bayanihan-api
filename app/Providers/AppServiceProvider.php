@@ -140,6 +140,7 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(60)->by('application-photos:'.($application instanceof Application ? $application->ulid : (string) $application).'|'.$request->ip());
         });
+        RateLimiter::for('notification-reads', fn (Request $request) => Limit::perMinute(60)->by('notification-reads:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
