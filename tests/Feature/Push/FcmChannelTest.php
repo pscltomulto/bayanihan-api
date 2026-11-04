@@ -188,3 +188,26 @@ it('keeps a device on a bare 404 and reports it', function () {
     expect(Device::query()->where('user_id', $user->id)->count())->toBe(1);
     Exceptions::assertReported(fn (RuntimeException $e) => str_contains($e->getMessage(), 'FCM 404'));
 });
+
+it('retries only the devices that failed, not the ones already pushed', function () {
+    P::fake([Http::response(['name' => 'projects/'.P::PROJECT.'/messages/0:1']), P::serverError(503)]);
+    [$user, $devices] = userWithDevices(2);
+    $notice = pushNotice();
+
+    expect(fn () => app(FcmChannel::class)->send($user, $notice))->toThrow(RuntimeException::class);
+    expect(sentTokens())->toBe([$devices[0]->fcm_token, $devices[1]->fcm_token]);
+
+    app(FcmChannel::class)->send($user, $notice);
+
+    expect(sentTokens())->toBe([$devices[0]->fcm_token, $devices[1]->fcm_token, $devices[1]->fcm_token]);
+});
+
+it('pushes every device again for a different notification after a retry', function () {
+    P::fake([Http::response(['name' => 'projects/'.P::PROJECT.'/messages/0:1']), P::serverError(503)]);
+    [$user, $devices] = userWithDevices(2);
+
+    expect(fn () => app(FcmChannel::class)->send($user, pushNotice()))->toThrow(RuntimeException::class);
+    app(FcmChannel::class)->send($user, pushNotice());
+
+    expect(array_slice(sentTokens(), 2))->toBe([$devices[0]->fcm_token, $devices[1]->fcm_token]);
+});
