@@ -47,6 +47,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Push sender
+    |--------------------------------------------------------------------------
+    |
+    | "fcm" sends through the FCM HTTP v1 API with the service-account JSON
+    | at "credentials". "log" writes a line per push (local only), "fake"
+    | records them in memory (tests). Both are refused in production.
+    |
+    */
+
+    'push' => [
+        'driver' => env('PUSH_DRIVER', 'log'),
+        'fcm' => [
+            'project_id' => env('FCM_PROJECT_ID'),
+            'credentials' => env('FCM_CREDENTIALS'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | App token idle expiry
     |--------------------------------------------------------------------------
     |
