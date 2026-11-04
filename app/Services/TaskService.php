@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ApplicationsClosedReason;
 use App\Enums\ApplicationStatus;
+use App\Enums\CompletedBy;
 use App\Enums\LocationSource;
 use App\Enums\NotificationKind;
 use App\Enums\StandingReason;
@@ -457,6 +458,75 @@ class TaskService
         }
 
         return $task;
+    }
+
+    /**
+     * The automatic release, timers.auto_release_hours after the proof. Null,
+     * with nothing written, unless the task is still waiting for the poster
+     * and its time has come, both re-read under the task lock.
+     */
+    public function autoRelease(Task $task): ?Task
+    {
+        return DB::transaction(function () use ($task): ?Task {
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->first();
+
+            if ($task === null || $task->status !== TaskStatus::ProofSubmitted || $task->auto_release_at === null || $task->auto_release_at->isFuture()) {
+                return null;
+            }
+
+            return $this->complete($task, CompletedBy::AutoRelease);
+        }, 3);
+    }
+
+    /**
+     * Completion under the caller's task lock, all in one transaction: the
+     * status, the pin hiding, the worker's counters, +2 standing to both
+     * sides (user_stats rows in ascending user_id, decision 0006), the payout
+     * and the system message. The settle:task key makes a second payout
+     * impossible even if the status check were bypassed.
+     */
+    private function complete(Task $task, CompletedBy $by): Task
+    {
+        $now = now();
+        $this->guardedUpdate($task, TaskStatus::ProofSubmitted, [
+            'status' => TaskStatus::Completed,
+            'completed_at' => $now,
+            'completed_by' => $by,
+        ]);
+        TaskLocation::query()->whereKey($task->id)->update([
+            'hidden_at' => $now->copy()->addDays((int) Settings::get('timers.pin_hide_days')),
+            'updated_at' => $now,
+        ]);
+
+        /** @var int $workerId */
+        $workerId = $task->worker_id;
+        $parties = [$task->poster_id, $workerId];
+        sort($parties);
+
+        foreach ($parties as $userId) {
+            if ($userId === $workerId) {
+                UserStats::query()->whereKey($userId)->update(['tasks_done' => DB::raw('tasks_done + 1'), 'last_completed_at' => $now, 'updated_at' => $now]);
+            }
+
+            $this->standing->reward($userId);
+        }
+
+        DB::statement(
+            'INSERT INTO user_category_stats (user_id, category_id, completed_count) VALUES (?, ?, 1)
+             ON DUPLICATE KEY UPDATE completed_count = completed_count + 1',
+            [$workerId, $task->category_id],
+        );
+
+        $this->wallets->releaseToWorker($task);
+
+        $poster = User::withTrashed()->findOrFail($task->poster_id);
+        $worker = User::withTrashed()->findOrFail($workerId);
+        $this->chat->system($task, $by === CompletedBy::Poster ? "{$this->nameOf($poster)} confirmed the task." : 'Points were released automatically.');
+        $poster->notify(new TaskNotice(NotificationKind::Completed, 'Task completed', "\"{$task->title}\" is complete.", $task->ulid));
+        $received = $task->points - $task->fee;
+        $worker->notify(new TaskNotice(NotificationKind::Completed, 'Task completed', "You received {$received} points for \"{$task->title}\".", $task->ulid));
+
+        return $task->refresh();
     }
 
     /**
