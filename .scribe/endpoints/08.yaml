@@ -1,0 +1,157 @@
+name: Notifications
+description: ''
+endpoints:
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: api/v1/me/notifications
+    metadata:
+      custom: []
+      groupName: Notifications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'List my notifications'
+      description: |-
+        Newest first. unread_count counts every unread notification, whatever
+        the filter. Rows older than 90 days are pruned.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters:
+      unread:
+        custom: []
+        name: unread
+        description: 'Only unread notifications.'
+        required: false
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      per_page:
+        custom: []
+        name: per_page
+        description: '1 to 50, default 20.'
+        required: false
+        example: 20
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      cursor:
+        custom: []
+        name: cursor
+        description: 'The next_cursor of the previous page.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanQueryParameters:
+      unread: true
+      per_page: 20
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": [{"id": "9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e", "kind": "proof_submitted", "title": "Work reported done", "body": "Ben says the work is done. Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner.", "task_ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": null, "standing": null, "read_at": null, "created_at": "2026-11-04T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20, "unread_count": 1}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
+        headers: []
+        description: 'Bad cursor'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/me/notifications/read
+    metadata:
+      custom: []
+      groupName: Notifications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Mark notifications read'
+      description: |-
+        Marks the given notifications, or every unread one when ids is left
+        out. Ids of other users' notifications are ignored. Safe to repeat.
+        60 per user per minute.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      ids:
+        custom: []
+        name: ids
+        description: 'Up to 100 notification ids.'
+        required: false
+        example:
+          - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
+        type: 'string[]'
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      ids:
+        - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"unread_count": 0}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The ids.0 field must be a valid UUID.", "code": "VALIDATION_FAILED", "errors": {"ids.0": ["The ids.0 field must be a valid UUID."]}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null

@@ -1,46 +1,52 @@
-name: Users
-description: |-
-
-  Other users' public profiles.
+name: Chat
+description: ''
 endpoints:
   -
     custom: []
     httpMethods:
       - GET
-    uri: 'api/v1/users/{ulid}'
+    uri: 'api/v1/tasks/{task_ulid}/messages/{message_ulid}/image'
     metadata:
       custom: []
-      groupName: Users
-      groupDescription: |-
-
-        Other users' public profiles.
+      groupName: Chat
+      groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Show a public profile'
+      title: 'Show a chat image'
       description: |-
-        The public profile of any user who is not closed, deleted or the platform
-        account. Never includes the phone, legal name, birth date or account status.
-        The ulid is case-insensitive.
-      authenticated: true
+        Served only through the 30-minute signed URL in the message. No token
+        is needed.
+      authenticated: false
       deprecated: false
     headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
       Content-Type: application/json
       Accept: application/json
     urlParameters:
-      ulid:
+      task_ulid:
         custom: []
-        name: ulid
-        description: "The user's ulid."
+        name: task_ulid
+        description: ''
         required: true
-        example: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+        example: architecto
         type: string
         enumValues: []
-        exampleWasSpecified: true
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      message_ulid:
+        custom: []
+        name: message_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      ulid: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+      task_ulid: architecto
+      message_ulid: architecto
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -50,13 +56,343 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "barangay": {"key": "poblacion", "name": "Poblacion"}, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 15, "tasks_posted": 3, "member_since": "2026-10-23T05:12:00Z"}}'
+        content: '<binary>'
+        headers: []
+        description: 'The JPEG'
+      -
+        custom: []
+        status: 403
+        content: '{"message": "Invalid signature.", "code": "FORBIDDEN", "errors": {}}'
         headers: []
         description: ''
       -
         custom: []
         status: 404
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: 'api/v1/tasks/{task_ulid}/messages'
+    metadata:
+      custom: []
+      groupName: Chat
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'List the task chat'
+      description: |-
+        The poster and the current worker only, newest first. Each pairing sees
+        only its own messages: a worker who dropped out loses the thread, and
+        the next worker starts with an empty one. from is poster, worker or
+        system. unread_count counts the other side's messages after your read
+        marker. locked_at is when sending stops (7 days after the task ended),
+        null while it runs; reading stays open.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters:
+      per_page:
+        custom: []
+        name: per_page
+        description: '1 to 50, default 30.'
+        required: false
+        example: 30
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      cursor:
+        custom: []
+        name: cursor
+        description: 'The next_cursor of the previous page.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanQueryParameters:
+      per_page: 30
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": [{"ulid": "01JBH0V3S1T5W7X9Y1Z3A5B7C9", "from": "worker", "type": "text", "body": "Andito na po ako sa gate.", "image_url": null, "created_at": "2026-11-04T01:02:00Z"}, {"ulid": "01JBH0T9P7Q3R5S7T9V1W3X5Y7", "from": "system", "type": "system", "body": "Ben started the task.", "image_url": null, "created_at": "2026-11-04T01:00:00Z"}], "meta": {"next_cursor": null, "per_page": 30, "unread_count": 1, "locked_at": null}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: 'Open task'
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/tasks/{task_ulid}/messages/read'
+    metadata:
+      custom: []
+      groupName: Chat
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Mark the chat read'
+      description: |-
+        Moves your read marker to up_to (a message of this chat) or to the
+        newest message; it never moves back. Your unread new_message
+        notifications of this task are marked read too. 120 per user per minute.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      up_to:
+        custom: []
+        name: up_to
+        description: 'The ulid of the last message read.'
+        required: false
+        example: 01JBH0V3S1T5W7X9Y1Z3A5B7C9
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+    cleanBodyParameters:
+      up_to: 01JBH0V3S1T5W7X9Y1Z3A5B7C9
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"unread_count": 0}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The message is not part of this chat.", "code": "VALIDATION_FAILED", "errors": {"up_to": ["The message is not part of this chat."]}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/tasks/{task_ulid}/messages'
+    metadata:
+      custom: []
+      groupName: Chat
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Send a chat message'
+      description: |-
+        A text (JSON body) or one image with an optional caption (multipart).
+        Phone numbers, links, emails and social handles are hidden; only the
+        masked text is stored. The other side gets a new_message notification
+        that never holds the text. 30 messages per user per minute, 20 images
+        per user per hour.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      body:
+        custom: []
+        name: body
+        description: '1 to 1,000 characters; required without an image.'
+        required: false
+        example: 'Andito na po ako sa gate.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      image:
+        custom: []
+        name: image
+        description: 'A JPEG, PNG or WebP up to 5 MB.'
+        required: false
+        example: null
+        type: file
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanBodyParameters:
+      body: 'Andito na po ako sa gate.'
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 201
+        content: '{"data": {"ulid": "01JBH0V3S1T5W7X9Y1Z3A5B7C9", "from": "worker", "type": "text", "body": "Text me [number hidden] po", "image_url": null, "created_at": "2026-11-04T01:02:00Z"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "Your account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "The chat opens when a worker is picked.", "code": "CHAT_NOT_OPEN", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "This chat is closed.", "code": "CHAT_LOCKED", "errors": {"locked_at": "2026-11-11T07:00:00Z"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["body"]}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
