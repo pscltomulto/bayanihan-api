@@ -21,7 +21,9 @@ use Throwable;
  * timers.pick_reminder_hours after the first applicant and once
  * timers.deadline_reminder_hours before the deadline. Each reminder has its own
  * stamp and only the run whose stamp changed the row notifies, so a reopen or a
- * concurrent run never sends it twice; the stamps leave version alone.
+ * concurrent run never sends it twice; the stamps leave version alone. Stamp
+ * and notice share a transaction, so a notice that fails before commit leaves
+ * the stamp unset for the next run.
  */
 class SendPickReminders implements ShouldQueue
 {
@@ -61,23 +63,25 @@ class SendPickReminders implements ShouldQueue
     private function attempt(Task $task, string $stamp, Carbon $now, callable $body): void
     {
         try {
-            $stamped = DB::table('tasks')
-                ->where('id', $task->id)
-                ->where('status', TaskStatus::Open->value)
-                ->where('applicant_count', '>', 0)
-                ->whereNull($stamp)
-                ->update([$stamp => $now]);
+            DB::transaction(function () use ($task, $stamp, $now, $body): void {
+                $stamped = DB::table('tasks')
+                    ->where('id', $task->id)
+                    ->where('status', TaskStatus::Open->value)
+                    ->where('applicant_count', '>', 0)
+                    ->whereNull($stamp)
+                    ->update([$stamp => $now]);
 
-            if ($stamped !== 1) {
-                return;
-            }
+                if ($stamped !== 1) {
+                    return;
+                }
 
-            User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
-                NotificationKind::PickReminder,
-                'Pick a worker',
-                $body(),
-                $task->ulid,
-            ));
+                User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
+                    NotificationKind::PickReminder,
+                    'Pick a worker',
+                    $body(),
+                    $task->ulid,
+                ));
+            });
         } catch (Throwable $e) {
             report(new RuntimeException("The {$stamp} reminder of task {$task->id} failed.", 0, $e));
         }

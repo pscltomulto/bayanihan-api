@@ -4,7 +4,10 @@ use App\Enums\ApplicationStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\SendPickReminders;
 use App\Models\Task;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\WorkFixtures as W;
@@ -142,4 +145,27 @@ it('never bumps the task version', function () {
     runPickReminders();
 
     expect($task->fresh()->version)->toBe($task->version);
+});
+
+it('leaves the stamp unset when the reminder cannot be sent, so the next run reminds', function () {
+    Exceptions::fake();
+    $task = waitingTask();
+    $failing = true;
+    Event::listen('eloquent.retrieved: '.User::class, function () use (&$failing) {
+        if ($failing) {
+            throw new RuntimeException('Lost the database connection');
+        }
+    });
+
+    runPickReminders();
+
+    expect(DB::table('tasks')->where('id', $task->id)->value('pick_reminded_at'))->toBeNull()
+        ->and(A::noticeCount($task->poster_id, 'pick_reminder'))->toBe(0);
+    Exceptions::assertReported(RuntimeException::class);
+
+    $failing = false;
+    runPickReminders();
+
+    expect(DB::table('tasks')->where('id', $task->id)->value('pick_reminded_at'))->not->toBeNull()
+        ->and(A::noticeCount($task->poster_id, 'pick_reminder'))->toBe(1);
 });

@@ -3,7 +3,10 @@
 use App\Enums\TaskStatus;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Models\Task;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\WorkFixtures as W;
@@ -98,4 +101,27 @@ it('never bumps the task version', function () {
     runWarnings();
 
     expect($task->fresh()->version)->toBe($task->version);
+});
+
+it('leaves the stamp unset when the warning cannot be sent, so the next run warns', function () {
+    Exceptions::fake();
+    $task = releasingIn(110);
+    $failing = true;
+    Event::listen('eloquent.retrieved: '.User::class, function () use (&$failing) {
+        if ($failing) {
+            throw new RuntimeException('Lost the database connection');
+        }
+    });
+
+    runWarnings();
+
+    expect(DB::table('tasks')->where('id', $task->id)->value('auto_release_warned_at'))->toBeNull()
+        ->and(A::noticeCount($task->poster_id, 'auto_release_soon'))->toBe(0);
+    Exceptions::assertReported(RuntimeException::class);
+
+    $failing = false;
+    runWarnings();
+
+    expect(DB::table('tasks')->where('id', $task->id)->value('auto_release_warned_at'))->not->toBeNull()
+        ->and(A::noticeCount($task->poster_id, 'auto_release_soon'))->toBe(1);
 });

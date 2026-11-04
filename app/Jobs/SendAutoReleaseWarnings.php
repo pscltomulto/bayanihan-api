@@ -20,7 +20,8 @@ use Throwable;
  * Tells the poster once, timers.auto_release_warning_hours before the points
  * release on their own. Only the run whose stamp changed the row notifies, so
  * concurrent runs warn once; the stamp is not a status change and leaves
- * version alone.
+ * version alone. Stamp and notice share a transaction, so a notice that fails
+ * before commit leaves the stamp unset for the next run.
  */
 class SendAutoReleaseWarnings implements ShouldQueue
 {
@@ -48,25 +49,27 @@ class SendAutoReleaseWarnings implements ShouldQueue
 
     private function warn(Task $task, Carbon $now): void
     {
-        $stamped = DB::table('tasks')
-            ->where('id', $task->id)
-            ->where('status', TaskStatus::ProofSubmitted->value)
-            ->whereNull('auto_release_warned_at')
-            ->update(['auto_release_warned_at' => $now]);
+        DB::transaction(function () use ($task, $now): void {
+            $stamped = DB::table('tasks')
+                ->where('id', $task->id)
+                ->where('status', TaskStatus::ProofSubmitted->value)
+                ->whereNull('auto_release_warned_at')
+                ->update(['auto_release_warned_at' => $now]);
 
-        if ($stamped !== 1) {
-            return;
-        }
+            if ($stamped !== 1) {
+                return;
+            }
 
-        /** @var Carbon $releaseAt */
-        $releaseAt = $task->auto_release_at;
-        $when = $releaseAt->copy()->setTimezone(TaskService::LOCAL_TIMEZONE)->format('M j, g:i A');
+            /** @var Carbon $releaseAt */
+            $releaseAt = $task->auto_release_at;
+            $when = $releaseAt->copy()->setTimezone(TaskService::LOCAL_TIMEZONE)->format('M j, g:i A');
 
-        User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
-            NotificationKind::AutoReleaseSoon,
-            'Points release soon',
-            "The points for \"{$task->title}\" go to your worker on {$when} unless you confirm sooner.",
-            $task->ulid,
-        ));
+            User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
+                NotificationKind::AutoReleaseSoon,
+                'Points release soon',
+                "The points for \"{$task->title}\" go to your worker on {$when} unless you confirm sooner.",
+                $task->ulid,
+            ));
+        });
     }
 }
