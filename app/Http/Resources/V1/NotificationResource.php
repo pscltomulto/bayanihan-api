@@ -34,7 +34,7 @@ class NotificationResource extends JsonResource
             'reason' => $isStanding ? ($data['reason'] ?? null) : null,
             'standing' => $isStanding ? ($data['standing'] ?? null) : null,
             'read_at' => $this->resource->read_at?->toIso8601ZuluString(),
-            'created_at' => $this->resource->created_at?->toIso8601ZuluString(),
+            'created_at' => $this->resource->created_at->toIso8601ZuluString(),
         ];
     }
 }
