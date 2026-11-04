@@ -177,7 +177,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "in_progress", "my_role": "worker", "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": null, "auto_release_at": null, "completed_at": null, "completed_by": null, "proof_photos_required": true, "work": {"note": null, "before_photos": [{"url": "https://api.bayanihan.ph/api/v1/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/work-photos/before/0?expires=1761614700&signature=4f1c", "sort": 0}], "after_photos": []}}}'
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "in_progress", "my_role": "worker", "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": null, "auto_release_at": null, "completed_at": null, "completed_by": null, "proof_photos_required": true, "work": {"note": null, "before_photos": [{"url": "https://api.bayanihan.ph/api/v1/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/work-photos/before/0?expires=1761614700&signature=4f1c", "sort": 0}], "after_photos": []}, "chat_channel": "task.01JBF6Q2M8R4T6V8X0Z2B4D6F8.01JBG9W2X4Y6Z8A0B2C4D6E8F0"}}'
         headers: []
         description: ''
       -
@@ -317,7 +317,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "proof_submitted", "my_role": "worker", "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": "2026-10-28T03:00:00Z", "auto_release_at": "2026-10-29T03:00:00Z", "completed_at": null, "completed_by": null, "proof_photos_required": true, "work": {"note": "Tapos na po, malinis na ang kotse.", "before_photos": [], "after_photos": [{"url": "https://api.bayanihan.ph/api/v1/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/work-photos/after/0?expires=1761622200&signature=9b2e", "sort": 0}]}}}'
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "proof_submitted", "my_role": "worker", "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": "2026-10-28T03:00:00Z", "auto_release_at": "2026-10-29T03:00:00Z", "completed_at": null, "completed_by": null, "proof_photos_required": true, "work": {"note": "Tapos na po, malinis na ang kotse.", "before_photos": [], "after_photos": [{"url": "https://api.bayanihan.ph/api/v1/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/work-photos/after/0?expires=1761622200&signature=9b2e", "sort": 0}]}, "chat_channel": "task.01JBF6Q2M8R4T6V8X0Z2B4D6F8.01JBG9W2X4Y6Z8A0B2C4D6E8F0"}}'
         headers: []
         description: ''
       -
@@ -414,7 +414,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "completed", "my_role": "poster", "points": 300, "fee": 15, "worker_receives": 285, "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": "2026-10-28T03:00:00Z", "auto_release_at": "2026-10-29T03:00:00Z", "completed_at": "2026-10-28T04:10:00Z", "completed_by": "poster", "checkin": {"start_distance_m": 40, "proof_distance_m": 35, "flagged": false}}}'
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "completed", "my_role": "poster", "points": 300, "fee": 15, "worker_receives": 285, "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": "2026-10-28T03:00:00Z", "auto_release_at": "2026-10-29T03:00:00Z", "completed_at": "2026-10-28T04:10:00Z", "completed_by": "poster", "checkin": {"start_distance_m": 40, "proof_distance_m": 35, "flagged": false}, "chat_channel": "task.01JBF6Q2M8R4T6V8X0Z2B4D6F8.01JBG9W2X4Y6Z8A0B2C4D6E8F0"}}'
         headers: []
         description: ''
       -
