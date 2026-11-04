@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\AutoReleaseTasks;
+use App\Jobs\ExpireTasks;
 use App\Jobs\PruneIdleTokens;
 use App\Jobs\SendAutoReleaseWarnings;
 use Illuminate\Foundation\Inspiring;
@@ -14,3 +15,4 @@ Artisan::command('inspire', function () {
 Schedule::job(new PruneIdleTokens)->daily();
 Schedule::job(new AutoReleaseTasks)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::job(new SendAutoReleaseWarnings)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+Schedule::job(new ExpireTasks)->everyFifteenMinutes()->withoutOverlapping()->onOneServer();

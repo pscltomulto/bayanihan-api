@@ -239,6 +239,49 @@ class TaskService
     }
 
     /**
+     * An open task (held and hidden included) whose deadline passed without a
+     * pick: cancelled with reason expired and the whole escrow refunded; the
+     * applicants still waiting are told. No standing change (decision 0006,
+     * S3). Null, with nothing written, unless the task is still open and past
+     * its deadline under the lock. Locks like cancel: the poster, then the task.
+     */
+    public function expire(Task $task): ?Task
+    {
+        return DB::transaction(function () use ($task): ?Task {
+            User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->first();
+
+            if ($task === null || $task->status !== TaskStatus::Open || $task->deadline_at->isFuture()) {
+                return null;
+            }
+
+            $now = now();
+            $this->guardedUpdate($task, TaskStatus::Open, [
+                'status' => TaskStatus::Cancelled,
+                'cancel_reason' => TaskCancelReason::Expired,
+                'cancelled_at' => $now,
+                'applications_open' => false,
+                'applicant_count' => 0,
+                'shortlist_count' => 0,
+            ]);
+
+            $applications = Application::query()->where('task_id', $task->id)->orderBy('id')->lockForUpdate()->get();
+            $waiting = $applications->filter(fn (Application $a) => in_array($a->status, [ApplicationStatus::Pending, ApplicationStatus::NotSelected], true));
+            Application::query()->whereIn('id', $waiting->pluck('id'))->update(['status' => ApplicationStatus::Expired, 'decided_at' => $now, 'updated_at' => $now]);
+
+            $this->wallets->refundPoster($task);
+
+            User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
+                NotificationKind::TaskExpired, 'Task expired', "\"{$task->title}\" reached its deadline without a worker. Your points are back.", $task->ulid,
+            ));
+            $notice = new TaskNotice(NotificationKind::TaskExpired, 'Task expired', "\"{$task->title}\" closed without a pick.", $task->ulid);
+            User::query()->whereIn('id', $waiting->pluck('worker_id'))->get()->each->notify($notice);
+
+            return $task->refresh();
+        }, 3);
+    }
+
+    /**
      * The accepted worker drops out before starting (decision 0005 #1, #2).
      * The task reopens with the not-selected applicants back in the running,
      * at most limits.max_reopens times; the dropout after that cancels the
