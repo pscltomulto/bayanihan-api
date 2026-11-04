@@ -4,14 +4,19 @@ namespace App\Notifications;
 
 use App\Enums\NotificationKind;
 use App\Enums\StandingReason;
+use App\Notifications\Channels\FcmChannel;
+use App\Services\Push\Pushable;
+use App\Services\Push\PushMessage;
 use App\Services\StandingService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-class StandingLowered extends Notification implements ShouldQueue
+class StandingLowered extends Notification implements Pushable, ShouldQueue
 {
     use Queueable;
+
+    public int $tries = 3;
 
     public const TITLE = 'Standing lowered';
 
@@ -28,7 +33,15 @@ class StandingLowered extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return ['database', FcmChannel::class];
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [10, 60];
     }
 
     public function databaseType(object $notifiable): string
@@ -54,5 +67,15 @@ class StandingLowered extends Notification implements ShouldQueue
             'reason' => $this->reason->value,
             'standing' => $this->standing,
         ];
+    }
+
+    public function toPush(object $notifiable): PushMessage
+    {
+        $data = $this->toArray($notifiable);
+
+        return new PushMessage($data['title'], $data['body'], array_filter(
+            ['kind' => $data['kind'], 'task_ulid' => $this->taskUlid, 'notification_id' => $this->id],
+            fn (?string $value) => $value !== null,
+        ));
     }
 }

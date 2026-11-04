@@ -7,14 +7,15 @@ use App\Models\User;
 use App\Services\Push\Pushable;
 use App\Services\Push\PushResult;
 use App\Services\Push\PushSender;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 use RuntimeException;
 
 /**
  * Sends a notification's push to each of the user's devices. A token FCM
- * reports as gone deletes its device; a retryable failure throws once every
- * device was tried, so the queued notification is retried; anything else is
- * reported and never thrown.
+ * reports as gone deletes its device; a retryable failure of a queued
+ * notification throws once every device was tried, so the job is retried;
+ * anything else is reported and never thrown.
  */
 class FcmChannel
 {
@@ -46,8 +47,17 @@ class FcmChannel
             };
         }
 
-        if ($retry !== null) {
-            throw new RuntimeException("Push failed and will be retried: {$retry}");
+        if ($retry === null) {
+            return;
         }
+
+        $failure = new RuntimeException("Push failed: {$retry}");
+
+        // Only a queued notification can be retried; a synchronous one must not fail its request.
+        if ($notification instanceof ShouldQueue) {
+            throw $failure;
+        }
+
+        report($failure);
     }
 }

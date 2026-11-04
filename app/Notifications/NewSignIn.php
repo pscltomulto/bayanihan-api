@@ -3,13 +3,16 @@
 namespace App\Notifications;
 
 use App\Enums\NotificationKind;
+use App\Notifications\Channels\FcmChannel;
+use App\Services\Push\Pushable;
+use App\Services\Push\PushMessage;
 use Illuminate\Notifications\Notification;
 
 /**
  * Tells an existing user their account was just signed in, so a recycled SIM
  * taking over the number gets noticed (decision 0003, A).
  */
-class NewSignIn extends Notification
+class NewSignIn extends Notification implements Pushable
 {
     public const BODY = "Your account was just signed in on a new device. If this wasn't you, sign out of all devices.";
 
@@ -20,7 +23,7 @@ class NewSignIn extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return ['database', FcmChannel::class];
     }
 
     public function databaseType(object $notifiable): string
@@ -38,5 +41,12 @@ class NewSignIn extends Notification
             'title' => 'New sign-in',
             'body' => self::BODY.' Device: "'.$this->tokenName.'"',
         ];
+    }
+
+    public function toPush(object $notifiable): PushMessage
+    {
+        $data = $this->toArray($notifiable);
+
+        return new PushMessage($data['title'], $data['body'], ['kind' => $data['kind'], 'notification_id' => $this->id]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Enums\NotificationKind;
+use App\Notifications\Channels\FcmChannel;
 use App\Services\Push\Pushable;
 use App\Services\Push\PushMessage;
 use Illuminate\Bus\Queueable;
@@ -29,7 +30,7 @@ class TaskNotice extends Notification implements Pushable, ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return ['database', FcmChannel::class];
     }
 
     /**
