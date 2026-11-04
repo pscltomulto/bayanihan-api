@@ -1,6 +1,8 @@
 <?php
 
+use App\Jobs\AutoReleaseTasks;
 use App\Jobs\PruneIdleTokens;
+use App\Jobs\SendAutoReleaseWarnings;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -10,3 +12,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::job(new PruneIdleTokens)->daily();
+Schedule::job(new AutoReleaseTasks)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+Schedule::job(new SendAutoReleaseWarnings)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
