@@ -184,6 +184,8 @@ it('broadcasts ChatMessageSent once after commit on the private task channel as 
             ->and($payload['image_url'])->toBeNull();
 
         expect(array_values($payload))->not->toContain($w['task']->id)->not->toContain((string) $w['task']->id);
+        // The numeric id as a whole JSON value anywhere, nested or quoted; a digit run inside a timestamp or the body text is not one.
+        expect($json)->not->toMatch('/[:\[,]\s*"?'.$w['task']->id.'"?\s*[,\]}]/');
 
         foreach ([...T::SECRET_STRINGS, '"id"', 'worker_id', 'sender_id'] as $secret) {
             expect($json)->not->toContain($secret);
