@@ -91,6 +91,21 @@ it('keeps the images of a task that ended 29 days ago and of a task still in pro
     }
 });
 
+it('keeps the images of a disputed task whose :dataset', function (string $column) {
+    [$poster, $worker] = W::pair();
+    $task = W::assigned($poster, $worker);
+    DB::table('tasks')->where('id', $task->id)->update(['status' => 'disputed', $column => now()->subDays(31)]);
+    $image = chatImage($task->fresh(), $worker);
+
+    purgeChatImages();
+
+    Storage::disk('chat')->assertExists($image->image_path);
+    expect($image->fresh()->image_path)->toBe($image->image_path);
+})->with([
+    'completed_at is 31 days old' => 'completed_at',
+    'cancelled_at is 31 days old' => 'cancelled_at',
+]);
+
 it('purges the images of a released pairing on the same task', function () {
     [$poster, $worker] = W::pair();
     $released = A::worker();
