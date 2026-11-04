@@ -152,7 +152,7 @@ it('writes nothing on a second run', function () {
 
 it('skips a task the poster cancelled before the job reached it, with no second refund', function () {
     $task = pastDeadline();
-    app(TaskService::class)->cancel($task->poster, $task);
+    app(TaskService::class)->cancel($task);
 
     runExpiry();
 
