@@ -30,7 +30,7 @@ use Throwable;
 /**
  * The task chat (decision 0006): one thread per pairing of the poster with a
  * worker (chat_messages.worker_id), masked and keyword-filtered like the
- * application messages, broadcast on task.{ulid} after commit. Sending stops
+ * application messages, broadcast on task.{ulid}.{worker ulid} after commit. Sending stops
  * timers.chat_lock_days after the task ended; reading never does.
  */
 class ChatService

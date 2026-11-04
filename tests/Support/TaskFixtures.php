@@ -51,7 +51,7 @@ final class TaskFixtures
         'my_role', 'location', 'cancel_reason', 'cancelled_at', 'created_at',
         'worker', 'my_application', 'applications_closed_reason', 'reopen_count',
         'proof_photos_required', 'started_at', 'proof_submitted_at', 'auto_release_at', 'completed_at', 'completed_by',
-        'work', 'checkin',
+        'work', 'checkin', 'chat_channel',
     ];
 
     /**

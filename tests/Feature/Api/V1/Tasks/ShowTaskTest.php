@@ -227,7 +227,7 @@ it('shows the lifecycle timestamps as ISO 8601 UTC and completed_by', function (
         ->and($data['completed_by'])->toBe('auto_release');
 });
 
-it('gives an applicant and a stranger of an open task work null and no checkin', function () {
+it('gives an applicant and a stranger of an open task work null, chat_channel null and no checkin', function () {
     $poster = T::poster(0);
     $task = T::task($poster);
     $applicant = T::viewer();
@@ -238,6 +238,7 @@ it('gives an applicant and a stranger of an open task work null and no checkin',
 
         expect(array_keys($data))->toEqualCanonicalizing(array_values(array_diff(T::TASK_KEYS, T::POSTER_ONLY_KEYS)))
             ->and($data['work'])->toBeNull()
+            ->and($data['chat_channel'])->toBeNull()
             ->and($data)->not->toHaveKey('checkin');
     }
 });

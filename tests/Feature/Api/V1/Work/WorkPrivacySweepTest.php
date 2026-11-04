@@ -156,6 +156,10 @@ it('leaks no pin, check-in point, path, numeric id, flag or band to :dataset on 
             if (! $isParty && array_key_exists('work', $task)) {
                 expect($task['work'])->toBeNull("{$name} gave work to {$role}");
             }
+
+            if (! $isParty && array_key_exists('chat_channel', $task)) {
+                expect($task['chat_channel'])->toBeNull("{$name} gave chat_channel to {$role}");
+            }
         }
     }
 

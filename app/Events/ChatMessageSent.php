@@ -9,22 +9,29 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 
 /**
- * A new chat message on the task's private channel. The payload is built when
- * the message is stored, so the queued broadcast reads nothing back.
+ * A new chat message on the private channel of its pairing (task and worker),
+ * so a replaced worker's socket never hears the next worker's chat. The
+ * payload is built when the message is stored, so the queued broadcast reads
+ * nothing back.
  */
 class ChatMessageSent implements ShouldBroadcast
 {
     public bool $afterCommit = true;
 
-    public readonly string $taskUlid;
+    public readonly string $channel;
 
     /** @var array{ulid: string, from: string, type: string, body: string|null, image_url: string|null, created_at: string} */
     public readonly array $payload;
 
     public function __construct(ChatMessage $message, Task $task)
     {
-        $this->taskUlid = $task->ulid;
+        $this->channel = self::channelName($task->ulid, $message->worker->ulid);
         $this->payload = (new ChatMessageResource($message, $task))->toArray();
+    }
+
+    public static function channelName(string $taskUlid, string $workerUlid): string
+    {
+        return "task.{$taskUlid}.{$workerUlid}";
     }
 
     /**
@@ -32,7 +39,7 @@ class ChatMessageSent implements ShouldBroadcast
      */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel("task.{$this->taskUlid}")];
+        return [new PrivateChannel($this->channel)];
     }
 
     public function broadcastAs(): string

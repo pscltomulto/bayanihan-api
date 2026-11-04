@@ -175,7 +175,7 @@ it('broadcasts ChatMessageSent once after commit on the private task channel as 
 
         expect($channels)->toHaveCount(1)
             ->and($channels[0])->toBeInstanceOf(PrivateChannel::class)
-            ->and($channels[0]->name)->toBe("private-task.{$w['task']->ulid}")
+            ->and($channels[0]->name)->toBe("private-task.{$w['task']->ulid}.{$w['worker']->ulid}")
             ->and($event->broadcastAs())->toBe('message.sent')
             ->and(array_keys($payload))->toEqualCanonicalizing(W::CHAT_MESSAGE_KEYS)
             ->and($payload['from'])->toBe('poster')
