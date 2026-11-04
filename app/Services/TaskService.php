@@ -461,6 +461,28 @@ class TaskService
     }
 
     /**
+     * The poster agrees the work is done (proof_submitted -> completed). A
+     * task already completed, by the poster or the automatic release, answers
+     * as it is and writes nothing.
+     */
+    public function confirm(User $poster, Task $task): Task
+    {
+        return DB::transaction(function () use ($poster, $task): Task {
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status === TaskStatus::Completed) {
+                return $task;
+            }
+
+            if ($task->status !== TaskStatus::ProofSubmitted || $task->poster_id !== $poster->id) {
+                throw new InvalidTransition($task->status->value, 'The task can be confirmed once the worker reports it done.');
+            }
+
+            return $this->complete($task, CompletedBy::Poster);
+        }, 3);
+    }
+
+    /**
      * The automatic release, timers.auto_release_hours after the proof. Null,
      * with nothing written, unless the task is still waiting for the poster
      * and its time has come, both re-read under the task lock.

@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Queries\TaskFeedQuery;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -312,5 +313,39 @@ class TaskController extends Controller
         $checkin = $origin === null ? null : ['lat' => $origin->latitude, 'lng' => $origin->longitude];
 
         return new TaskResource($tasks->submitProof($worker, $task, $request->note(), $checkin, $request->photos()));
+    }
+
+    /**
+     * Confirm the work
+     *
+     * The poster agrees the reported work is done: the task completes and the
+     * worker receives the points minus the fee. Without a confirm the points
+     * release automatically at auto_release_at. A task that is already
+     * completed, by you or by the automatic release, answers 200 as it is and
+     * pays nothing more, so a retry is always safe; an Idempotency-Key header
+     * is accepted but not needed. Only a task whose work was reported done can
+     * be confirmed (409 otherwise).
+     *
+     * @group Work
+     *
+     * @authenticated
+     *
+     * @header Idempotency-Key 2c9d7e10-5a4b-4f3e-8d21-7b6a5c4d3e2f
+     *
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "completed", "my_role": "poster", "points": 300, "fee": 15, "worker_receives": 285, "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": "2026-10-28T03:00:00Z", "auto_release_at": "2026-10-29T03:00:00Z", "completed_at": "2026-10-28T04:10:00Z", "completed_by": "poster", "checkin": {"start_distance_m": 40, "proof_distance_m": 35, "flagged": false}}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "The task can be confirmed once the worker reports it done.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function confirm(Request $request, Task $task, TaskService $tasks): TaskResource
+    {
+        Gate::authorize('confirm', $task);
+        /** @var User $poster */
+        $poster = $request->user();
+
+        return new TaskResource($tasks->confirm($poster, $task));
     }
 }
