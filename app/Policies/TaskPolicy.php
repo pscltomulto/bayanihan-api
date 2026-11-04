@@ -88,6 +88,20 @@ class TaskPolicy
         return $view->denied() ? $view : Response::deny();
     }
 
+    /**
+     * The task chat: the poster and the current worker; a released worker loses it at once.
+     */
+    public function chat(User $user, Task $task): Response
+    {
+        if (in_array($user->id, [$task->poster_id, $task->worker_id], true)) {
+            return Response::allow();
+        }
+
+        $view = $this->view($user, $task);
+
+        return $view->denied() ? $view : Response::deny();
+    }
+
     private function posterOnly(User $user, Task $task): Response
     {
         $view = $this->view($user, $task);
