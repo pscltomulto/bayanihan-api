@@ -61,6 +61,10 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property Carbon|null $auto_release_at
  * @property CompletedBy|null $completed_by
  * @property string|null $proof_note
+ * @property bool $proof_photos_required
+ * @property Carbon|null $pick_reminded_at
+ * @property Carbon|null $deadline_reminded_at
+ * @property Carbon|null $auto_release_warned_at
  * @property TaskModeration $moderation
  * @property int $standing_band
  * @property int $report_count
@@ -81,9 +85,9 @@ class Task extends Model
 
     /**
      * The exact pin relation never serializes; resources expose it to permitted viewers only.
-     * create_key is the poster's Idempotency-Key; approx_anchor and standing_band are internal. None leaves the server.
+     * create_key is the poster's Idempotency-Key; approx_anchor, standing_band and the reminder stamps are internal. None leaves the server.
      */
-    protected $hidden = ['location', 'create_key', 'approx_anchor', 'standing_band'];
+    protected $hidden = ['location', 'create_key', 'approx_anchor', 'standing_band', 'pick_reminded_at', 'deadline_reminded_at', 'auto_release_warned_at'];
 
     /**
      * @return list<string>
@@ -128,6 +132,10 @@ class Task extends Model
             'cancelled_at' => 'datetime',
             'auto_release_at' => 'datetime',
             'completed_by' => CompletedBy::class,
+            'proof_photos_required' => 'boolean',
+            'pick_reminded_at' => 'datetime',
+            'deadline_reminded_at' => 'datetime',
+            'auto_release_warned_at' => 'datetime',
             'moderation' => TaskModeration::class,
             'standing_band' => 'integer',
             'report_count' => 'integer',

@@ -128,6 +128,7 @@ class TaskService
                 'status' => TaskStatus::Open,
                 'moderation' => $verdict->action === ModerationResult::REVIEW ? TaskModeration::Held : TaskModeration::Clean,
                 'standing_band' => StandingService::band((int) UserStats::query()->whereKey($poster->id)->valueOrFail('standing')),
+                'proof_photos_required' => false,
                 'version' => 0,
                 'create_key' => $createKey,
             ]);

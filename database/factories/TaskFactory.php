@@ -59,6 +59,7 @@ class TaskFactory extends Factory
             'status' => TaskStatus::Open,
             'moderation' => TaskModeration::Clean,
             'standing_band' => 2,
+            'proof_photos_required' => true,
         ];
     }
 
