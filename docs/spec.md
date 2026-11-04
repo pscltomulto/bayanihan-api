@@ -4,7 +4,7 @@ Exported from the Bayanihan spec doc on Oct 23, 2026. The doc is the source of t
 
 ## 1. Overview
 
-Bayanihan is an Android app where neighbors post everyday tasks with a points reward held in escrow, and verified locals do them for pay. It launches in one barangay in Bongao, Tawi-Tawi, before expanding.
+Bayanihan is an Android app where neighbors post everyday tasks with a points reward held in escrow, and verified locals do them for pay. It launches in one barangay in Dumaguete City, Negros Oriental, before expanding.
 
 **Problem.** Finding someone trustworthy for small jobs (car wash, gardening, cleaning, errands, tutoring) runs on word of mouth and Facebook posts. Posters risk no-shows; workers risk not getting paid.
 
@@ -151,19 +151,21 @@ Many workers can apply to the same open task; the poster compares them side by s
 **When things change**
 
 - If the accepted worker drops out before Start Task, the task reopens on its own and the poster picks from the remaining applicants without reposting, at most twice; the third dropout cancels the task with a full refund. If the poster had closed applications, they stay closed.
-- Reminders go to the poster 24 hours after the first applicant and 6 hours before the deadline.
+- Reminders go to the poster 24 hours after the first applicant and 6 hours before the deadline (`timers.pick_reminder_hours`, `timers.deadline_reminder_hours`), each at most once per task, only while the task is open with someone waiting. A reopen does not send the first one again.
 - If no one is picked by the deadline, the task expires, points are refunded in full, and applicants are notified.
 
 ### 5.5 Chat
 
 - One chat thread per task, opened after acceptance, between poster and accepted worker only.
-- Text and photos. Phone numbers are not shown, to keep payments inside the app.
+- Text and photos (one photo per message, re-encoded, served only by short-lived signed links to the two parties). Phone numbers (also spelled out or split across messages), links, emails and social handles are masked before the message is stored, to keep payments inside the app. Banned words block the message; borderline words and masked contacts are stored flagged for review.
+- Each pairing sees only its own messages: after a dropout the new worker starts a fresh thread and the released worker loses access. Sending stops 7 days after the task ends (`timers.chat_lock_days`); reading stays open.
 - Chat stays readable to admins during a dispute.
 
 ### 5.6 Doing the work
 
-- Worker taps "Start Task" (status: in progress).
-- Worker submits proof: 1–4 photos plus an optional note (status: proof submitted).
+- Worker taps "Start Task" (status: in progress), optionally with 0–4 "before" photos.
+- Worker taps "Report" to submit proof (status: proof submitted): "after" photos plus an optional note. The poster chooses at posting whether photos are required (`proof_photos_required`, off when not chosen): required means 1–4 photos, otherwise 0–4.
+- Before and after photos are private: only the poster and the worker (and admins) see them, through 30-minute signed links. A check-in distance to the pin is recorded at start and proof and shown to the poster only; a far or missing check-in is flagged, never refused.
 - Poster taps "Confirm Complete" or "Report a Problem".
 - If the poster does nothing for 24 hours after proof, points release automatically.
 
@@ -181,7 +183,7 @@ Many workers can apply to the same open task; the poster compares them side by s
 
 ### 5.9 Notifications
 
-Push notifications for: new applicant, accepted, task started, proof submitted, auto-release in 2 hours, completed, cash-in and cash-out results, new chat message, dispute updates, standing lowered (with the reason and the new standing).
+Push notifications (each also kept in the in-app list for 90 days) for: new applicant, accepted, pick reminders, task started, proof submitted, auto-release in 2 hours (`timers.auto_release_warning_hours`), completed, task expired, cash-in and cash-out results, new chat message, dispute updates, standing lowered (with the reason and the new standing).
 
 ### 5.10 Admin console
 
@@ -248,7 +250,7 @@ Bayanihan allows any legal everyday task; prohibited tasks are blocked at postin
 | --- | --- | --- |
 | Keyword filter | Blocks posts matching a banned-word list (English, Filipino, Tausug); borderline words send the post to admin review | On post and edit |
 | Report button | On every task, profile and chat; 3 reports auto-hide a task until reviewed | Anytime |
-| Photo proof | Required before the poster can confirm | Before payout |
+| Photo proof | 1–4 "after" photos when the poster required them at posting (`proof_photos_required`), optional otherwise | Before payout |
 | Auto-release | Releases points 24 hours after proof if the poster is silent | After proof |
 | Disputes | "Report a Problem" freezes escrow; admin reviews chat and photos and decides within 72 hours | After proof, or after acceptance |
 | ID + selfie | Required to cash out and to post above ₱1,000 | Before first cash-out |

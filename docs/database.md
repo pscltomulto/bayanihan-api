@@ -262,8 +262,8 @@ Starting values:
 | Key | Value |
 | --- | --- |
 | `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
-| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3}` |
-| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7}` |
+| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
 
@@ -299,7 +299,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `approx_location` | POINT SRID 4326 | | 50–350 m from the exact pin, fixed per poster and location: drawn 100–300 m from an anchor task's pin, reused by the poster's later tasks within 50 m of that pin; SPATIAL INDEX |
 | `approx_anchor` | BOOLEAN | | NOT NULL, no default (every insert chooses). True when this task's `approx_location` was drawn for its own pin; only anchors are reused (decision 0004) |
 | `location_source` | VARCHAR(16) | | `gps`, `manual` |
-| `checkin_flag` | BOOLEAN | | Worker checked in over 500 m from the pin |
+| `checkin_flag` | BOOLEAN | | Worker checked in over 500 m from the pin, or sent no location; only ever goes false → true |
 | `deadline_at` | TIMESTAMP | | 1 hour to 30 days ahead |
 | `status` | VARCHAR(32) | | `open`, `assigned`, `in_progress`, `proof_submitted`, `disputed`, `completed`, `cancelled` |
 | `cancel_reason` | VARCHAR(32) | Yes | `poster_cancelled`, `expired`, `mutual`, `no_start`, `dispute_refund`, `admin_removed`, `worker_dropout` (the third dropout) |
@@ -313,8 +313,12 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `reopened_at` | TIMESTAMP | Yes | Last reopen after a dropout; the poster's cancel grace counts from it |
 | `accepted_at` / `started_at` / `proof_submitted_at` / `completed_at` / `cancelled_at` | TIMESTAMP | Yes | Lifecycle stamps |
 | `auto_release_at` | TIMESTAMP | Yes | Proof + 24 h |
+| `pick_reminded_at` | TIMESTAMP | Yes | Set once by the atomic UPDATE that sends the reminder 24 h after the first applicant; never bumps `version`, a reopen does not clear it |
+| `deadline_reminded_at` | TIMESTAMP | Yes | Same, for the reminder `timers.deadline_reminder_hours` before the deadline |
+| `auto_release_warned_at` | TIMESTAMP | Yes | Same, for the `auto_release_soon` warning `timers.auto_release_warning_hours` before `auto_release_at` |
 | `completed_by` | VARCHAR(16) | Yes | `poster`, `auto_release`, `admin` |
-| `proof_note` | VARCHAR(300) | Yes | |
+| `proof_note` | VARCHAR(300) | Yes | Masked and keyword-filtered before storage |
+| `proof_photos_required` | BOOLEAN | | NOT NULL, no default (every insert chooses; the API takes false when omitted). True: proof needs 1–4 `proof` photos; false: 0–4 |
 | `moderation` | VARCHAR(16) | | `clean`, `held`, `hidden` |
 | `standing_band` | TINYINT UNSIGNED | | The poster's standing band (2: 80–100, 1: 50–79, 0: 0–49), set on posting and refreshed by a queued job after each standing change; the feed sorts by it first. No default. Never in a response |
 | `report_count` | SMALLINT UNSIGNED | | 3 hides the task pending review |
@@ -347,7 +351,7 @@ The exact pin and the worker's check-ins. Returned by the API only to the poster
 | --- | --- | --- | --- |
 | `id` | BIGINT UNSIGNED PK | | |
 | `task_id` | FK → tasks | | |
-| `kind` | VARCHAR(16) | | `task` (max 4) or `proof` (1–4) |
+| `kind` | VARCHAR(16) | | `task` (max 4, public), `before` (0–4, sent with Start) or `proof` (the "after" photos: 1–4 when `tasks.proof_photos_required`, else 0–4). `before` and `proof` live on the private `proofs` disk and are served only by 30-minute signed URLs to the poster and the worker |
 | `path` | VARCHAR(255) | | |
 | `sort` | TINYINT UNSIGNED | | |
 | `created_at` | TIMESTAMP | | |
@@ -421,14 +425,18 @@ Chat is one thread per task, between the poster and the accepted worker, and bec
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `id` | BIGINT UNSIGNED PK | | |
-| `task_id` | FK → tasks | | Index with `id` for paging |
+| `id` | BIGINT UNSIGNED PK | | Never in a response |
+| `ulid` | CHAR(26) UNIQUE | | Names the message in the API |
+| `task_id` | FK → tasks | | |
+| `worker_id` | FK → users | | The worker of the pairing; each pairing sees only its own thread, so a released worker loses access and a new pick starts fresh |
 | `sender_id` | FK → users | Yes | Null for system messages ("Worker started the task") |
 | `type` | VARCHAR(16) | | `text`, `image`, `system` |
-| `body` | VARCHAR(1000) | Yes | Phone numbers masked |
+| `body` | VARCHAR(1000) | Yes | Phone numbers (also split across the sender's messages), links, emails and handles masked before storage; banned words are refused |
 | `image_path` | VARCHAR(255) | Yes | |
-| `flagged` | BOOLEAN | | Phone number, link or banned word found |
+| `flagged` | BOOLEAN | | A contact was masked or a review word found |
 | `created_at` | TIMESTAMP | | |
+
+Indexes: UNIQUE (`ulid`); (`task_id`, `worker_id`, `id`) for paging a pairing's thread. Sending stops `timers.chat_lock_days` after the task ends (derived, nothing written); reading stays open.
 
 ### `chat_reads`
 
@@ -446,13 +454,15 @@ Laravel's built-in database notifications table (`php artisan make:notifications
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id` | CHAR(36) PK | | UUID |
-| `type` | VARCHAR(255) | | Notification class |
+| `type` | VARCHAR(255) | | The `kind` (not the notification class) |
 | `notifiable_type` / `notifiable_id` | VARCHAR / BIGINT | | The user |
 | `data` | JSON | | `{kind, title, body, task_ulid}` |
 | `read_at` | TIMESTAMP | Yes | |
 | `created_at` / `updated_at` | TIMESTAMP | | Pruned after 90 days |
 
-Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`, `standing_lowered` (data adds `reason` and `standing`).
+Indexes: `notifications_notifiable_created_index` (`notifiable_type`, `notifiable_id`, `created_at`, `id`) for the newest-first list; `notifications_notifiable_read_index` (`notifiable_type`, `notifiable_id`, `read_at`) for the unread count.
+
+Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`, `new_sign_in` (data has no `task_ulid`), `standing_lowered` (data adds `reason` and `standing`).
 
 ## Trust
 

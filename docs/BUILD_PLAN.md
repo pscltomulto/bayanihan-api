@@ -20,7 +20,7 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 - PHP backed enums for every status/type column; cast them on the models.
 - Eloquent models with relations, casts (POINT columns via the spatial package), `$hidden` for private columns, soft deletes where documented, and a `ulid` column generated on create (override `uniqueIds()` so `id` stays the primary key).
 - DB-level protection: document (in a README section) the MySQL grants so the app user has no UPDATE/DELETE on `ledger_entries` and `admin_logs`.
-- Factories for every model. Seeders: categories, Bongao barangays with placeholder centers (mark TODO for real coordinates), all `settings` starting values, the platform system user + wallet, and one Owner admin from env vars.
+- Factories for every model. Seeders: categories, the barangays of Dumaguete City, Negros Oriental with placeholder centers (to be checked against the PSA list), all `settings` starting values, the platform system user + wallet, and one Owner admin from env vars.
 
 **Done when:** `php artisan migrate:fresh --seed` runs clean and a test asserts every table and key index exists.
 
@@ -68,7 +68,7 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 
 ## Phase 6 — Doing the work, jobs, chat, notifications
 
-- `POST /tasks/{ulid}/start` and `POST /tasks/{ulid}/proof` (1–4 photos, check-in location, distance, `checkin_flag` over 500 m, `auto_release_at` = +24 h).
+- `POST /tasks/{ulid}/start` (0–4 optional "before" photos) and `POST /tasks/{ulid}/proof` (1–4 "after" photos when the task's `proof_photos_required` is set, 0–4 otherwise; check-in location, distance, `checkin_flag` over 500 m, `auto_release_at` = +24 h).
 - `POST /tasks/{ulid}/confirm` → `WalletService::releaseToWorker`.
 - Jobs: `AutoReleaseTasks` (5 min), `ExpireTasks` (15 min), `SendPickReminders` (hourly), `HideTaskLocations` / chat lock (daily). All idempotent and safe to run twice.
 - Chat: `GET/POST /tasks/{ulid}/messages`, `POST /tasks/{ulid}/messages/read`; broadcast on private channel `task.{ulid}` via Reverb; channel authorization = poster or accepted worker.
