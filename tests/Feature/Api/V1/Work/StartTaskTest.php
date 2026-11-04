@@ -117,7 +117,7 @@ it('starts without a location: no distance, no point, and the check-in is flagge
 
 it('shows the check-in distances to the poster only, never coordinates', function () {
     $w = startWorld();
-    [$lat, $lng] = W::nearPin(120);
+    [$lat, $lng] = W::nearPin(120, 45);
     $started = W::start($w['worker'], $w['task'], ['lat' => $lat, 'lng' => $lng])->assertOk();
 
     $asPoster = W::show($w['poster'], $w['task'])->assertOk();

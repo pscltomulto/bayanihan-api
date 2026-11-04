@@ -207,7 +207,7 @@ it('updates the poster check-in with the proof distance and keeps a start flag e
     $w = proofWorld();
     DB::table('tasks')->where('id', $w['task']->id)->update(['checkin_flag' => true]);
     DB::table('task_locations')->where('task_id', $w['task']->id)->update(['start_distance_m' => 800]);
-    [$lat, $lng] = W::nearPin(60, 180);
+    [$lat, $lng] = W::nearPin(60, 225);
 
     $proof = W::proof($w['worker'], $w['task'], ['lat' => $lat, 'lng' => $lng])->assertOk();
 
