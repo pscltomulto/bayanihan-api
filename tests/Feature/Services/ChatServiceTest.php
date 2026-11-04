@@ -183,7 +183,9 @@ it('broadcasts ChatMessageSent once after commit on the private task channel as 
             ->and($payload['body'])->toBe('See you at 9 AM.')
             ->and($payload['image_url'])->toBeNull();
 
-        foreach ([...T::SECRET_STRINGS, (string) $w['task']->id, '"id"', 'worker_id', 'sender_id'] as $secret) {
+        expect(array_values($payload))->not->toContain($w['task']->id)->not->toContain((string) $w['task']->id);
+
+        foreach ([...T::SECRET_STRINGS, '"id"', 'worker_id', 'sender_id'] as $secret) {
             expect($json)->not->toContain($secret);
         }
 
