@@ -159,6 +159,8 @@ Many workers can apply to the same open task; the poster compares them side by s
 - One chat thread per task, opened after acceptance, between poster and accepted worker only.
 - Text and photos (one photo per message, re-encoded, served only by short-lived signed links to the two parties). Phone numbers (also spelled out or split across messages), links, emails and social handles are masked before the message is stored, to keep payments inside the app. Banned words block the message; borderline words and masked contacts are stored flagged for review.
 - Each pairing sees only its own messages: after a dropout the new worker starts a fresh thread and the released worker loses access. Sending stops 7 days after the task ends (`timers.chat_lock_days`); reading stays open.
+- Messages arrive live on one private channel per pairing (`task.{ulid}.{worker_ulid}`); the task detail gives the poster and the current worker its name as `chat_channel`, and a released worker is refused.
+- Chat photos are deleted 30 days after the task ends (`timers.chat_image_purge_days`); the message stays and shows as "image removed".
 - Chat stays readable to admins during a dispute.
 
 ### 5.6 Doing the work
@@ -311,7 +313,7 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | Admin console | Filament, inside the same Laravel app | Separate `admin` guard with two-factor sign-in |
 | Phone OTP | A Philippine SMS gateway such as Semaphore, or Firebase Auth for OTP only with the token verified by Laravel | Rate limits per number, device and IP |
 | Queue and scheduler | Redis + Laravel Horizon; scheduler runs every minute | Auto-release, expiry, reminders, payouts, image purge |
-| Real-time chat | Laravel Reverb (self-hosted) or Pusher | One private channel per task |
+| Real-time chat | Laravel Reverb (self-hosted) or Pusher | One private channel per pairing of poster and worker |
 | Push | Firebase Cloud Messaging, sent from Laravel | |
 | Files | S3-compatible object storage | ID images private, served by signed URLs |
 | Payments | PayMongo or Xendit | Every webhook stored in `payment_webhooks` first |
@@ -337,6 +339,7 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | `SendPickReminders` | Scheduler, hourly | Reminds posters 24 h after the first applicant and 6 h before the deadline |
 | `PaymentWebhookController` | Provider webhook | Verifies the signature, stores the event, credits a cash-in once |
 | `ProcessCashOut` | Queue job | Sends the payout; reverses the points if it fails |
+| `PurgeChatImages` | Scheduler, daily 03:00 Manila | Deletes chat photos 30 days after the task ended; the message stays |
 | `PurgeIdImages` | Scheduler, daily | Deletes ID and selfie images 90 days after review |
 
 **Running cost** at pilot scale is mainly one small VPS, object storage, SMS per OTP and payment provider fees; check current prices when choosing providers.

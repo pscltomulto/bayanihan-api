@@ -53,3 +53,31 @@ it('records the Phase 6 decisions in decision 0006', function () {
         ->toContain('FCM')
         ->toContain('chat_lock_days');
 });
+
+it('documents the per-pairing chat channel, chat_channel and the chat image purge (fix round 1)', function () {
+    $database = phase6Doc('docs/database.md');
+    $spec = phase6Doc('docs/spec.md');
+
+    expect($database)->toContain('task.{ulid}.{worker_ulid}')
+        ->toContain('chat_channel')
+        ->toContain('"chat_image_purge_days":30')
+        ->not->toContain('private channel `task.{ulid}`.');
+    expect($database)->toMatch('/\| `image_path` \| VARCHAR\(255\) \| Yes \| [^|\n]*chat_image_purge_days/');
+    expect($spec)->toContain('task.{ulid}.{worker_ulid}')
+        ->toContain('chat_channel')
+        ->toContain('chat_image_purge_days')
+        ->toContain('`PurgeChatImages`')
+        ->not->toContain('One private channel per task');
+    expect(phase6Doc('docs/BUILD_PLAN.md'))->toContain('task.{ulid}.{worker_ulid}')
+        ->not->toContain('private channel `task.{ulid}` via Reverb');
+});
+
+it('records fix round 1 in decision 0006', function () {
+    $decision = phase6Doc('docs/decisions/0006-phase-6-work-chat-notifications.md');
+
+    expect($decision)->toContain('## Fix round 1')
+        ->toContain('chat_image_purge_days')
+        ->toContain('task.{ulid}.{worker_ulid}')
+        ->toContain('withoutOverlapping')
+        ->toContain('suspended');
+});

@@ -70,3 +70,43 @@ To be applied to `docs/spec.md` and `docs/database.md` at the end of the phase (
 - New settings: `limits.max_proof_photos` 4, `timers.deadline_reminder_hours` 6, `timers.auto_release_warning_hours` 2.
 - The reminder timing (spec §5.4, §5.9).
 - Spec §1 and BUILD_PLAN Phase 1 name Dumaguete City, Negros Oriental (decision 0001 #3), not Bongao, Tawi-Tawi.
+
+## Fix round 1 (code and security review, 2026-11-04)
+
+### Owner decisions
+
+- **Chat images are purged 30 days after the task ends** (`completed_at` or `cancelled_at`). `PurgeChatImages` runs daily at 03:00 Manila next to `PurgeApplicationPhotos` and covers every pairing of the task, released ones included. New setting `timers.chat_image_purge_days` = 30: in `SettingSeeder`, and the migration `2026_11_05_100001_add_chat_image_purge_days_setting` adds it to an existing `timers` row (stored values kept) so a database seeded earlier gets it without a re-seed. The message row stays with `image_path` null: an `image` message with `image_url` null is what the app shows as "image removed", and its old signed URL answers 404. Only `completed` and `cancelled` tasks are purged, so a `disputed` task keeps its images. The job refuses to run when the setting is missing instead of reading it as 0 days.
+- **Open Reverb connections of closed or suspended accounts: accepted residual.** Channel auth refuses a closed account when it subscribes (and `RejectClosedAccount` deletes its tokens), but a socket that was already subscribed keeps hearing its pairing until it disconnects. A suspended account is still a party and keeps read access, over REST and the socket alike. No code.
+
+### Per-pairing chat channel
+
+The private channel is `task.{ulid}.{worker_ulid}`, one per pairing. It authorises only the poster and the task's current worker, and only when `worker_ulid` is that current worker; the old `task.{ulid}` channel no longer exists. `ChatMessageSent` broadcasts on the pairing of the message's `worker_id`, so a released worker's open socket stays on its old pairing, which carries no more messages, and never hears the next worker's chat. `TaskResource` gives the channel name as `chat_channel` to the poster and the current worker, null for anyone else and while the task has no worker.
+
+### Push
+
+- `NewSignIn` is queued after commit like the other notices, so the push no longer runs inside the sign-in transaction while the `users` row is locked.
+- The FCM token and send calls have a 5 s connect and 10 s overall timeout. `FcmChannel` reports a sender that throws (for example a missing credentials file) and goes on with the next device.
+- A device is deleted only for `UNREGISTERED` or a `message.token` field violation; a bare 404 is a reported failure. A 401 forgets the cached access token and retries.
+- A retry pushes only the devices that failed: the channel keeps the ids of the devices already done in the cache (`push:done:{notification id}:{user id}`, one day), because a retried job unserializes the notification as first queued.
+- In production the app refuses to boot with a `PUSH_DRIVER` other than `fcm` or an `FCM_CREDENTIALS` file that is missing or unreadable.
+
+### Jobs and limits
+
+- `HideTaskLocations` reads its candidates without locks and sets `hidden_at` with a batched `UPDATE task_locations SET hidden_at = CASE … WHERE task_id IN (…) AND hidden_at IS NULL`. A JOIN UPDATE would lock `tasks` rows ahead of `task_locations`, against the lock order above.
+- `PruneNotifications` reads up to 1,000 old ids, then deletes them by id.
+- `PurgeApplicationPhotos` (and `PurgeChatImages`) fall back to one delete per file when the bulk delete fails, drop the rows whose file is gone and report the rest for the next run.
+- `SendAutoReleaseWarnings` and `SendPickReminders` stamp and notify in one transaction, so a notice that fails before commit leaves the stamp unset.
+- A masked proof note is cut to 300 characters (`TaskService::PROOF_NOTE_MAX`, also the request limit), as the chat cuts its body at 1,000.
+
+### Accepted residuals
+
+- Live sockets of closed or suspended accounts (owner decision above).
+- `Schedule::job(...)->withoutOverlapping()` guards only the dispatch; the job runs later on a queue worker, so two runs can overlap. Every scheduled job is safe to overlap: atomic stamps, `IS NULL` guards and idempotent deletes.
+- The reminder notice is pushed to the queue after the stamp commits; if that queue push itself fails, the stamp stays and that one reminder is lost.
+- `markRead` racing the first unread message can lose at most one in-app `new_message` row; the push is still sent.
+- The masked chat body is cut at 1,000 characters, which can cut a placeholder such as `[number hidden]` at the very end; nothing leaks.
+- Chat message ulids stay uppercase, as generated.
+
+### Recorded, not changed this round
+
+The redundant `notifications` morphs index, a REVIEW flag for proof notes, a `ConfirmTaskRequest`, splitting the work methods out of `TaskService`, the order of the chat lock and party checks, and the migration `down()` notes. Deploy note: the `proofs`, `chat` and `applications` disks are local in development and must be private S3 disks in production.

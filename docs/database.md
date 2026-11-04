@@ -263,7 +263,7 @@ Starting values:
 | --- | --- |
 | `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
 | `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4}` |
-| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
 
@@ -419,7 +419,7 @@ Questions before acceptance; closed once the task is assigned.
 
 ## Chat and notifications
 
-Chat is one thread per task, between the poster and the accepted worker, and becomes read-only 7 days after the task ends. New messages are pushed live over Laravel Reverb (or Pusher) on a private channel `task.{ulid}`.
+Chat is one thread per task, between the poster and the accepted worker, and becomes read-only 7 days after the task ends. New messages are pushed live over Laravel Reverb (or Pusher) on one private channel per pairing, `task.{ulid}.{worker_ulid}`, authorised for the poster and the current worker only; the task detail gives those two its name as `chat_channel`. Chat images are deleted `timers.chat_image_purge_days` (30) after the task ends.
 
 ### `chat_messages`
 
@@ -432,7 +432,7 @@ Chat is one thread per task, between the poster and the accepted worker, and bec
 | `sender_id` | FK → users | Yes | Null for system messages ("Worker started the task") |
 | `type` | VARCHAR(16) | | `text`, `image`, `system` |
 | `body` | VARCHAR(1000) | Yes | Phone numbers (also split across the sender's messages), links, emails and handles masked before storage; banned words are refused |
-| `image_path` | VARCHAR(255) | Yes | |
+| `image_path` | VARCHAR(255) | Yes | Private `chat` disk; set to null when `PurgeChatImages` deletes the file `timers.chat_image_purge_days` (30) after the task ends; the row stays and shows as an image message without a url |
 | `flagged` | BOOLEAN | | A contact was masked or a review word found |
 | `created_at` | TIMESTAMP | | |
 

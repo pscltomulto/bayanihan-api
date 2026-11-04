@@ -71,7 +71,7 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 - `POST /tasks/{ulid}/start` (0–4 optional "before" photos) and `POST /tasks/{ulid}/proof` (1–4 "after" photos when the task's `proof_photos_required` is set, 0–4 otherwise; check-in location, distance, `checkin_flag` over 500 m, `auto_release_at` = +24 h).
 - `POST /tasks/{ulid}/confirm` → `WalletService::releaseToWorker`.
 - Jobs: `AutoReleaseTasks` (5 min), `ExpireTasks` (15 min), `SendPickReminders` (hourly), `HideTaskLocations` / chat lock (daily). All idempotent and safe to run twice.
-- Chat: `GET/POST /tasks/{ulid}/messages`, `POST /tasks/{ulid}/messages/read`; broadcast on private channel `task.{ulid}` via Reverb; channel authorization = poster or accepted worker.
+- Chat: `GET/POST /tasks/{ulid}/messages`, `POST /tasks/{ulid}/messages/read`; broadcast on the per-pairing private channel `task.{ulid}.{worker_ulid}` via Reverb (named to the two parties as `chat_channel`); channel authorization = poster or current worker, for the current pairing only. `PurgeChatImages` (daily) deletes chat photos 30 days after the task ends.
 - Notifications: database + FCM for every `kind` listed in `docs/database.md`; `GET /me/notifications`, `POST /me/notifications/read`.
 
 **Done when:** a full end-to-end test posts a task, applies, accepts, starts, submits proof, and auto-releases, with correct balances.
