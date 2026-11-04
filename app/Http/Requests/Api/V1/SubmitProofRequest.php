@@ -31,11 +31,14 @@ class SubmitProofRequest extends FormRequest
      */
     public function rules(): array
     {
+        $task = $this->route('task');
+        $required = $task instanceof Task && $task->proof_photos_required;
+
         return [
             'note' => ['nullable', 'string', ...$this->textRules(), 'max:300'],
             'lat' => ['nullable', 'required_with:lng', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'required_with:lat', 'numeric', 'between:-180,180'],
-            'photos' => [Rule::requiredIf($this->task()->proof_photos_required), 'array', 'min:'.($this->task()->proof_photos_required ? 1 : 0), 'max:'.(int) Settings::get('limits.max_proof_photos')],
+            'photos' => [Rule::requiredIf($required), 'array', 'min:'.($required ? 1 : 0), 'max:'.(int) Settings::get('limits.max_proof_photos')],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ];
     }
