@@ -110,3 +110,18 @@ The private channel is `task.{ulid}.{worker_ulid}`, one per pairing. It authoris
 ### Recorded, not changed this round
 
 The redundant `notifications` morphs index, a REVIEW flag for proof notes, a `ConfirmTaskRequest`, splitting the work methods out of `TaskService`, the order of the chat lock and party checks, and the migration `down()` notes. Deploy note: the `proofs`, `chat` and `applications` disks are local in development and must be private S3 disks in production.
+
+## Fix round 2 (re-review of fix round 1, 2026-11-04)
+
+### Changes
+
+- **A soft-deleted worker still names its pairing.** `ChatMessageSent`, the `task.{ulid}.{worker_ulid}` channel auth and `TaskResource` (`chat_channel`) read the pairing worker's ulid including soft-deleted users, so a worker deleted while assigned no longer makes the poster's message, or the auto-release system message, throw after commit. The party check is unchanged: the deleted worker's token no longer authenticates, and a closed account is still refused.
+- **A disputed task keeps its chat images** past `timers.chat_image_purge_days`, whatever its `completed_at` or `cancelled_at`; a test now covers it (no code change).
+- **A queue outage never fails a committed sign-in.** `AuthService::signIn` queues `NewSignIn` after commit inside `rescue()`, so a queue push that throws is reported and the sign-in still answers 200 with its token. That one sign-in notice is lost.
+
+### Accepted residuals
+
+- A non-HTTP error inside the FCM access-token fetch (for example a cache blip) makes the send FAILED, not RETRY.
+- FCM 403 `SENDER_ID_MISMATCH` is reported as a failure; the device is not treated as gone.
+- If the done-device cache entry is lost, a retry pushes every device of the notification again.
+- The chat-image purge does not wait for an open report on the task; revisit with the reports queue in Phase 7.
