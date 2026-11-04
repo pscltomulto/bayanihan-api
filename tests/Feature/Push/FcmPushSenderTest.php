@@ -186,3 +186,41 @@ it('calls both Google endpoints with a 5 second connect timeout and a 10 second 
             'fcm.googleapis.com' => [5, 10],
         ]);
 });
+
+/**
+ * Replace the beforeEach fakes with these send responses.
+ *
+ * @param  list<mixed>  $sends
+ */
+function refakeFcm(array $sends): void
+{
+    Http::swap(new Factory(app('events')));
+    P::fake($sends);
+}
+
+it('treats a bare 404 without an UNREGISTERED code as a failure, not a gone token', function () {
+    refakeFcm([Http::response(['error' => ['code' => 404, 'message' => 'Requested entity was not found.', 'status' => 'NOT_FOUND']], 404)]);
+
+    $result = fcmSender()->send(Device::factory()->create(), chatPush());
+
+    expect($result->status)->toBe(PushResult::FAILED)
+        ->and($result->reason)->toContain('404');
+});
+
+it('treats a 404 with errorCode UNREGISTERED as a gone token', function () {
+    refakeFcm([P::unregistered()]);
+
+    expect(fcmSender()->send(Device::factory()->create(), chatPush())->status)->toBe(PushResult::TOKEN_GONE);
+});
+
+it('forgets the cached access token on a 401 and asks for a retry', function () {
+    refakeFcm([Http::response(['error' => ['code' => 401, 'message' => 'Request had invalid authentication credentials.', 'status' => 'UNAUTHENTICATED']], 401)]);
+    $sender = fcmSender();
+
+    $result = $sender->send(Device::factory()->create(), chatPush());
+    $sender->send(Device::factory()->create(), chatPush());
+
+    expect($result->status)->toBe(PushResult::RETRY)
+        ->and(P::tokenCalls())->toHaveCount(2)
+        ->and(P::sends())->toHaveCount(2);
+});

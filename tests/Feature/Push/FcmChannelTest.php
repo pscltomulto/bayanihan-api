@@ -10,6 +10,7 @@ use App\Services\Push\PushResult;
 use App\Services\Push\PushSender;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Support\PushFixtures as P;
 
@@ -175,4 +176,15 @@ it('reports a missing credentials file instead of throwing', function () {
     expect(P::sends())->toBe([])
         ->and(Device::query()->where('user_id', $user->id)->count())->toBe(1);
     Exceptions::assertReported(RuntimeException::class);
+});
+
+it('keeps a device on a bare 404 and reports it', function () {
+    Exceptions::fake();
+    P::fake([Http::response(['error' => ['code' => 404, 'message' => 'Requested entity was not found.', 'status' => 'NOT_FOUND']], 404)]);
+    [$user] = userWithDevices(1);
+
+    app(FcmChannel::class)->send($user, pushNotice());
+
+    expect(Device::query()->where('user_id', $user->id)->count())->toBe(1);
+    Exceptions::assertReported(fn (RuntimeException $e) => str_contains($e->getMessage(), 'FCM 404'));
 });

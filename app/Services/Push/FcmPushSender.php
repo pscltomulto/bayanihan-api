@@ -34,6 +34,12 @@ class FcmPushSender implements PushSender
             return PushResult::sent();
         }
 
+        if ($response->status() === 401) {
+            $this->accessToken->forget();
+
+            return PushResult::retry('FCM 401');
+        }
+
         if ($response->status() === 429 || $response->serverError()) {
             return PushResult::retry("FCM {$response->status()}");
         }
@@ -70,10 +76,6 @@ class FcmPushSender implements PushSender
 
     private function tokenIsGone(Response $response): bool
     {
-        if ($response->status() === 404) {
-            return true;
-        }
-
         foreach ((array) $response->json('error.details', []) as $detail) {
             if (! is_array($detail)) {
                 continue;

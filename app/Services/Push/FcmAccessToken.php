@@ -24,7 +24,7 @@ class FcmAccessToken
     public function get(): string
     {
         $account = $this->account();
-        $cacheKey = 'push:fcm:access-token:'.sha1($account['client_email']);
+        $cacheKey = $this->cacheKey($account);
         $cached = Cache::get($cacheKey);
 
         if (is_string($cached) && $cached !== '') {
@@ -49,6 +49,19 @@ class FcmAccessToken
         }
 
         return $token;
+    }
+
+    public function forget(): void
+    {
+        Cache::forget($this->cacheKey($this->account()));
+    }
+
+    /**
+     * @param  array{client_email: string, private_key: string}  $account
+     */
+    private function cacheKey(array $account): string
+    {
+        return 'push:fcm:access-token:'.sha1($account['client_email']);
     }
 
     /**
