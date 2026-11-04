@@ -112,12 +112,33 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Without this a missing push setup only shows when the first notice fails
+     * in a queue worker; failing the boot surfaces it at deploy.
+     */
+    private function guardProductionPush(): void
+    {
+        if (config('bayanihan.push.driver') !== 'fcm') {
+            throw new RuntimeException('PUSH_DRIVER must be fcm in production.');
+        }
+
+        $credentials = config('bayanihan.push.fcm.credentials');
+
+        if (! is_string($credentials) || ! is_file($credentials) || ! is_readable($credentials)) {
+            throw new RuntimeException('FCM_CREDENTIALS must be a readable file in production.');
+        }
+    }
+
+    /**
      * Bootstrap any application services.
      */
     public function boot(): void
     {
         if ($this->app->isProduction() && config('app.debug')) {
             throw new RuntimeException('APP_DEBUG must be false in production.');
+        }
+
+        if ($this->app->isProduction()) {
+            $this->guardProductionPush();
         }
 
         // Read here rather than in bootstrap/app.php so it works with a cached config.
