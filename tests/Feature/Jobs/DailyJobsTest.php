@@ -10,6 +10,7 @@ use App\Models\Task;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -208,6 +209,31 @@ it('changes nothing when the purge runs a second time', function () {
     expect(ApplicationPhoto::query()->orderBy('id')->pluck('path')->all())->toBe($rows)
         ->and(Storage::disk('applications')->allFiles())->toBe($files)
         ->and($rows)->toHaveCount(2);
+});
+
+it('deletes per file when the bulk delete fails, removes the rows whose file is gone and reports the rest', function () {
+    Exceptions::fake();
+    $old = taskWithApplicationPhotos(8);
+    [$deletable, $stuck] = $old['paths'];
+    $disk = Storage::disk('applications');
+    $failing = Mockery::mock($disk)->makePartial();
+    $failing->shouldReceive('delete')->andReturnUsing(function (string|array $paths) use ($disk, $stuck): bool {
+        $ok = true;
+
+        foreach ((array) $paths as $path) {
+            $ok = $path === $stuck ? false : $disk->delete($path) && $ok;
+        }
+
+        return $ok;
+    });
+    Storage::set('applications', $failing);
+
+    runDaily(new PurgeApplicationPhotos);
+
+    expect(ApplicationPhoto::query()->where('application_id', $old['application']->id)->pluck('path')->all())->toBe([$stuck]);
+    $disk->assertMissing($deletable);
+    $disk->assertExists($stuck);
+    Exceptions::assertReported(fn (RuntimeException $e) => str_contains($e->getMessage(), 'application photo'));
 });
 
 // --- PruneNotifications -------------------------------------------------------------
