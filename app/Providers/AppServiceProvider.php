@@ -140,6 +140,17 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(60)->by('application-photos:'.($application instanceof Application ? $application->ulid : (string) $application).'|'.$request->ip());
         });
+        RateLimiter::for('chat-messages', fn (Request $request) => Limit::perMinute(30)->by('chat-messages:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('chat-images', fn (Request $request) => $request->hasFile('image')
+            ? Limit::perHour(20)->by('chat-images:'.$request->user()?->getAuthIdentifier())
+            : Limit::none());
+        RateLimiter::for('chat-reads', fn (Request $request) => Limit::perMinute(120)->by('chat-reads:'.$request->user()?->getAuthIdentifier()));
+        // The signed work and chat photo routes have no user, so the limit is per task and address.
+        RateLimiter::for('work-photos', function (Request $request) {
+            $task = $request->route('task');
+
+            return Limit::perMinute(60)->by('work-photos:'.($task instanceof Task ? $task->ulid : (string) $task).'|'.$request->ip());
+        });
         RateLimiter::for('notification-reads', fn (Request $request) => Limit::perMinute(60)->by('notification-reads:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 

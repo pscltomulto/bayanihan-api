@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskMessageController;
 use App\Http\Controllers\Api\V1\TaskPhotoController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VerificationController;
@@ -28,6 +29,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     // No auth: the temporary signed URL is the permission (decision 0005 #10).
     Route::get('applications/{application}/photos/{sort}', [ApplicationPhotoController::class, 'show'])
         ->whereUlid('application')->whereNumber('sort')->middleware(['signed', 'throttle:application-photos'])->name('applications.photos.show');
+    Route::get('tasks/{task}/messages/{message}/image', [TaskMessageController::class, 'image'])
+        ->whereUlid('task')->whereUlid('message')->middleware(['signed', 'throttle:work-photos'])->name('tasks.messages.image');
 
     Route::middleware(['auth:sanctum', RejectClosedAccount::class, TouchLastActive::class])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');
@@ -49,6 +52,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me/notifications', [MeNotificationController::class, 'index'])->name('me.notifications.index');
         Route::post('me/notifications/read', [MeNotificationController::class, 'read'])
             ->middleware('throttle:notification-reads')->name('me.notifications.read');
+        Route::get('tasks/{task}/messages', [TaskMessageController::class, 'index'])->whereUlid('task')->name('tasks.messages.index');
+        Route::post('tasks/{task}/messages/read', [TaskMessageController::class, 'read'])
+            ->whereUlid('task')->middleware('throttle:chat-reads')->name('tasks.messages.read');
 
         // Suspended users are read-only (decision 0003 #2).
         Route::middleware(EnsureUserIsActive::class)->group(function () {
@@ -81,6 +87,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('application')->middleware('throttle:application-decisions')->name('applications.accept');
             Route::post('applications/{application}/messages', [ApplicationController::class, 'storeMessage'])
                 ->whereUlid('application')->middleware('throttle:application-messages')->name('applications.messages.store');
+            Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
+                ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');
         });
     });
 });
