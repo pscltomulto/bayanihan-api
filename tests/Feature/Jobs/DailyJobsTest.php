@@ -278,6 +278,27 @@ it('prunes more than one batch of 1000', function () {
     expect(DB::table('notifications')->count())->toBe(1);
 });
 
+it('picks the old ids with a plain read and deletes them by primary key', function () {
+    $user = User::factory()->create();
+    $old = [agedNotice($user, 91), agedNotice($user, 120)];
+    $kept = agedNotice($user, 10);
+    $queries = [];
+    DB::listen(function ($query) use (&$queries) {
+        $queries[] = strtolower($query->sql);
+    });
+
+    runDaily(new PruneNotifications);
+
+    $deletes = array_values(array_filter($queries, fn (string $sql) => str_starts_with(ltrim($sql), 'delete')));
+    expect($deletes)->toHaveCount(1)
+        ->and($deletes[0])->toMatch('/^delete from `notifications` where `id` in \(\?, \?\)$/')
+        ->and(DB::table('notifications')->pluck('id')->all())->toBe([$kept]);
+
+    foreach ($queries as $sql) {
+        expect($sql)->not->toContain('for update')->and($sql)->not->toContain('for share');
+    }
+});
+
 it('changes nothing when the prune runs a second time', function () {
     $user = User::factory()->create();
     agedNotice($user, 91);
