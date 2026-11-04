@@ -77,6 +77,14 @@ class TaskResource extends JsonResource
             }),
             'cancel_reason' => $this->when($isPoster, fn () => $task->cancel_reason?->value),
             'cancelled_at' => $this->when($isPoster, fn () => $task->cancelled_at?->toIso8601ZuluString()),
+            'proof_photos_required' => $task->proof_photos_required,
+            'started_at' => $task->started_at?->toIso8601ZuluString(),
+            'proof_submitted_at' => $task->proof_submitted_at?->toIso8601ZuluString(),
+            'auto_release_at' => $task->auto_release_at?->toIso8601ZuluString(),
+            'completed_at' => $task->completed_at?->toIso8601ZuluString(),
+            'completed_by' => $task->completed_by?->value,
+            'work' => null,
+            'checkin' => $this->when($isPoster, null),
             'created_at' => $task->created_at?->toIso8601ZuluString(),
         ];
     }

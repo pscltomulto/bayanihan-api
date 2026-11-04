@@ -71,7 +71,7 @@ class TaskService
      * Post a task and lock its points in escrow, all or nothing (decision 0004).
      * Returns the task and whether it was created now (false: the key was replayed).
      *
-     * @param  array{title: string, description: string, category: string, points: int, deadline_at: string, lat: float|int|string, lng: float|int|string, location_source: string, landmark?: string|null, address_text?: string|null, barangay?: string|null}  $data  validated request fields
+     * @param  array{title: string, description: string, category: string, points: int, deadline_at: string, lat: float|int|string, lng: float|int|string, location_source: string, landmark?: string|null, address_text?: string|null, barangay?: string|null, proof_photos_required?: bool|int|string}  $data  validated request fields
      * @return array{0: Task, 1: bool}
      */
     public function create(User $poster, array $data, string $createKey): array
@@ -128,7 +128,7 @@ class TaskService
                 'status' => TaskStatus::Open,
                 'moderation' => $verdict->action === ModerationResult::REVIEW ? TaskModeration::Held : TaskModeration::Clean,
                 'standing_band' => StandingService::band((int) UserStats::query()->whereKey($poster->id)->valueOrFail('standing')),
-                'proof_photos_required' => false,
+                'proof_photos_required' => (bool) ($data['proof_photos_required'] ?? false),
                 'version' => 0,
                 'create_key' => $createKey,
             ]);
@@ -140,6 +140,8 @@ class TaskService
                 'landmark' => $fields['landmark'],
                 'address_text' => $fields['address_text'],
             ])->save();
+
+            UserStats::query()->whereKey($poster->id)->increment('tasks_posted');
 
             $this->wallets->lockForTask($task);
             $this->standing->scheduleBandRefresh($poster->id);

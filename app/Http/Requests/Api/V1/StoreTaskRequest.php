@@ -36,6 +36,7 @@ class StoreTaskRequest extends FormRequest
             'landmark' => ['nullable', 'string', ...$text, 'max:120'],
             'address_text' => ['nullable', 'string', ...$text, 'max:200'],
             'barangay' => ['nullable', 'string', 'max:64'],
+            'proof_photos_required' => ['sometimes', 'boolean'],
         ];
     }
 
