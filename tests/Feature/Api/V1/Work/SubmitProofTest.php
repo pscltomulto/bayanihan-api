@@ -8,6 +8,8 @@ use App\Models\ModerationWord;
 use App\Models\Task;
 use App\Models\TaskPhoto;
 use App\Models\User;
+use App\Services\ContactMasker;
+use App\Services\TaskService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -155,6 +157,20 @@ it('masks a phone in the note and stores only the masked note', function () {
     expect($w['task']->fresh()->proof_note)->toBe('Tapos na po. Text [number hidden] kung may problema.')
         ->and($response->json('data.work.note'))->toBe('Tapos na po. Text [number hidden] kung may problema.')
         ->and((string) $response->getContent())->not->toContain('1234');
+});
+
+it('cuts a masked note that grew past 300 characters back to 300', function () {
+    $w = proofWorld();
+    $note = str_repeat('a@b.ph ', 42).'salama';
+
+    expect(mb_strlen($note))->toBe(300);
+
+    proofNear($w['worker'], $w['task'], ['note' => $note])->assertOk();
+
+    $stored = (string) $w['task']->fresh()->proof_note;
+    expect(mb_strlen($stored))->toBe(TaskService::PROOF_NOTE_MAX)
+        ->and($stored)->toStartWith(ContactMasker::EMAIL)
+        ->and($stored)->not->toContain('a@b.ph');
 });
 
 it('refuses a note with a block word with 422 CONTENT_BLOCKED on note, storing nothing and leaving no file', function () {

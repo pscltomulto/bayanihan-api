@@ -64,6 +64,8 @@ class TaskService
 
     public const LOCAL_TIMEZONE = 'Asia/Manila';
 
+    public const PROOF_NOTE_MAX = 300;
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly FeeCalculator $fees,
@@ -465,7 +467,7 @@ class TaskService
                         throw new ContentBlocked(['note']);
                     }
 
-                    $note = $this->masker->mask($note);
+                    $note = mb_substr($this->masker->mask($note), 0, self::PROOF_NOTE_MAX);
                 }
 
                 [$point, $distance, $flagged] = $this->checkin($location, $checkin);

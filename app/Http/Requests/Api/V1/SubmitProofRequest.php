@@ -5,6 +5,7 @@ namespace App\Http\Requests\Api\V1;
 use App\Http\Requests\Api\V1\Concerns\ChecksFreeText;
 use App\Http\Requests\Api\V1\Concerns\ReadsViewerLocation;
 use App\Models\Task;
+use App\Services\TaskService;
 use App\Support\Settings;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,7 +36,7 @@ class SubmitProofRequest extends FormRequest
         $required = $task instanceof Task && $task->proof_photos_required;
 
         return [
-            'note' => ['nullable', 'string', ...$this->textRules(), 'max:300'],
+            'note' => ['nullable', 'string', ...$this->textRules(), 'max:'.TaskService::PROOF_NOTE_MAX],
             'lat' => ['nullable', 'required_with:lng', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'required_with:lat', 'numeric', 'between:-180,180'],
             'photos' => [Rule::requiredIf($required), 'array', 'min:'.($required ? 1 : 0), 'max:'.(int) Settings::get('limits.max_proof_photos')],
