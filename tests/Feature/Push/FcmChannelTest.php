@@ -5,6 +5,9 @@ use App\Models\Device;
 use App\Models\User;
 use App\Notifications\Channels\FcmChannel;
 use App\Notifications\TaskNotice;
+use App\Services\Push\PushMessage;
+use App\Services\Push\PushResult;
+use App\Services\Push\PushSender;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
@@ -128,4 +131,48 @@ it('retries the queued notification 3 times with a 10 then 60 second backoff', f
 
     expect($notice->tries)->toBe(3)
         ->and($notice->backoff())->toBe([10, 60]);
+});
+
+it('reports a sender that throws, keeps the device, still sends to the other devices and does not throw', function () {
+    Exceptions::fake();
+    [$user, $devices] = userWithDevices(2);
+    $sender = new class($devices[0]->id) implements PushSender
+    {
+        /** @var list<int> */
+        public array $tried = [];
+
+        public function __construct(private readonly int $failingDeviceId) {}
+
+        public function send(Device $device, PushMessage $message): PushResult
+        {
+            $this->tried[] = $device->id;
+
+            if ($device->id === $this->failingDeviceId) {
+                throw new RuntimeException('Connection reset by peer');
+            }
+
+            return PushResult::sent();
+        }
+    };
+    app()->instance(PushSender::class, $sender);
+
+    app(FcmChannel::class)->send($user, pushNotice());
+
+    expect($sender->tried)->toBe([$devices[0]->id, $devices[1]->id])
+        ->and(Device::query()->where('user_id', $user->id)->count())->toBe(2);
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'Connection reset by peer');
+});
+
+it('reports a missing credentials file instead of throwing', function () {
+    Exceptions::fake();
+    P::fake();
+    config(['bayanihan.push.fcm.credentials' => storage_path('framework/testing/missing-fcm.json')]);
+    app()->forgetInstance(PushSender::class);
+    [$user] = userWithDevices(1);
+
+    app(FcmChannel::class)->send($user, pushNotice());
+
+    expect(P::sends())->toBe([])
+        ->and(Device::query()->where('user_id', $user->id)->count())->toBe(1);
+    Exceptions::assertReported(RuntimeException::class);
 });

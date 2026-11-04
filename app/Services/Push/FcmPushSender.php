@@ -22,6 +22,8 @@ class FcmPushSender implements PushSender
     {
         try {
             $response = Http::withToken($this->accessToken->get())
+                ->connectTimeout(5)
+                ->timeout(10)
                 ->acceptJson()
                 ->post("https://fcm.googleapis.com/v1/projects/{$this->projectId}/messages:send", ['message' => $this->payload($device, $message)]);
         } catch (ConnectionException|RequestException $e) {

@@ -5,7 +5,10 @@ use App\Services\Push\FakePushSender;
 use App\Services\Push\FcmPushSender;
 use App\Services\Push\LogPushSender;
 use App\Services\Push\PushMessage;
+use App\Services\Push\PushResult;
 use App\Services\Push\PushSender;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -162,4 +165,24 @@ it('refuses an unknown push driver', function () {
     config(['bayanihan.push.driver' => 'carrier-pigeon']);
 
     expect(fn () => fcmSender())->toThrow(InvalidArgumentException::class);
+});
+
+it('calls both Google endpoints with a 5 second connect timeout and a 10 second timeout', function () {
+    $options = [];
+    Http::swap(new Factory(app('events')));
+    Http::fake(function (Request $request, array $requestOptions) use (&$options) {
+        $options[parse_url($request->url(), PHP_URL_HOST)] = [$requestOptions['connect_timeout'] ?? null, $requestOptions['timeout'] ?? null];
+
+        return str_starts_with($request->url(), P::TOKEN_URL)
+            ? Http::response(['access_token' => P::ACCESS_TOKEN, 'expires_in' => 3600])
+            : Http::response(['name' => 'projects/'.P::PROJECT.'/messages/0:1']);
+    });
+
+    $result = fcmSender()->send(Device::factory()->create(), chatPush());
+
+    expect($result->status)->toBe(PushResult::SENT)
+        ->and($options)->toBe([
+            'oauth2.googleapis.com' => [5, 10],
+            'fcm.googleapis.com' => [5, 10],
+        ]);
 });

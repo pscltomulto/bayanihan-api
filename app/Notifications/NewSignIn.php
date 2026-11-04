@@ -6,17 +6,26 @@ use App\Enums\NotificationKind;
 use App\Notifications\Channels\FcmChannel;
 use App\Services\Push\Pushable;
 use App\Services\Push\PushMessage;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
 /**
  * Tells an existing user their account was just signed in, so a recycled SIM
  * taking over the number gets noticed (decision 0003, A).
  */
-class NewSignIn extends Notification implements Pushable
+class NewSignIn extends Notification implements Pushable, ShouldQueue
 {
+    use Queueable;
+
     public const BODY = "Your account was just signed in on a new device. If this wasn't you, sign out of all devices.";
 
-    public function __construct(private readonly string $tokenName) {}
+    public int $tries = 3;
+
+    public function __construct(private readonly string $tokenName)
+    {
+        $this->afterCommit();
+    }
 
     /**
      * @return list<string>
@@ -24,6 +33,14 @@ class NewSignIn extends Notification implements Pushable
     public function via(object $notifiable): array
     {
         return ['database', FcmChannel::class];
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [10, 60];
     }
 
     public function databaseType(object $notifiable): string

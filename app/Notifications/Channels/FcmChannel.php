@@ -10,12 +10,13 @@ use App\Services\Push\PushSender;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 use RuntimeException;
+use Throwable;
 
 /**
  * Sends a notification's push to each of the user's devices. A token FCM
  * reports as gone deletes its device; a retryable failure of a queued
  * notification throws once every device was tried, so the job is retried;
- * anything else is reported and never thrown.
+ * anything else, a sender that throws included, is reported and never thrown.
  */
 class FcmChannel
 {
@@ -37,7 +38,13 @@ class FcmChannel
         $retry = null;
 
         foreach ($devices as $device) {
-            $result = $sender->send($device, $message);
+            try {
+                $result = $sender->send($device, $message);
+            } catch (Throwable $e) {
+                report($e);
+
+                continue;
+            }
 
             match ($result->status) {
                 PushResult::TOKEN_GONE => $device->delete(),

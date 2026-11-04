@@ -31,7 +31,7 @@ class FcmAccessToken
             return $cached;
         }
 
-        $response = Http::asForm()->post(self::TOKEN_URL, [
+        $response = Http::asForm()->connectTimeout(5)->timeout(10)->post(self::TOKEN_URL, [
             'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
             'assertion' => $this->jwt($account),
         ])->throw();
