@@ -92,6 +92,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('application')->middleware('throttle:application-messages')->name('applications.messages.store');
             Route::post('tasks/{task}/start', [TaskController::class, 'start'])
                 ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.start');
+            Route::post('tasks/{task}/proof', [TaskController::class, 'proof'])
+                ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.proof');
             Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
                 ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');
         });

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ShowTaskRequest;
 use App\Http\Requests\Api\V1\StartTaskRequest;
 use App\Http\Requests\Api\V1\StoreTaskRequest;
+use App\Http\Requests\Api\V1\SubmitProofRequest;
 use App\Http\Requests\Api\V1\TaskFeedRequest;
 use App\Http\Requests\Api\V1\TaskQuoteRequest;
 use App\Http\Requests\Api\V1\WithdrawFromTaskRequest;
@@ -271,5 +272,45 @@ class TaskController extends Controller
         $checkin = $origin === null ? null : ['lat' => $origin->latitude, 'lng' => $origin->longitude];
 
         return new TaskResource($tasks->start($worker, $task, $checkin, $request->photos()));
+    }
+
+    /**
+     * Report the work done
+     *
+     * The worker's "Report": the started task waits for the poster, and the
+     * points release to the worker timers.auto_release_hours (24) later unless
+     * the poster confirms sooner. When the poster asked for photos, 1 to 4
+     * after photos are required; otherwise 0 to 4. The note is shown to the
+     * poster with phone numbers, links and emails hidden. lat and lng (both or
+     * neither) check in again like at the start. Sending it again after it went
+     * through returns the task and keeps none of the new photos.
+     *
+     * @group Work
+     *
+     * @authenticated
+     *
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @bodyParam note string At most 300 characters. Example: Tapos na po, malinis na ang kotse.
+     * @bodyParam lat number Your latitude, sent together with lng. Example: 9.30695
+     * @bodyParam lng number Your longitude, sent together with lat. Example: 123.30874
+     * @bodyParam photos file[] 1 to 4 (or 0 to 4 when not required) JPEG, PNG or WebP images, 5 MB each.
+     *
+     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "proof_submitted", "my_role": "worker", "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": "2026-10-28T03:00:00Z", "auto_release_at": "2026-10-29T03:00:00Z", "completed_at": null, "completed_by": null, "proof_photos_required": true, "work": {"note": "Tapos na po, malinis na ang kotse.", "before_photos": [], "after_photos": [{"url": "https://api.bayanihan.ph/api/v1/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/work-photos/after/0?expires=1761622200&signature=9b2e", "sort": 0}]}}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "Only the worker of a started task can report it done.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
+     * @response 422 {"message": "This task needs at least one photo of the finished work.", "code": "VALIDATION_FAILED", "errors": {"photos": ["This task needs at least one photo of the finished work."]}}
+     * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["note"]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function proof(SubmitProofRequest $request, Task $task, TaskService $tasks): TaskResource
+    {
+        /** @var User $worker */
+        $worker = $request->user();
+        $origin = $request->origin();
+        $checkin = $origin === null ? null : ['lat' => $origin->latitude, 'lng' => $origin->longitude];
+
+        return new TaskResource($tasks->submitProof($worker, $task, $request->note(), $checkin, $request->photos()));
     }
 }

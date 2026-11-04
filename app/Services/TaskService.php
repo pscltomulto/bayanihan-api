@@ -61,6 +61,8 @@ class TaskService
 
     public const WORK_DISK = 'proofs';
 
+    public const LOCAL_TIMEZONE = 'Asia/Manila';
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly FeeCalculator $fees,
@@ -68,6 +70,7 @@ class TaskService
         private readonly ModerationFilter $moderation,
         private readonly StandingService $standing,
         private readonly ChatService $chat,
+        private readonly ContactMasker $masker,
     ) {}
 
     /**
@@ -371,6 +374,85 @@ class TaskService
         }
 
         if (! $started) {
+            $this->deleteWorkPhotos($paths);
+        }
+
+        return $task;
+    }
+
+    /**
+     * The worker reports the work done (in_progress -> proof_submitted) with
+     * an optional masked note, a second check-in and the after photos: 1 to
+     * limits.max_proof_photos when the poster asked for photos, else 0 to that.
+     * The points release to the worker timers.auto_release_hours later unless
+     * the poster confirms sooner. A repeat by the same worker answers the task
+     * and keeps none of the new photos.
+     *
+     * @param  array{lat: float|int|string, lng: float|int|string}|null  $checkin
+     * @param  list<UploadedFile>  $afterPhotos
+     */
+    public function submitProof(User $worker, Task $task, ?string $note, ?array $checkin, array $afterPhotos): Task
+    {
+        $paths = $this->storeWorkPhotos($task, 'after', 'photos', $afterPhotos);
+
+        try {
+            [$task, $submitted] = DB::transaction(function () use ($worker, $task, $note, $checkin, $paths): array {
+                $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+                $location = TaskLocation::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+                if ($task->status === TaskStatus::ProofSubmitted && $task->worker_id === $worker->id) {
+                    return [$task, false];
+                }
+
+                if ($task->status !== TaskStatus::InProgress || $task->worker_id !== $worker->id) {
+                    throw new InvalidTransition($task->status->value, 'Only the worker of a started task can report it done.');
+                }
+
+                $max = (int) Settings::get('limits.max_proof_photos');
+
+                if (($task->proof_photos_required && $paths === []) || count($paths) > $max) {
+                    throw ValidationException::withMessages(['photos' => $task->proof_photos_required
+                        ? "Send 1 to {$max} photos of the finished work."
+                        : "Send at most {$max} photos of the finished work."]);
+                }
+
+                if ($note !== null) {
+                    if ($this->moderation->check(['note' => $note])->action === ModerationResult::BLOCK) {
+                        throw new ContentBlocked(['note']);
+                    }
+
+                    $note = $this->masker->mask($note);
+                }
+
+                [$point, $distance, $flagged] = $this->checkin($location, $checkin);
+                $location->forceFill(['proof_location' => $point, 'proof_distance_m' => $distance])->save();
+                $now = now();
+                $releaseAt = $now->copy()->addHours((int) Settings::get('timers.auto_release_hours'));
+                $this->guardedUpdate($task, TaskStatus::InProgress, [
+                    'status' => TaskStatus::ProofSubmitted,
+                    'proof_submitted_at' => $now,
+                    'auto_release_at' => $releaseAt,
+                    'proof_note' => $note,
+                    'checkin_flag' => $task->checkin_flag || $flagged,
+                ]);
+                $this->insertWorkPhotos($task, TaskPhotoKind::Proof, $paths);
+
+                $name = $this->nameOf($worker);
+                $when = $releaseAt->copy()->setTimezone(self::LOCAL_TIMEZONE)->format('M j, g:i A');
+                $this->chat->system($task, "{$name} reported the work done.");
+                User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
+                    NotificationKind::ProofSubmitted, 'Work reported done', "{$name} says the work is done. Points release to {$name} on {$when} unless you confirm sooner.", $task->ulid,
+                ));
+
+                return [$task->refresh(), true];
+            }, 3);
+        } catch (Throwable $e) {
+            $this->deleteWorkPhotos($paths);
+
+            throw $e;
+        }
+
+        if (! $submitted) {
             $this->deleteWorkPhotos($paths);
         }
 
