@@ -6,6 +6,7 @@ use App\Jobs\HideTaskLocations;
 use App\Jobs\PruneIdleTokens;
 use App\Jobs\PruneNotifications;
 use App\Jobs\PurgeApplicationPhotos;
+use App\Jobs\PurgeChatImages;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Jobs\SendPickReminders;
 use Illuminate\Console\Scheduling\Event;
@@ -59,14 +60,14 @@ it('schedules :dataset daily at 03:00 Manila time, without overlapping, on one s
         ->and($event->nextRunDate(now()->addDay())->diffInHours($event->nextRunDate(now()->addDays(2))))->toEqual(24.0)
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->onOneServer)->toBeTrue();
-})->with([HideTaskLocations::class, PurgeApplicationPhotos::class, PruneNotifications::class]);
+})->with([HideTaskLocations::class, PurgeApplicationPhotos::class, PurgeChatImages::class, PruneNotifications::class]);
 
 it('keeps PruneIdleTokens daily', function () {
     expect(scheduled(PruneIdleTokens::class)?->expression)->toBe('0 0 * * *')
         ->and(collect(app(Schedule::class)->events())->pluck('description')->all())
-        ->toContain(AutoReleaseTasks::class, SendAutoReleaseWarnings::class, ExpireTasks::class, SendPickReminders::class, HideTaskLocations::class, PurgeApplicationPhotos::class, PruneNotifications::class);
+        ->toContain(AutoReleaseTasks::class, SendAutoReleaseWarnings::class, ExpireTasks::class, SendPickReminders::class, HideTaskLocations::class, PurgeApplicationPhotos::class, PurgeChatImages::class, PruneNotifications::class);
 });
 
 it('makes every Phase 6 job a queued job', function (string $job) {
     expect(is_subclass_of($job, ShouldQueue::class))->toBeTrue();
-})->with([AutoReleaseTasks::class, SendAutoReleaseWarnings::class, ExpireTasks::class, SendPickReminders::class, HideTaskLocations::class, PurgeApplicationPhotos::class, PruneNotifications::class]);
+})->with([AutoReleaseTasks::class, SendAutoReleaseWarnings::class, ExpireTasks::class, SendPickReminders::class, HideTaskLocations::class, PurgeApplicationPhotos::class, PurgeChatImages::class, PruneNotifications::class]);

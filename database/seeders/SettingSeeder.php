@@ -16,7 +16,7 @@ class SettingSeeder extends Seeder
     private const SETTINGS = [
         'fees' => ['rate_percent' => 5, 'min' => 10, 'cash_out_fee' => 15, 'cash_out_min' => 100, 'cash_in_min' => 50, 'cash_outs_per_day' => 1],
         'limits' => ['tier1_max_task' => 1000, 'tier2_max_task' => 5000, 'task_min' => 50, 'max_applicants' => 15, 'max_shortlist' => 5, 'max_questions' => 3, 'max_reopens' => 2, 'max_open_tasks_per_user' => 5, 'otp_per_phone_hour' => 3, 'otp_per_device_hour' => 5, 'otp_per_ip_hour' => 20, 'otp_verify_per_phone_hour' => 10, 'otp_verify_per_ip_hour' => 30, 'otp_verify_fail_per_phone_day' => 20, 'otp_global_hour' => 300, 'otp_global_day' => 2000, 'task_deadline_min_minutes' => 60, 'task_deadline_max_days' => 30, 'max_task_photos' => 4, 'max_application_photos' => 3, 'max_proof_photos' => 4],
-        'timers' => ['auto_release_hours' => 24, 'dispute_hours' => 72, 'pick_reminder_hours' => 24, 'chat_lock_days' => 7, 'pin_hide_days' => 7, 'deadline_reminder_hours' => 6, 'auto_release_warning_hours' => 2],
+        'timers' => ['auto_release_hours' => 24, 'dispute_hours' => 72, 'pick_reminder_hours' => 24, 'chat_lock_days' => 7, 'pin_hide_days' => 7, 'deadline_reminder_hours' => 6, 'auto_release_warning_hours' => 2, 'chat_image_purge_days' => 30],
         'location' => ['approx_offset_min_m' => 100, 'approx_offset_max_m' => 300, 'checkin_flag_m' => 500],
         'app' => ['min_app_version' => '1.0.0', 'maintenance_mode' => false],
     ];

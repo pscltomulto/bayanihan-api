@@ -160,3 +160,47 @@ it('changes nothing on a second run after adding the Phase 6 keys', function () 
 
     expect(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first);
 });
+
+// --- Fix round 1 (J): chat image purge -------------------------------------------------
+
+const CHAT_IMAGE_PURGE_MIGRATION = 'database/migrations/2026_11_05_100001_add_chat_image_purge_days_setting.php';
+
+it('seeds a fresh database with chat_image_purge_days 30', function () {
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('timers')['chat_image_purge_days'] ?? null)->toBe(30);
+});
+
+it('adds chat_image_purge_days to a stored timers row through the seeder and keeps an owner value', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12]])->save();
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('timers')['chat_image_purge_days'] ?? null)->toBe(30)
+        ->and(storedSetting('timers')['auto_release_hours'])->toBe(12);
+
+    Setting::query()->find('timers')->forceFill(['value' => ['chat_image_purge_days' => 45] + storedSetting('timers')])->save();
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('timers')['chat_image_purge_days'])->toBe(45);
+});
+
+it('upgrades an existing timers row with chat_image_purge_days 30 on migrate, keeping every stored value', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12, 'chat_lock_days' => 5]])->save();
+    expect(Settings::get('timers.chat_image_purge_days'))->toBeNull();
+
+    (require base_path(CHAT_IMAGE_PURGE_MIGRATION))->up();
+
+    expect(storedSetting('timers'))->toEqual(['auto_release_hours' => 12, 'chat_lock_days' => 5, 'chat_image_purge_days' => 30])
+        ->and(Settings::get('timers.chat_image_purge_days'))->toBe(30);
+});
+
+it('keeps an owner value and adds no row on migrate', function () {
+    (require base_path(CHAT_IMAGE_PURGE_MIGRATION))->up();
+    expect(DB::table('settings')->where('key', 'timers')->exists())->toBeFalse();
+
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['chat_image_purge_days' => 60]])->save();
+    (require base_path(CHAT_IMAGE_PURGE_MIGRATION))->up();
+    (require base_path(CHAT_IMAGE_PURGE_MIGRATION))->up();
+
+    expect(storedSetting('timers'))->toBe(['chat_image_purge_days' => 60]);
+});
