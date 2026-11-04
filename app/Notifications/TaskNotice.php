@@ -3,13 +3,17 @@
 namespace App\Notifications;
 
 use App\Enums\NotificationKind;
+use App\Services\Push\Pushable;
+use App\Services\Push\PushMessage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-class TaskNotice extends Notification implements ShouldQueue
+class TaskNotice extends Notification implements Pushable, ShouldQueue
 {
     use Queueable;
+
+    public int $tries = 3;
 
     public function __construct(
         public readonly NotificationKind $kind,
@@ -28,6 +32,14 @@ class TaskNotice extends Notification implements ShouldQueue
         return ['database'];
     }
 
+    /**
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [10, 60];
+    }
+
     public function databaseType(object $notifiable): string
     {
         return $this->kind->value;
@@ -44,5 +56,10 @@ class TaskNotice extends Notification implements ShouldQueue
             'body' => $this->body,
             'task_ulid' => $this->taskUlid,
         ];
+    }
+
+    public function toPush(object $notifiable): PushMessage
+    {
+        return new PushMessage($this->title, $this->body, ['kind' => $this->kind->value, 'task_ulid' => $this->taskUlid, 'notification_id' => $this->id]);
     }
 }

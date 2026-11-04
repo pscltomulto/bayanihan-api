@@ -32,6 +32,11 @@ use App\Models\Verification;
 use App\Models\Wallet;
 use App\Services\Otp\FakeOtpSender;
 use App\Services\Otp\LogOtpSender;
+use App\Services\Push\FakePushSender;
+use App\Services\Push\FcmAccessToken;
+use App\Services\Push\FcmPushSender;
+use App\Services\Push\LogPushSender;
+use App\Services\Push\PushSender;
 use App\Services\WalletService;
 use App\Support\Settings;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -72,6 +77,34 @@ class AppServiceProvider extends ServiceProvider
 
             if ($this->app->isProduction()) {
                 throw new RuntimeException("The [{$driver}] OTP driver is not allowed in production; configure an SMS driver.");
+            }
+
+            return $sender;
+        });
+
+        // Same rule as the OTP sender: only the fcm driver may run in production (decision 0006).
+        $this->app->singleton(PushSender::class, function (): PushSender {
+            $driver = config('bayanihan.push.driver');
+
+            if ($driver === 'fcm') {
+                $projectId = config('bayanihan.push.fcm.project_id');
+                $credentials = config('bayanihan.push.fcm.credentials');
+
+                if (! is_string($projectId) || $projectId === '' || ! is_string($credentials) || $credentials === '') {
+                    throw new RuntimeException('The fcm push driver needs FCM_PROJECT_ID and FCM_CREDENTIALS.');
+                }
+
+                return new FcmPushSender($projectId, new FcmAccessToken($credentials));
+            }
+
+            $sender = match ($driver) {
+                'log' => new LogPushSender,
+                'fake' => new FakePushSender,
+                default => throw new InvalidArgumentException('Unknown push driver ['.(is_string($driver) ? $driver : gettype($driver)).'].'),
+            };
+
+            if ($this->app->isProduction()) {
+                throw new RuntimeException("The [{$driver}] push driver is not allowed in production; configure fcm.");
             }
 
             return $sender;
