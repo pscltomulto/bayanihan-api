@@ -91,7 +91,7 @@ class TaskResource extends JsonResource
             'completed_at' => $task->completed_at?->toIso8601ZuluString(),
             'completed_by' => $task->completed_by?->value,
             'work' => $isPoster || $isWorker ? $this->workBlock($task) : null,
-            'chat_channel' => ($isPoster || $isWorker) && $task->worker !== null ? ChatMessageSent::channelName($task->ulid, $task->worker->ulid) : null,
+            'chat_channel' => ($isPoster || $isWorker) && $task->worker_id !== null ? ChatMessageSent::channelName($task->ulid, $task->worker->ulid ?? User::withTrashed()->whereKey($task->worker_id)->value('ulid')) : null,
             'checkin' => $this->when($isPoster, fn () => [
                 'start_distance_m' => $task->location?->start_distance_m,
                 'proof_distance_m' => $task->location?->proof_distance_m,

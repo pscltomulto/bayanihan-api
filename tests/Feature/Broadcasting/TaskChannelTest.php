@@ -1,13 +1,16 @@
 <?php
 
+use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Events\ChatMessageSent;
+use App\Jobs\AutoReleaseTasks;
 use App\Models\Task;
 use App\Models\TaskReleasedWorker;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
@@ -185,4 +188,53 @@ it('refuses an applicant of an open task', function () {
     A::application($task, $applicant);
 
     channelAuth($applicant, pairingChannel($task, $applicant))->assertForbidden();
+});
+
+/*
+| Fix round 2 (A): a worker soft-deleted while assigned still names the pairing.
+*/
+
+it('posts the poster message and broadcasts it on the pairing of a soft-deleted worker', function () {
+    Event::fake([ChatMessageSent::class]);
+    $w = channelWorld();
+    DB::table('users')->where('id', $w['worker']->id)->update(['deleted_at' => now()]);
+
+    W::say($w['poster'], $w['task'], 'Nandiyan pa po ba kayo?')->assertCreated();
+
+    $channels = Event::dispatched(ChatMessageSent::class)->map(fn (array $args) => $args[0]->broadcastOn()[0]->name)->all();
+    expect($channels)->toBe(['private-'.pairingChannel($w['task'], $w['worker'])]);
+});
+
+it('sends the auto-release system message on the pairing of a soft-deleted worker', function () {
+    Event::fake([ChatMessageSent::class]);
+    Exceptions::fake();
+    [$poster, $worker] = W::pair();
+    $task = W::due($poster, $worker);
+    DB::table('users')->where('id', $worker->id)->update(['deleted_at' => now()]);
+
+    app()->call([new AutoReleaseTasks, 'handle']);
+
+    Exceptions::assertNothingReported();
+    expect($task->fresh()->status)->toBe(TaskStatus::Completed)
+        ->and(DB::table('chat_messages')->where('task_id', $task->id)->whereNull('sender_id')->count())->toBeGreaterThan(0);
+    $channels = Event::dispatched(ChatMessageSent::class)->map(fn (array $args) => $args[0]->broadcastOn()[0]->name)->unique()->values()->all();
+    expect($channels)->toBe(['private-'.pairingChannel($task, $worker)]);
+});
+
+it('still authorises the poster and refuses the soft-deleted worker on its pairing', function () {
+    $w = channelWorld();
+    DB::table('users')->where('id', $w['worker']->id)->update(['deleted_at' => now()]);
+
+    channelAuth($w['poster'], pairingChannel($w['task'], $w['worker']))->assertOk();
+    channelAuth($w['worker'], pairingChannel($w['task'], $w['worker']))->assertUnauthorized();
+});
+
+it('gives the poster the chat channel of a soft-deleted worker', function () {
+    $w = channelWorld();
+    DB::table('users')->where('id', $w['worker']->id)->update(['deleted_at' => now()]);
+
+    app('auth')->forgetGuards();
+    $data = test()->withToken(AuthFixtures::token($w['poster']))->getJson("/api/v1/tasks/{$w['task']->ulid}")->assertOk()->json('data');
+
+    expect($data['chat_channel'])->toBe(pairingChannel($w['task'], $w['worker']));
 });

@@ -25,7 +25,7 @@ class ChatMessageSent implements ShouldBroadcast
 
     public function __construct(ChatMessage $message, Task $task)
     {
-        $this->channel = self::channelName($task->ulid, $message->worker->ulid);
+        $this->channel = self::channelName($task->ulid, $message->worker()->withTrashed()->value('ulid'));
         $this->payload = (new ChatMessageResource($message, $task))->toArray();
     }
 

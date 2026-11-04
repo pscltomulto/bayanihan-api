@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('task.{ulid}.{workerUlid}', function (User $user, string $ulid, string $workerUlid): bool {
-    $task = Task::query()->with('worker:id,ulid')->where('ulid', $ulid)->first(['id', 'poster_id', 'worker_id']);
+    $task = Task::query()->with(['worker' => fn ($query) => $query->withTrashed()->select('id', 'ulid')])->where('ulid', $ulid)->first(['id', 'poster_id', 'worker_id']);
 
     return $task !== null
         && $task->worker !== null
