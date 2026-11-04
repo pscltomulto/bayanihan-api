@@ -2,13 +2,16 @@
 
 namespace App\Http\Resources\V1;
 
+use App\Enums\TaskPhotoKind;
 use App\Http\Resources\V1\Concerns\TaskBlocks;
 use App\Models\Application;
 use App\Models\Task;
 use App\Models\TaskLocation;
+use App\Models\TaskPhoto;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\URL;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
 /**
@@ -24,6 +27,8 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
 class TaskResource extends JsonResource
 {
     use TaskBlocks;
+
+    public const WORK_PHOTO_URL_MINUTES = 30;
 
     public function __construct(Task $task, private readonly ?Point $origin = null)
     {
@@ -83,9 +88,38 @@ class TaskResource extends JsonResource
             'auto_release_at' => $task->auto_release_at?->toIso8601ZuluString(),
             'completed_at' => $task->completed_at?->toIso8601ZuluString(),
             'completed_by' => $task->completed_by?->value,
-            'work' => null,
-            'checkin' => $this->when($isPoster, null),
+            'work' => $isPoster || $isWorker ? $this->workBlock($task) : null,
+            'checkin' => $this->when($isPoster, fn () => [
+                'start_distance_m' => $task->location?->start_distance_m,
+                'proof_distance_m' => $task->location?->proof_distance_m,
+                'flagged' => $task->checkin_flag,
+            ]),
             'created_at' => $task->created_at?->toIso8601ZuluString(),
+        ];
+    }
+
+    /**
+     * The worker's report: the masked proof note and the before and after
+     * photos, each behind a 30-minute signed URL.
+     *
+     * @return array{note: string|null, before_photos: list<array{url: string, sort: int}>, after_photos: list<array{url: string, sort: int}>}
+     */
+    private function workBlock(Task $task): array
+    {
+        $photos = $task->loadMissing('photos')->photos->sortBy('sort');
+        $urls = fn (TaskPhotoKind $kind, string $segment) => $photos->where('kind', $kind)->map(fn (TaskPhoto $photo) => [
+            'url' => URL::temporarySignedRoute(
+                'api.v1.tasks.work-photos.show',
+                now()->addMinutes(self::WORK_PHOTO_URL_MINUTES),
+                ['task' => $task->ulid, 'kind' => $segment, 'sort' => $photo->sort],
+            ),
+            'sort' => $photo->sort,
+        ])->values()->all();
+
+        return [
+            'note' => $task->proof_note,
+            'before_photos' => $urls(TaskPhotoKind::Before, 'before'),
+            'after_photos' => $urls(TaskPhotoKind::Proof, 'after'),
         ];
     }
 

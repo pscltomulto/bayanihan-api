@@ -59,12 +59,15 @@ class TaskService
 
     public const CANCEL_GRACE_MINUTES = 60;
 
+    public const WORK_DISK = 'proofs';
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly FeeCalculator $fees,
         private readonly BarangayLocator $barangays,
         private readonly ModerationFilter $moderation,
         private readonly StandingService $standing,
+        private readonly ChatService $chat,
     ) {}
 
     /**
@@ -318,6 +321,63 @@ class TaskService
     }
 
     /**
+     * The picked worker starts an assigned task (assigned -> in_progress), with
+     * an optional check-in and 0 to limits.max_proof_photos "before" photos.
+     * A check-in far from the pin, or none, flags the task; it never refuses
+     * the start. A repeat by the same worker answers the started task and
+     * keeps none of the new photos.
+     *
+     * @param  array{lat: float|int|string, lng: float|int|string}|null  $checkin
+     * @param  list<UploadedFile>  $beforePhotos
+     */
+    public function start(User $worker, Task $task, ?array $checkin, array $beforePhotos): Task
+    {
+        $paths = $this->storeWorkPhotos($task, 'before', 'before_photos', $beforePhotos);
+
+        try {
+            [$task, $started] = DB::transaction(function () use ($worker, $task, $checkin, $paths): array {
+                $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+                $location = TaskLocation::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+                if ($task->status === TaskStatus::InProgress && $task->worker_id === $worker->id) {
+                    return [$task, false];
+                }
+
+                if ($task->status !== TaskStatus::Assigned || $task->worker_id !== $worker->id) {
+                    throw new InvalidTransition($task->status->value, 'Only the picked worker can start an assigned task.');
+                }
+
+                [$point, $distance, $flagged] = $this->checkin($location, $checkin);
+                $location->forceFill(['start_location' => $point, 'start_distance_m' => $distance])->save();
+                $this->guardedUpdate($task, TaskStatus::Assigned, [
+                    'status' => TaskStatus::InProgress,
+                    'started_at' => now(),
+                    'checkin_flag' => $task->checkin_flag || $flagged,
+                ]);
+                $this->insertWorkPhotos($task, TaskPhotoKind::Before, $paths);
+
+                $name = $this->nameOf($worker);
+                $this->chat->system($task, "{$name} started the task.");
+                User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
+                    NotificationKind::TaskStarted, 'Task started', "{$name} started \"{$task->title}\".", $task->ulid,
+                ));
+
+                return [$task->refresh(), true];
+            }, 3);
+        } catch (Throwable $e) {
+            $this->deleteWorkPhotos($paths);
+
+            throw $e;
+        }
+
+        if (! $started) {
+            $this->deleteWorkPhotos($paths);
+        }
+
+        return $task;
+    }
+
+    /**
      * Owner rules (decision 0005, 2026-10-29): only applicants still waiting
      * (pending or not selected) with an active account count. The cancel is
      * free when each of them is within the grace, counted from their apply or
@@ -363,6 +423,81 @@ class TaskService
         if ($updated !== 1) {
             throw new LogicException('The locked task changed under the lock.');
         }
+    }
+
+    /**
+     * The check-in point, its distance to the exact pin in whole metres, and
+     * whether it flags the task: farther than location.checkin_flag_m, or no
+     * location sent (decision 0006).
+     *
+     * @param  array{lat: float|int|string, lng: float|int|string}|null  $checkin
+     * @return array{0: Point|null, 1: int|null, 2: bool}
+     */
+    private function checkin(TaskLocation $location, ?array $checkin): array
+    {
+        if ($checkin === null) {
+            return [null, null, true];
+        }
+
+        $point = new Point((float) $checkin['lat'], (float) $checkin['lng'], 4326);
+        $distance = (int) round(Geo::distance($location->location, $point));
+
+        return [$point, $distance, $distance > (int) Settings::get('location.checkin_flag_m')];
+    }
+
+    /**
+     * Work photos are re-encoded without EXIF and written before the
+     * transaction; the caller deletes them when it fails or keeps none.
+     *
+     * @param  list<UploadedFile>  $files
+     * @return list<string>
+     */
+    private function storeWorkPhotos(Task $task, string $folder, string $field, array $files): array
+    {
+        $paths = [];
+
+        try {
+            foreach ($files as $i => $file) {
+                $path = "proofs/{$task->ulid}/{$folder}/".Str::random(40).'.jpg';
+
+                if (! Storage::disk(self::WORK_DISK)->put($path, JpegImage::reencode($file, "{$field}.{$i}", self::PHOTO_MAX_SIDE))) {
+                    throw new RuntimeException('The photo could not be stored.');
+                }
+
+                $paths[] = $path;
+            }
+        } catch (Throwable $e) {
+            $this->deleteWorkPhotos($paths);
+
+            throw $e;
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function insertWorkPhotos(Task $task, TaskPhotoKind $kind, array $paths): void
+    {
+        foreach ($paths as $sort => $path) {
+            (new TaskPhoto)->forceFill(['task_id' => $task->id, 'kind' => $kind, 'path' => $path, 'sort' => $sort])->save();
+        }
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function deleteWorkPhotos(array $paths): void
+    {
+        if ($paths !== []) {
+            Storage::disk(self::WORK_DISK)->delete($paths);
+        }
+    }
+
+    private function nameOf(User $user): string
+    {
+        return $user->display_name ?? 'Your neighbor';
     }
 
     /**

@@ -102,6 +102,32 @@ class TaskPolicy
         return $view->denied() ? $view : Response::deny();
     }
 
+    public function start(User $user, Task $task): Response
+    {
+        return $this->workerOnly($user, $task);
+    }
+
+    public function submitProof(User $user, Task $task): Response
+    {
+        return $this->workerOnly($user, $task);
+    }
+
+    public function confirm(User $user, Task $task): Response
+    {
+        return $this->posterOnly($user, $task);
+    }
+
+    private function workerOnly(User $user, Task $task): Response
+    {
+        if ($task->worker_id !== null && $user->id === $task->worker_id) {
+            return Response::allow();
+        }
+
+        $view = $this->view($user, $task);
+
+        return $view->denied() ? $view : Response::deny();
+    }
+
     private function posterOnly(User $user, Task $task): Response
     {
         $view = $this->view($user, $task);

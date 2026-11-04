@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ShowTaskRequest;
+use App\Http\Requests\Api\V1\StartTaskRequest;
 use App\Http\Requests\Api\V1\StoreTaskRequest;
 use App\Http\Requests\Api\V1\TaskFeedRequest;
 use App\Http\Requests\Api\V1\TaskQuoteRequest;
@@ -231,5 +232,44 @@ class TaskController extends Controller
         $reason = $request->validated('reason');
 
         return new MyApplicationResource($tasks->releaseWorker($worker, $task, $reason === null ? null : (string) $reason));
+    }
+
+    /**
+     * Start a task
+     *
+     * The picked worker starts the job. lat and lng (both or neither) check in:
+     * the poster sees only how far from the pin you were, never the point, and
+     * a check-in far from the pin or without a location is flagged but never
+     * refused. Up to 4 before photos (limits.max_proof_photos) are kept
+     * privately for the poster and you. Starting after the deadline is allowed.
+     * Sending it again after it went through returns the task and keeps none of
+     * the new photos. Start, proof and confirm share a budget of 30 per user per
+     * hour.
+     *
+     * @group Work
+     *
+     * @authenticated
+     *
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     *
+     * @bodyParam lat number Your latitude, sent together with lng. Example: 9.30722
+     * @bodyParam lng number Your longitude, sent together with lat. Example: 123.30902
+     * @bodyParam before_photos file[] 0 to 4 JPEG, PNG or WebP images, 5 MB each.
+     *
+     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "in_progress", "my_role": "worker", "started_at": "2026-10-28T01:05:00Z", "proof_submitted_at": null, "auto_release_at": null, "completed_at": null, "completed_by": null, "proof_photos_required": true, "work": {"note": null, "before_photos": [{"url": "https://api.bayanihan.ph/api/v1/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/work-photos/before/0?expires=1761614700&signature=4f1c", "sort": 0}], "after_photos": []}}}
+     * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "Only the picked worker can start an assigned task.", "code": "INVALID_TRANSITION", "errors": {"status": "proof_submitted"}}
+     * @response 422 {"message": "The before photos field must not have more than 4 items.", "code": "VALIDATION_FAILED", "errors": {"before_photos": ["The before photos field must not have more than 4 items."]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     */
+    public function start(StartTaskRequest $request, Task $task, TaskService $tasks): TaskResource
+    {
+        /** @var User $worker */
+        $worker = $request->user();
+        $origin = $request->origin();
+        $checkin = $origin === null ? null : ['lat' => $origin->latitude, 'lng' => $origin->longitude];
+
+        return new TaskResource($tasks->start($worker, $task, $checkin, $request->photos()));
     }
 }

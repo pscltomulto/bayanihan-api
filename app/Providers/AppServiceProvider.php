@@ -140,6 +140,7 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(60)->by('application-photos:'.($application instanceof Application ? $application->ulid : (string) $application).'|'.$request->ip());
         });
+        RateLimiter::for('task-work', fn (Request $request) => Limit::perHour(30)->by('task-work:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('chat-messages', fn (Request $request) => Limit::perMinute(30)->by('chat-messages:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('chat-images', fn (Request $request) => $request->hasFile('image')
             ? Limit::perHour(20)->by('chat-images:'.$request->user()?->getAuthIdentifier())

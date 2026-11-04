@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\TaskMessageController;
 use App\Http\Controllers\Api\V1\TaskPhotoController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VerificationController;
+use App\Http\Controllers\Api\V1\WorkPhotoController;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RejectClosedAccount;
 use App\Http\Middleware\TouchLastActive;
@@ -29,6 +30,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     // No auth: the temporary signed URL is the permission (decision 0005 #10).
     Route::get('applications/{application}/photos/{sort}', [ApplicationPhotoController::class, 'show'])
         ->whereUlid('application')->whereNumber('sort')->middleware(['signed', 'throttle:application-photos'])->name('applications.photos.show');
+    Route::get('tasks/{task}/work-photos/{kind}/{sort}', [WorkPhotoController::class, 'show'])
+        ->whereUlid('task')->whereIn('kind', ['before', 'after'])->whereNumber('sort')->middleware(['signed', 'throttle:work-photos'])->name('tasks.work-photos.show');
     Route::get('tasks/{task}/messages/{message}/image', [TaskMessageController::class, 'image'])
         ->whereUlid('task')->whereUlid('message')->middleware(['signed', 'throttle:work-photos'])->name('tasks.messages.image');
 
@@ -87,6 +90,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('application')->middleware('throttle:application-decisions')->name('applications.accept');
             Route::post('applications/{application}/messages', [ApplicationController::class, 'storeMessage'])
                 ->whereUlid('application')->middleware('throttle:application-messages')->name('applications.messages.store');
+            Route::post('tasks/{task}/start', [TaskController::class, 'start'])
+                ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.start');
             Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
                 ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');
         });
