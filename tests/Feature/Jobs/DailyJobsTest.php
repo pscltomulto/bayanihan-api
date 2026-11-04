@@ -85,6 +85,46 @@ it('changes nothing when it runs a second time', function () {
     expect(DB::table('task_locations')->orderBy('task_id')->pluck('hidden_at', 'task_id')->all())->toBe($after);
 });
 
+it('gives each ended task its own hidden_at in one run', function () {
+    [$poster, $worker] = W::pair();
+    $first = W::completedAgo($poster, $worker, 2);
+    $second = W::completedAgo($poster, $worker, 5);
+    $third = W::assigned($poster, $worker);
+    $cancelledAt = now()->subHours(3)->startOfSecond();
+    DB::table('tasks')->where('id', $third->id)->update(['status' => 'cancelled', 'cancelled_at' => $cancelledAt]);
+
+    runDaily(new HideTaskLocations);
+
+    expect(hiddenAt($first))->toBe($first->completed_at->copy()->addDays(7)->toIso8601ZuluString())
+        ->and(hiddenAt($second))->toBe($second->completed_at->copy()->addDays(7)->toIso8601ZuluString())
+        ->and(hiddenAt($third))->toBe($cancelledAt->copy()->addDays(7)->toIso8601ZuluString());
+});
+
+it('reads its candidates without locks and updates only task_locations, never through a join', function () {
+    [$poster, $worker] = W::pair();
+    W::completedAgo($poster, $worker, 2);
+    W::completedAgo($poster, $worker, 3);
+    $queries = [];
+    DB::listen(function ($query) use (&$queries) {
+        $queries[] = strtolower($query->sql);
+    });
+
+    runDaily(new HideTaskLocations);
+
+    $updates = array_values(array_filter($queries, fn (string $sql) => str_starts_with(ltrim($sql), 'update')));
+    expect($updates)->toHaveCount(1)
+        ->and($updates[0])->toMatch('/^update `?task_locations`? set `?hidden_at`? = case /')
+        ->and($updates[0])->not->toContain('join')
+        ->and($updates[0])->not->toContain('`tasks`')
+        ->and($updates[0])->toContain('hidden_at` is null');
+
+    foreach ($queries as $sql) {
+        expect($sql)->not->toContain('for update')
+            ->and($sql)->not->toContain('lock in share mode')
+            ->and($sql)->not->toContain('for share');
+    }
+});
+
 // --- PurgeApplicationPhotos ---------------------------------------------------------
 
 /**
