@@ -96,7 +96,7 @@ it('throws on a :dataset so the queued channel job retries, and keeps the device
     P::fake([P::serverError($status)]);
     [$user] = userWithDevices(1);
 
-    expect(fn () => app(FcmChannel::class)->send($user, pushNotice()))->toThrow(Throwable::class)
+    expect(fn () => app(FcmChannel::class)->send($user, pushNotice()))->toThrow(Exception::class)
         ->and(P::sends())->toHaveCount(1)
         ->and(Device::query()->where('user_id', $user->id)->count())->toBe(1);
 })->with(['500' => 500, '503' => 503, '429' => 429]);
@@ -110,7 +110,7 @@ it('reports a 400 that is not about the token, keeps the device and does not thr
 
     expect(Device::query()->where('user_id', $user->id)->count())->toBe(2)
         ->and(P::sends())->toHaveCount(2);
-    Exceptions::assertReported(fn (Throwable $e) => true);
+    expect(Exceptions::reported())->not->toBeEmpty();
 });
 
 it('touches nothing on the user or the device other than deleting a gone token', function () {

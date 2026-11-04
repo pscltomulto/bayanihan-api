@@ -229,7 +229,7 @@ it('refuses a message before a worker is picked with ChatNotOpen', function () {
 it('refuses a sender who is neither the poster nor the current worker', function () {
     $w = chatWorld();
 
-    expect(fn () => chatService()->post(A::worker(), $w['task'], 'Hello', null))->toThrow(Throwable::class)
+    expect(fn () => chatService()->post(A::worker(), $w['task'], 'Hello', null))->toThrow(Exception::class)
         ->and(DB::table('chat_messages')->count())->toBe(0);
 });
 

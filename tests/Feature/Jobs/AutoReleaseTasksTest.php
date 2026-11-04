@@ -101,7 +101,7 @@ it('reports a task whose payout fails, skips it, and still completes the others'
         ->and(W::settleGroups($broken))->toBe(0)
         ->and($a->fresh()->status)->toBe(TaskStatus::Completed)
         ->and($b->fresh()->status)->toBe(TaskStatus::Completed);
-    Exceptions::assertReported(fn (Throwable $e) => true);
+    expect(Exceptions::reported())->not->toBeEmpty();
 });
 
 it('skips a task the poster confirmed between the select and the lock, without an error', function () {
