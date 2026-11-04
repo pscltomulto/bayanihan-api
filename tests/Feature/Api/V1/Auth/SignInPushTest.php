@@ -7,8 +7,11 @@ use App\Notifications\NewSignIn;
 use App\Services\Push\PushMessage;
 use App\Services\Push\PushResult;
 use App\Services\Push\PushSender;
+use Illuminate\Contracts\Queue\Queue as QueueContract;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Queue\Connectors\ConnectorInterface;
+use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
@@ -99,4 +102,40 @@ it('pushes only once the sign-in transaction has committed', function () {
     signInAgain()->assertOk();
 
     expect($levels)->toBe([$outerLevel]);
+});
+
+/*
+| Fix round 2 (C): the sign-in has committed by the time the notice is queued,
+| so a queue outage is reported and never turns the sign-in into a 500.
+*/
+
+it('signs in with a token and reports the failure when the queue push throws after commit', function () {
+    Exceptions::fake();
+    test()->postJson(AuthFixtures::OTP_REQUEST, ['phone' => SIGN_IN_PHONE], ['X-Device-Id' => AuthFixtures::device()])->assertStatus(202);
+    Queue::extend('unreachable', fn () => new class implements ConnectorInterface
+    {
+        public function connect(array $config): QueueContract
+        {
+            return new class extends SyncQueue
+            {
+                public function push($job, $data = '', $queue = null): never
+                {
+                    throw new RuntimeException('Queue is unreachable');
+                }
+
+                public function later($delay, $job, $data = '', $queue = null): never
+                {
+                    throw new RuntimeException('Queue is unreachable');
+                }
+            };
+        }
+    });
+    config(['queue.connections.unreachable' => ['driver' => 'unreachable'], 'queue.default' => 'unreachable']);
+
+    $response = test()->postJson(AuthFixtures::OTP_VERIFY, ['phone' => SIGN_IN_PHONE, 'code' => test()->otp->lastCodeFor(SIGN_IN_PHONE)]);
+
+    $response->assertOk()->assertJsonPath('data.is_new', false);
+    expect($response->json('data.token'))->toBeString()->not->toBeEmpty()
+        ->and(PersonalAccessToken::query()->where('tokenable_id', $this->user->id)->count())->toBe(1);
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'Queue is unreachable');
 });

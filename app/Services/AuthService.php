@@ -58,7 +58,8 @@ class AuthService
             $this->pruneTokens($user);
 
             if (! $isNew) {
-                $user->notify(new NewSignIn($tokenName));
+                // Queued once the sign-in has committed; a queue outage then must not turn it into a 500.
+                DB::afterCommit(fn () => rescue(fn () => $user->notify(new NewSignIn($tokenName))));
             }
 
             // Sanctum returns "{id}|bayn_..."; it finds the token by the hash of the part after "|".
