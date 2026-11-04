@@ -192,6 +192,9 @@ it('either assigns or expires a task whose deadline falls between an accept and 
         $task = A::lockedTask(T::poster(1000));
         $deadline = now()->addHour()->startOfSecond();
         DB::table('tasks')->where('id', $task->id)->update(['deadline_at' => $deadline]);
+        // The accept's frozen clock makes the poster look idle, so TouchLastActive's UPDATE of the poster row would queue
+        // behind the job's lock before the accept's own FOR UPDATE is sent, hiding the overlap from the measurement.
+        DB::table('users')->where('id', $task->poster_id)->update(['last_active_at' => $deadline->copy()->subSecond()]);
         [[, $application]] = A::pendingApplicants($task, 2);
 
         return [[$task->fresh(), $application], [
