@@ -92,7 +92,7 @@ The private channel is `task.{ulid}.{worker_ulid}`, one per pairing. It authoris
 
 ### Jobs and limits
 
-- `HideTaskLocations` reads its candidates without locks and sets `hidden_at` with a batched `UPDATE task_locations SET hidden_at = CASE … WHERE task_id IN (…) AND hidden_at IS NULL`. A JOIN UPDATE would lock `tasks` rows ahead of `task_locations`, against the lock order above.
+- `HideTaskLocations` reads its candidates without locks and sets `hidden_at` with a batched `UPDATE task_locations SET hidden_at = CASE … WHERE task_id IN (…) AND hidden_at IS NULL`. A JOIN UPDATE locks rows of both tables in the order the optimizer picks, which can be the reverse of the task → `task_locations` lock order above.
 - `PruneNotifications` reads up to 1,000 old ids, then deletes them by id.
 - `PurgeApplicationPhotos` (and `PurgeChatImages`) fall back to one delete per file when the bulk delete fails, drop the rows whose file is gone and report the rest for the next run.
 - `SendAutoReleaseWarnings` and `SendPickReminders` stamp and notify in one transaction, so a notice that fails before commit leaves the stamp unset.

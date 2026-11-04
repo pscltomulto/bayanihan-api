@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Backstop for the completion transaction, which already sets hidden_at: every
@@ -15,8 +16,8 @@ use Illuminate\Support\Facades\DB;
  * timers.pin_hide_days after it ended.
  *
  * The candidates are a plain read and the update touches task_locations only:
- * a JOIN UPDATE would lock tasks rows before task_locations, the reverse of
- * the order the task transactions take them.
+ * a JOIN UPDATE locks rows of both tables in whatever order the optimizer
+ * picks, which can be the reverse of the task -> task_locations lock order.
  */
 class HideTaskLocations implements ShouldQueue
 {
@@ -38,7 +39,7 @@ class HideTaskLocations implements ShouldQueue
     }
 
     /**
-     * @param  Collection<int, object{id: int, ended_at: string}>  $rows
+     * @param  Collection<int, stdClass>  $rows
      */
     private function hide(Collection $rows, int $days): void
     {
