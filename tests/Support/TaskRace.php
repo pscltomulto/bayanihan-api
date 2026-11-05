@@ -41,18 +41,19 @@ final class TaskRace
 
     /**
      * @param  list<list<string>>  $ops  argument lists for task-op.php, one per racer
+     * @param  array<int, array<string, string>>  $envs  extra environment per racer, by index (e.g. TASK_OP_NOW)
      * @return list<array<string, mixed>>
      */
-    public static function race(array $ops): array
+    public static function race(array $ops, array $envs = []): array
     {
-        $racers = array_map(function (array $args) {
+        $racers = array_map(function (array $args, int $i) use ($envs) {
             $input = new InputStream;
-            $process = new Process([PHP_BINARY, base_path('tests/Support/task-op.php'), ...$args], base_path(), self::env(), null, 120);
+            $process = new Process([PHP_BINARY, base_path('tests/Support/task-op.php'), ...$args], base_path(), ($envs[$i] ?? []) + self::env(), null, 120);
             $process->setInput($input);
             $process->start();
 
             return [$process, $input];
-        }, $ops);
+        }, $ops, array_keys($ops));
 
         foreach ($racers as [$process]) {
             $process->waitUntil(fn (string $type, string $output) => str_contains($process->getOutput(), 'READY'));
@@ -103,15 +104,15 @@ final class TaskRace
      * reset the tables and try once more, then fail. A race that never
      * overlapped proves nothing.
      *
-     * @param  \Closure(): array{0: mixed, 1: list<list<string>>}  $prepare  returns [context, ops]
+     * @param  \Closure(): array{0: mixed, 1: list<list<string>>, 2?: array<int, array<string, string>>}  $prepare  returns [context, ops] or [context, ops, envs]
      * @param  \Closure(): void  $reset
      * @return array{0: mixed, 1: list<array<string, mixed>>}
      */
     public static function overlapping(\Closure $prepare, \Closure $reset): array
     {
         foreach ([1, 2] as $attempt) {
-            [$context, $ops] = $prepare();
-            $results = self::race($ops);
+            [$context, $ops, $envs] = array_pad($prepare(), 3, []);
+            $results = self::race($ops, $envs);
 
             if (self::overlapped($results)) {
                 return [$context, $results];

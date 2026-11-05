@@ -29,10 +29,19 @@
 |   php tests/Support/task-op.php job-expire - - [{now}]
 |   php tests/Support/task-op.php job-pick-reminders - - [{now}]
 |   php tests/Support/task-op.php job-auto-release-warnings - - [{now}]
+|   php tests/Support/task-op.php dispute {sanctumToken} {taskUlid} {base64 JSON body}
+|   php tests/Support/task-op.php statement {sanctumToken} {disputeUlid} {base64 JSON body}
+|   php tests/Support/task-op.php rate {sanctumToken} {taskUlid} {base64 JSON body}
+|   php tests/Support/task-op.php report {sanctumToken} {base64 JSON body}
+|   php tests/Support/task-op.php cancel-request {sanctumToken} {taskUlid}
+|   php tests/Support/task-op.php cancel-accept {sanctumToken} {taskUlid}
+|   php tests/Support/task-op.php job-reveal-ratings - - [{now}]
 |
 | accept also takes an optional {now} as its fourth argument. {now} (any
 | date Carbon parses) freezes the clock of that process only, so two racers
-| can stand on either side of a deadline.
+| can stand on either side of a deadline. TASK_OP_NOW in the environment
+| freezes the clock of any op the same way (TaskRace::race takes one
+| environment per racer).
 |
 | The job ops run the job's handle() with no request. The reminder and warning
 | jobs take no row lock: their first locking statement is the atomic UPDATE of
@@ -59,6 +68,7 @@
 use App\Enums\StandingReason;
 use App\Jobs\AutoReleaseTasks;
 use App\Jobs\ExpireTasks;
+use App\Jobs\RevealRatings;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Jobs\SendPickReminders;
 use App\Services\StandingService;
@@ -96,10 +106,13 @@ $jobs = [
     'job-expire' => ExpireTasks::class,
     'job-pick-reminders' => SendPickReminders::class,
     'job-auto-release-warnings' => SendAutoReleaseWarnings::class,
+    'job-reveal-ratings' => RevealRatings::class,
 ];
 
 if (($op === 'accept' || isset($jobs[$op])) && $key !== null && $key !== '') {
     Carbon::setTestNow(Carbon::parse($key));
+} elseif (($now = getenv('TASK_OP_NOW')) !== false && $now !== '') {
+    Carbon::setTestNow(Carbon::parse($now));
 }
 
 DB::beforeExecuting(function (string $sql) use (&$firstLockStartedAt, $isLock) {
@@ -131,7 +144,13 @@ try {
         'proof' => Request::create("/api/v1/tasks/{$arg}/proof", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
         'confirm' => Request::create("/api/v1/tasks/{$arg}/confirm", 'POST', [], [], [], $server),
         'chat-message' => Request::create("/api/v1/tasks/{$arg}/messages", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
-        'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings' => null,
+        'dispute' => Request::create("/api/v1/tasks/{$arg}/dispute", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
+        'statement' => Request::create("/api/v1/disputes/{$arg}/statement", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
+        'rate' => Request::create("/api/v1/tasks/{$arg}/rating", 'POST', [], [], [], $server, (string) base64_decode((string) $key)),
+        'report' => Request::create('/api/v1/reports', 'POST', [], [], [], $server, (string) base64_decode((string) $arg)),
+        'cancel-request' => Request::create("/api/v1/tasks/{$arg}/cancel-request", 'POST', [], [], [], $server),
+        'cancel-accept' => Request::create("/api/v1/tasks/{$arg}/cancel-request/accept", 'POST', [], [], [], $server),
+        'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
     };
 
