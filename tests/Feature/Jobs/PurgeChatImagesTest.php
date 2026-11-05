@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\ImageFixtures;
+use Tests\Support\TrustFixtures;
 use Tests\Support\WorkFixtures as W;
 
 /*
@@ -222,4 +223,89 @@ it('never touches text messages, the pin or money of an ended task', function ()
         DB::table('ledger_entries')->count(),
         DB::table('chat_messages')->where('type', '!=', 'image')->orderBy('id')->get()->all(),
     ])->toEqual($before);
+});
+
+// --- Phase 7 (plan task 9, Q19): an open report keeps the evidence -----------------
+
+it('keeps every chat image of a task with an open report on the task', function () {
+    [$poster, $worker] = W::pair();
+    $task = W::completedAgo($poster, $worker, 31);
+    $images = [chatImage($task, $worker), chatImage($task, $poster)];
+    TrustFixtures::reportRow(A::worker(), 'task', $task->id, $poster->id);
+
+    purgeChatImages();
+
+    foreach ($images as $image) {
+        Storage::disk('chat')->assertExists($image->image_path);
+        expect($image->fresh()->image_path)->toBe($image->image_path);
+    }
+});
+
+it('keeps every chat image of a task with an open report on one of its chat messages', function () {
+    [$poster, $worker] = W::pair();
+    $task = W::completedAgo($poster, $worker, 31);
+    $reported = W::chat($task, $worker, 'Bayad sa labas');
+    $images = [chatImage($task, $worker), chatImage($task, $poster)];
+    TrustFixtures::reportRow($poster, 'chat_message', $reported->id, $worker->id);
+
+    purgeChatImages();
+
+    foreach ($images as $image) {
+        expect($image->fresh()->image_path)->toBe($image->image_path);
+    }
+});
+
+it('purges the images once the report on the task is :dataset', function (string $status) {
+    [$poster, $worker] = W::pair();
+    $task = W::completedAgo($poster, $worker, 31);
+    $image = chatImage($task, $worker);
+    $report = TrustFixtures::reportRow(A::worker(), 'task', $task->id, $poster->id);
+    purgeChatImages();
+    expect($image->fresh()->image_path)->not->toBeNull();
+
+    DB::table('reports')->where('id', $report)->update(['status' => $status, 'reviewed_at' => now()]);
+    purgeChatImages();
+
+    Storage::disk('chat')->assertMissing($image->image_path);
+    expect($image->fresh()->image_path)->toBeNull();
+})->with(['dismissed', 'actioned']);
+
+it('purges despite an open report on one of the parties (type user, Q19)', function () {
+    [$poster, $worker] = W::pair();
+    $task = W::completedAgo($poster, $worker, 31);
+    $image = chatImage($task, $worker);
+    TrustFixtures::reportRow($poster, 'user', $worker->id, $worker->id);
+    TrustFixtures::reportRow($worker, 'user', $poster->id, $poster->id);
+
+    purgeChatImages();
+
+    expect($image->fresh()->image_path)->toBeNull();
+});
+
+it('purges a task whose open report is on another task or another task\'s message', function () {
+    [$poster, $worker] = W::pair();
+    $task = W::completedAgo($poster, $worker, 31);
+    $image = chatImage($task, $worker);
+    $other = W::completedAgo($poster, A::worker(), 31);
+    $otherMessage = W::chat($other, $poster, 'Iba ito');
+    TrustFixtures::reportRow(A::worker(), 'task', $other->id, $poster->id);
+    TrustFixtures::reportRow($other->worker, 'chat_message', $otherMessage->id, $poster->id);
+
+    purgeChatImages();
+
+    expect($image->fresh()->image_path)->toBeNull();
+});
+
+it('does not mistake a report on a user whose id equals the task id for a task report', function () {
+    [$poster, $worker] = W::pair();
+    $task = W::completedAgo($poster, $worker, 31);
+    $image = chatImage($task, $worker);
+    DB::table('reports')->insert([
+        'reporter_id' => $poster->id, 'reportable_type' => 'user', 'reportable_id' => $task->id, 'reported_user_id' => $worker->id,
+        'reason' => 'scam', 'status' => 'open', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    purgeChatImages();
+
+    expect($image->fresh()->image_path)->toBeNull();
 });

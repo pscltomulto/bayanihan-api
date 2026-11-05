@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\ImageFixtures;
 use Tests\Support\TaskFixtures as T;
+use Tests\Support\TrustFixtures;
 use Tests\Support\WorkFixtures as W;
 
 /*
@@ -323,4 +324,56 @@ it('never touches the pin, chat or money of an ended task', function () {
     expect(DB::table('chat_messages')->count())->toBe(1)
         ->and(DB::table('ledger_entries')->count())->toBe($ledger)
         ->and($task->fresh()->status)->toBe(TaskStatus::Completed);
+});
+
+// --- Phase 7 (plan task 9, Q19): an open report keeps the application photos -------
+
+it('keeps the application photos of a task with an open report on the task', function () {
+    $old = taskWithApplicationPhotos(8);
+    TrustFixtures::reportRow(A::worker(), 'task', $old['task']->id, $old['task']->poster_id);
+
+    runDaily(new PurgeApplicationPhotos);
+
+    expect(ApplicationPhoto::query()->where('application_id', $old['application']->id)->count())->toBe(2);
+
+    foreach ($old['paths'] as $path) {
+        Storage::disk('applications')->assertExists($path);
+    }
+});
+
+it('keeps the application photos of a task with an open report on one of its chat messages', function () {
+    $old = taskWithApplicationPhotos(8);
+    $worker = A::worker();
+    DB::table('tasks')->where('id', $old['task']->id)->update(['worker_id' => $worker->id]);
+    $message = W::chat($old['task']->fresh(), $worker, 'Bayad sa labas');
+    TrustFixtures::reportRow($old['task']->poster, 'chat_message', $message->id, $worker->id);
+
+    runDaily(new PurgeApplicationPhotos);
+
+    expect(ApplicationPhoto::query()->where('application_id', $old['application']->id)->count())->toBe(2);
+});
+
+it('purges the application photos once the report is dismissed', function () {
+    $old = taskWithApplicationPhotos(8);
+    $report = TrustFixtures::reportRow(A::worker(), 'task', $old['task']->id, $old['task']->poster_id);
+    runDaily(new PurgeApplicationPhotos);
+    expect(ApplicationPhoto::query()->where('application_id', $old['application']->id)->count())->toBe(2);
+
+    DB::table('reports')->where('id', $report)->update(['status' => 'dismissed', 'reviewed_at' => now()]);
+    runDaily(new PurgeApplicationPhotos);
+
+    expect(ApplicationPhoto::query()->where('application_id', $old['application']->id)->count())->toBe(0);
+
+    foreach ($old['paths'] as $path) {
+        Storage::disk('applications')->assertMissing($path);
+    }
+});
+
+it('purges the application photos despite an open report on the poster (type user, Q19)', function () {
+    $old = taskWithApplicationPhotos(8);
+    TrustFixtures::reportRow(A::worker(), 'user', $old['task']->poster_id, $old['task']->poster_id);
+
+    runDaily(new PurgeApplicationPhotos);
+
+    expect(ApplicationPhoto::query()->where('application_id', $old['application']->id)->count())->toBe(0);
 });
