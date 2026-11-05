@@ -7,8 +7,10 @@ use App\Enums\DisputeStatus;
 use App\Enums\NotificationKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\Domain\ContentBlocked;
+use App\Exceptions\Domain\DisputeResolved;
 use App\Exceptions\Domain\DisputeWindowClosed;
 use App\Exceptions\Domain\InvalidTransition;
+use App\Exceptions\Domain\StatementAlreadyGiven;
 use App\Models\Dispute;
 use App\Models\DisputeEvidence;
 use App\Models\Task;
@@ -16,10 +18,12 @@ use App\Models\User;
 use App\Notifications\TaskNotice;
 use App\Support\JpegImage;
 use App\Support\Settings;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -117,6 +121,88 @@ class DisputeService
         }
 
         return $dispute;
+    }
+
+    /**
+     * The caller's one statement on an unresolved dispute, with optional
+     * photos. Once the side that did not open it has filed, the dispute is
+     * open for the admin (decision 0007 Q8); a late statement is still taken.
+     *
+     * @param  list<UploadedFile>  $photos
+     */
+    public function addStatement(User $user, Dispute $dispute, string $statement, array $photos): Dispute
+    {
+        return $this->withPhotos($dispute, $photos, function (Dispute $dispute, Task $task, array $paths) use ($user, $statement): void {
+            $column = $user->id === $task->poster_id ? 'statement_poster' : 'statement_worker';
+
+            if ($dispute->getAttribute($column) !== null) {
+                throw new StatementAlreadyGiven;
+            }
+
+            $masked = $this->checkedStatement($statement);
+            $this->ensurePhotoRoom($dispute, $user, count($paths));
+            $dispute->forceFill([
+                $column => $masked,
+                'status' => $dispute->status === DisputeStatus::AwaitingResponse && $user->id !== $dispute->opened_by ? DisputeStatus::Open : $dispute->status,
+            ])->save();
+            $this->insertEvidence($dispute, $user, $paths);
+        });
+    }
+
+    /**
+     * More photos from one side while the dispute is unresolved, at most
+     * limits.max_dispute_photos per side, counted under the dispute lock.
+     *
+     * @param  list<UploadedFile>  $photos
+     */
+    public function addEvidence(User $user, Dispute $dispute, array $photos): Dispute
+    {
+        return $this->withPhotos($dispute, $photos, function (Dispute $dispute, Task $task, array $paths) use ($user): void {
+            $this->ensurePhotoRoom($dispute, $user, count($paths));
+            $this->insertEvidence($dispute, $user, $paths);
+        });
+    }
+
+    /**
+     * Store the photos, then run $change under the task and dispute locks on
+     * an unresolved dispute; the photos are deleted if anything fails.
+     *
+     * @param  list<UploadedFile>  $photos
+     * @param  Closure(Dispute, Task, list<string>): void  $change
+     */
+    private function withPhotos(Dispute $dispute, array $photos, Closure $change): Dispute
+    {
+        $task = Task::query()->findOrFail($dispute->task_id);
+        $paths = $this->storePhotos($task, $photos);
+
+        try {
+            DB::transaction(function () use ($dispute, $paths, $change): void {
+                $task = Task::query()->whereKey($dispute->task_id)->lockForUpdate()->firstOrFail();
+                $dispute = Dispute::query()->whereKey($dispute->id)->lockForUpdate()->firstOrFail();
+
+                if ($dispute->status === DisputeStatus::Resolved) {
+                    throw new DisputeResolved;
+                }
+
+                $change($dispute, $task, $paths);
+            }, 3);
+        } catch (Throwable $e) {
+            $this->deletePhotos($paths);
+
+            throw $e;
+        }
+
+        return Dispute::query()->findOrFail($dispute->id);
+    }
+
+    private function ensurePhotoRoom(Dispute $dispute, User $user, int $adding): void
+    {
+        $max = (int) Settings::get('limits.max_dispute_photos');
+        $stored = DisputeEvidence::query()->where('dispute_id', $dispute->id)->where('user_id', $user->id)->count();
+
+        if ($stored + $adding > $max) {
+            throw ValidationException::withMessages(['photos' => "Each side can add at most {$max} photos; you have {$stored}."]);
+        }
     }
 
     /**

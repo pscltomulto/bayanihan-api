@@ -109,6 +109,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('task')->middleware('throttle:ratings')->name('tasks.rating');
             Route::post('tasks/{task}/dispute', [TaskDisputeController::class, 'store'])
                 ->whereUlid('task')->middleware('throttle:disputes')->name('tasks.dispute');
+            Route::post('disputes/{dispute}/statement', [DisputeController::class, 'statement'])
+                ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.statement');
+            Route::post('disputes/{dispute}/evidence', [DisputeController::class, 'evidence'])
+                ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.evidence.store');
             Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
                 ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');
         });
