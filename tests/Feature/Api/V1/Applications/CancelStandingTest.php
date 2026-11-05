@@ -177,7 +177,8 @@ it('penalises nothing on a replayed cancel: no second penalty and no second noti
 });
 
 it('penalises nothing when the cancel is refused (:dataset)', function (TaskStatus $status) {
-    $task = A::lockedTask(attributes: ['status' => $status, 'worker_id' => T::viewer()->id]);
+    // accepted_at now: the Phase 7 no-start cancel is not due yet, so an assigned task still answers 409.
+    $task = A::lockedTask(attributes: ['status' => $status, 'worker_id' => T::viewer()->id, 'accepted_at' => now()]);
     A::application($task, A::worker(), ['status' => ApplicationStatus::NotSelected, 'decided_at' => now()]);
 
     T::cancel($task->poster, $task)->assertStatus(409);

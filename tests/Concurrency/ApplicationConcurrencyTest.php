@@ -111,10 +111,12 @@ it('lets exactly one of an accept and a cancel succeed, and the poster is penali
 
     [$task] = $context;
     $fresh = $task->fresh();
-    expect(appOutcomes($results))->toBeIn([['200' => 1, 'INVALID_TRANSITION' => 1]]);
+    // An accept that won leaves an assigned task the cancel may not end alone yet (Phase 7 no-start cancel).
+    expect(appOutcomes($results))->toBeIn([['200' => 1, 'INVALID_TRANSITION' => 1], ['200' => 1, 'CANCEL_NEEDS_AGREEMENT' => 1]]);
 
     if ($fresh->status === TaskStatus::Assigned) {
         expect($results[0]['ok'])->toBeTrue()
+            ->and($results[1]['code'])->toBe('CANCEL_NEEDS_AGREEMENT')
             ->and(T::ledgerGroups($task, 'refund'))->toBe(0)
             ->and(A::standing($task->poster))->toBe(100)
             ->and(Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Accepted)->count())->toBe(1);
@@ -261,7 +263,8 @@ it('lets the worker withdraw win over a poster cancel on an assigned task, in ei
             // Owner rule 2026-10-29: the grace restarts at the reopen the dropout just made.
             ->and(A::standing($poster))->toBe(100);
     } else {
-        expect($results[1]['code'])->toBe('INVALID_TRANSITION')
+        // The cancel ran first on the assigned task, before the Phase 7 no-start time.
+        expect($results[1]['code'])->toBe('CANCEL_NEEDS_AGREEMENT')
             ->and($fresh->status)->toBe(TaskStatus::Open)
             ->and($fresh->worker_id)->toBeNull()
             ->and(T::ledgerGroups($task, 'refund'))->toBe(0)

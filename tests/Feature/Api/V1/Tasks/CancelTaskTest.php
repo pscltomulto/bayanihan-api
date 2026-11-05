@@ -74,7 +74,8 @@ it('refunds an open task whose deadline has passed in full', function () {
         ->and(W::wallet($task->poster_id)->locked)->toBe(0);
 });
 
-it('refuses every status other than open with 409 INVALID_TRANSITION and writes nothing (:dataset)', function (TaskStatus $status) {
+// Phase 7 (plan task 10): an assigned task is the no-start cancel (NoStartCancelTest), so it left this dataset.
+it('refuses every status other than open and assigned with 409 INVALID_TRANSITION and writes nothing (:dataset)', function (TaskStatus $status) {
     $task = T::lockedTask(points: 300, attributes: ['status' => $status, 'worker_id' => T::viewer()->id]);
     $before = W::state();
 
@@ -85,7 +86,7 @@ it('refuses every status other than open with 409 INVALID_TRANSITION and writes 
         ->and(W::state())->toBe($before)
         ->and($task->fresh()->status)->toBe($status)
         ->and($task->fresh()->version)->toBe($task->version);
-})->with([TaskStatus::Assigned, TaskStatus::InProgress, TaskStatus::ProofSubmitted, TaskStatus::Disputed, TaskStatus::Completed]);
+})->with([TaskStatus::InProgress, TaskStatus::ProofSubmitted, TaskStatus::Disputed, TaskStatus::Completed]);
 
 it('answers a second cancel by the poster with 200 and writes nothing more', function () {
     $task = T::lockedTask(points: 300);
