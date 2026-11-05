@@ -17,6 +17,7 @@ use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountClosed;
 use App\Exceptions\Domain\AccountSuspended;
 use App\Exceptions\Domain\CancelNeedsAgreement;
+use App\Exceptions\Domain\CancelRequestPending;
 use App\Exceptions\Domain\ContentBlocked;
 use App\Exceptions\Domain\IdempotencyConflict;
 use App\Exceptions\Domain\InvalidTransition;
@@ -273,6 +274,92 @@ class TaskService
     }
 
     /**
+     * Either party of an assigned task asks to cancel it (decision 0007 Q4).
+     * The request changes no version; the other party is told. A repeat by
+     * the same side answers the task; a request while the other side's is
+     * pending is refused, since accepting theirs does the job.
+     */
+    public function requestCancel(User $user, Task $task): Task
+    {
+        return DB::transaction(function () use ($user, $task): Task {
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status !== TaskStatus::Assigned) {
+                throw new InvalidTransition($task->status->value, 'Only an assigned task the worker has not started can be cancelled by agreement.');
+            }
+
+            if ($task->cancel_requested_by === $user->id) {
+                return $task;
+            }
+
+            if ($task->cancel_requested_by !== null) {
+                throw new CancelRequestPending($task->cancel_requested_by === $task->poster_id ? 'poster' : 'worker');
+            }
+
+            Task::query()->whereKey($task->id)->update(['cancel_requested_by' => $user->id, 'cancel_requested_at' => now(), 'updated_at' => now()]);
+
+            $name = $this->nameOf($user);
+            $this->chat->system($task, "{$name} asked to cancel the task.");
+            /** @var int $other */
+            $other = $user->id === $task->poster_id ? $task->worker_id : $task->poster_id;
+            User::withTrashed()->findOrFail($other)->notify(new TaskNotice(
+                NotificationKind::CancelRequested, 'Cancel requested', "{$name} asked to cancel \"{$task->title}\". Accept or decline in the task.", $task->ulid,
+            ));
+
+            return $task->refresh();
+        }, 3);
+    }
+
+    /**
+     * The other party agrees to the pending request: the task is cancelled
+     * with a full refund and the poster loses standing whoever asked
+     * (decision 0007 Q2). Locks like cancel: the poster, then the task.
+     */
+    public function acceptCancel(User $user, Task $task): Task
+    {
+        return DB::transaction(function () use ($user, $task): Task {
+            User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status !== TaskStatus::Assigned || $task->cancel_requested_by === null || $task->cancel_requested_by === $user->id) {
+                throw new InvalidTransition($task->status->value, 'There is no cancel request from the other side to accept.');
+            }
+
+            $requester = $task->cancel_requested_by;
+            $this->endAssigned($task, TaskCancelReason::Mutual);
+            $this->standing->penalise($task->poster_id, StandingReason::PosterCancelled, $task);
+
+            $this->chat->system($task, "{$this->nameOf($user)} agreed to cancel the task.");
+            User::withTrashed()->findOrFail($requester)->notify(new TaskNotice(
+                NotificationKind::Cancelled, 'Task cancelled', "\"{$task->title}\" was cancelled as you asked.", $task->ulid,
+            ));
+
+            return $task->refresh();
+        }, 3);
+    }
+
+    /**
+     * The requester withdraws a pending request, or the other side declines
+     * it. With nothing pending the task is answered as it is.
+     */
+    public function withdrawCancelRequest(User $user, Task $task): Task
+    {
+        return DB::transaction(function () use ($user, $task): Task {
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->cancel_requested_by === null) {
+                return $task;
+            }
+
+            $withdrawn = $task->cancel_requested_by === $user->id;
+            Task::query()->whereKey($task->id)->update(['cancel_requested_by' => null, 'cancel_requested_at' => null, 'updated_at' => now()]);
+            $this->chat->system($task, $withdrawn ? "{$this->nameOf($user)} withdrew the cancel request." : "{$this->nameOf($user)} declined to cancel the task.");
+
+            return $task->refresh();
+        }, 3);
+    }
+
+    /**
      * An assigned task ends cancelled with the whole escrow back to the
      * poster, under the caller's poster and task locks. The worker stays on
      * the task for the chat but loses the pin at once.
@@ -373,6 +460,8 @@ class TaskService
                     'cancel_reason' => TaskCancelReason::WorkerDropout,
                     'cancelled_at' => $now,
                     'worker_id' => null,
+                    'cancel_requested_by' => null,
+                    'cancel_requested_at' => null,
                     'applications_open' => false,
                     'applicant_count' => 0,
                     'shortlist_count' => 0,
@@ -401,6 +490,8 @@ class TaskService
                 'status' => TaskStatus::Open,
                 'worker_id' => null,
                 'accepted_at' => null,
+                'cancel_requested_by' => null,
+                'cancel_requested_at' => null,
                 'reopen_count' => $task->reopen_count + 1,
                 'reopened_at' => $now,
                 'applicant_count' => $count,
@@ -453,6 +544,8 @@ class TaskService
                     'status' => TaskStatus::InProgress,
                     'started_at' => now(),
                     'checkin_flag' => $task->checkin_flag || $flagged,
+                    'cancel_requested_by' => null,
+                    'cancel_requested_at' => null,
                 ]);
                 $this->insertWorkPhotos($task, TaskPhotoKind::Before, $paths);
 

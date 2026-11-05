@@ -133,6 +133,14 @@ class TaskPolicy
         return $this->posterOnly($user, $task);
     }
 
+    /**
+     * Asking, accepting, declining or withdrawing a mutual cancel: the poster or the current worker.
+     */
+    public function cancelRequest(User $user, Task $task): Response
+    {
+        return $this->partyOnly($user, $task);
+    }
+
     private function partyOnly(User $user, Task $task): Response
     {
         if (in_array($user->id, [$task->poster_id, $task->worker_id], true)) {

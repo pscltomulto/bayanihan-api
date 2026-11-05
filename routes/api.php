@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
+use App\Http\Controllers\Api\V1\TaskCancelRequestController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskDisputeController;
 use App\Http\Controllers\Api\V1\TaskMessageController;
@@ -106,6 +107,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.proof');
             Route::post('tasks/{task}/confirm', [TaskController::class, 'confirm'])
                 ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.confirm');
+            Route::post('tasks/{task}/cancel-request', [TaskCancelRequestController::class, 'store'])
+                ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.cancel-request.store');
+            Route::post('tasks/{task}/cancel-request/accept', [TaskCancelRequestController::class, 'accept'])
+                ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.cancel-request.accept');
+            Route::delete('tasks/{task}/cancel-request', [TaskCancelRequestController::class, 'destroy'])
+                ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.cancel-request.destroy');
             Route::post('tasks/{task}/rating', [TaskRatingController::class, 'store'])
                 ->whereUlid('task')->middleware('throttle:ratings')->name('tasks.rating');
             Route::post('tasks/{task}/dispute', [TaskDisputeController::class, 'store'])
