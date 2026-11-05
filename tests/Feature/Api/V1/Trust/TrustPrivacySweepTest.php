@@ -34,7 +34,7 @@ const SWEEP_REPORT_DETAILS = 'PLANTEDREPORTDETAILS4412';
 /**
  * @return array<string, mixed>
  */
-function sweepWorld(): array
+function trustSweepWorld(): array
 {
     [$poster, $worker] = R::pair();
     $released = A::worker();
@@ -87,7 +87,7 @@ function sweepWorld(): array
 /**
  * @return list<array{0: string, 1: string, 2: string, 3: array<string, mixed>}> name, method, uri, body
  */
-function sweepRequests(array $w): array
+function trustSweepRequests(array $w): array
 {
     $d = $w['disputed']->ulid;
     $r = $w['rated']->ulid;
@@ -119,7 +119,7 @@ function sweepRequests(array $w): array
     ];
 }
 
-function sweepCall(User $user, string $method, string $uri, array $body): TestResponse
+function trustSweepCall(User $user, string $method, string $uri, array $body): TestResponse
 {
     if ($method === 'GET' && str_contains($uri, '/evidence/')) {
         return A::guest()->getJson($uri);
@@ -129,12 +129,12 @@ function sweepCall(User $user, string $method, string $uri, array $body): TestRe
 }
 
 it('leaks nothing private to any viewer on any Phase 7 endpoint (:dataset)', function (string $role) {
-    $w = sweepWorld();
+    $w = trustSweepWorld();
     $viewer = $w[$role];
     $isParty = in_array($role, ['poster', 'worker'], true);
 
-    foreach (sweepRequests($w) as [$name, $method, $uri, $body]) {
-        $response = sweepCall($viewer, $method, $uri, $body);
+    foreach (trustSweepRequests($w) as [$name, $method, $uri, $body]) {
+        $response = trustSweepCall($viewer, $method, $uri, $body);
         $content = (string) $response->getContent();
         $pinAllowed = $isParty && in_array($name, ['show disputed', 'show rated', 'dispute again'], true)
             || ($role === 'poster' && $name === 'show open');
@@ -155,7 +155,7 @@ it('leaks nothing private to any viewer on any Phase 7 endpoint (:dataset)', fun
 })->with(['poster', 'worker', 'released', 'applicant', 'stranger', 'reporter']);
 
 it('keeps statements, comments, report details, stars and the pin out of every notification', function () {
-    $w = sweepWorld();
+    $w = trustSweepWorld();
     $text = R::noticeText();
     $pushes = W::pushes()->map(fn (array $p) => $p['message']->title.' '.$p['message']->body.' '.json_encode($p['message']->data))->implode("\n");
 
@@ -180,7 +180,7 @@ it('keeps statements, comments, report details, stars and the pin out of every n
 });
 
 it('never tells the reported user they were reported, nor who reported them', function () {
-    $w = sweepWorld();
+    $w = trustSweepWorld();
 
     $notifications = (string) W::notifications($w['poster'])->assertOk()->getContent();
 
@@ -190,7 +190,7 @@ it('never tells the reported user they were reported, nor who reported them', fu
 });
 
 it('shows the parties the dispute statements and the evidence links, and nobody else', function () {
-    $w = sweepWorld();
+    $w = trustSweepWorld();
 
     foreach (['poster', 'worker'] as $role) {
         $content = (string) R::showDispute($w[$role], $w['dispute'])->assertOk()->getContent();
