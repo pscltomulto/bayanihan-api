@@ -7,6 +7,7 @@ use App\Jobs\PruneIdleTokens;
 use App\Jobs\PruneNotifications;
 use App\Jobs\PurgeApplicationPhotos;
 use App\Jobs\PurgeChatImages;
+use App\Jobs\RevealRatings;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Jobs\SendPickReminders;
 use Illuminate\Console\Scheduling\Event;
@@ -71,3 +72,12 @@ it('keeps PruneIdleTokens daily', function () {
 it('makes every Phase 6 job a queued job', function (string $job) {
     expect(is_subclass_of($job, ShouldQueue::class))->toBeTrue();
 })->with([AutoReleaseTasks::class, SendAutoReleaseWarnings::class, ExpireTasks::class, SendPickReminders::class, HideTaskLocations::class, PurgeApplicationPhotos::class, PurgeChatImages::class, PruneNotifications::class]);
+
+it('schedules RevealRatings hourly, without overlapping, on one server (Phase 7)', function () {
+    $event = scheduled(RevealRatings::class);
+
+    expect($event)->not->toBeNull('RevealRatings is not scheduled')
+        ->and($event->expression)->toBe('0 * * * *')
+        ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->onOneServer)->toBeTrue();
+});
