@@ -7,6 +7,7 @@ use App\Jobs\PruneIdleTokens;
 use App\Jobs\PruneNotifications;
 use App\Jobs\PurgeApplicationPhotos;
 use App\Jobs\PurgeChatImages;
+use App\Jobs\RevealRatings;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Jobs\SendPickReminders;
 use Illuminate\Foundation\Inspiring;
@@ -22,6 +23,7 @@ Schedule::job(new AutoReleaseTasks)->everyFiveMinutes()->withoutOverlapping()->o
 Schedule::job(new SendAutoReleaseWarnings)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::job(new ExpireTasks)->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
 Schedule::job(new SendPickReminders)->hourly()->withoutOverlapping()->onOneServer();
+Schedule::job(new RevealRatings)->hourly()->withoutOverlapping()->onOneServer();
 Schedule::job(new HideTaskLocations)->dailyAt('03:00')->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();
 Schedule::job(new PurgeApplicationPhotos)->dailyAt('03:00')->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();
 Schedule::job(new PurgeChatImages)->dailyAt('03:00')->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();
