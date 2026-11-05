@@ -42,8 +42,9 @@ dataset('every kind', fn () => array_combine(
     array_map(fn (NotificationKind $kind) => [$kind], NotificationKind::cases()),
 ));
 
-it('has the 24 notification kinds of the plan', function () {
-    expect(NotificationKind::cases())->toHaveCount(24);
+it('has the 25 notification kinds of the plan, cancel_requested included (Phase 7)', function () {
+    expect(NotificationKind::cases())->toHaveCount(25)
+        ->and(array_map(fn (NotificationKind $kind) => $kind->value, NotificationKind::cases()))->toContain('cancel_requested');
 });
 
 it('sends every notification on the database and FCM channels (:dataset)', function (NotificationKind $kind) {

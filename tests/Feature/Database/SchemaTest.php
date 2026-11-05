@@ -162,6 +162,7 @@ function expectedSchema(): array
             'moderation' => 'varchar(16)', 'report_count' => 'smallint unsigned', 'poster_rated' => $bool,
             'worker_rated' => $bool, 'version' => $uint, 'create_key' => 'varchar(64)?', 'standing_band' => 'tinyint unsigned',
             'proof_photos_required' => $bool, 'pick_reminded_at' => $tsN, 'deadline_reminded_at' => $tsN, 'auto_release_warned_at' => $tsN,
+            'cancel_requested_by' => $bigN, 'cancel_requested_at' => $tsN,
             ...$createdUpdatedDeletedN,
         ], unique: [['ulid'], ['poster_id', 'create_key']], index: [
             ['status', 'moderation', 'standing_band', 'created_at', 'ulid'],
@@ -231,8 +232,8 @@ function expectedSchema(): array
         'ratings' => $table([
             'id' => $big, 'task_id' => $big, 'from_user_id' => $big, 'to_user_id' => $big,
             'role_of_rated' => 'varchar(16)', 'stars' => 'tinyint unsigned', 'comment' => 'varchar(300)?',
-            'visible' => $bool, 'created_at' => $ts,
-        ], unique: [['task_id', 'from_user_id']], index: [['to_user_id', 'visible', 'created_at']]),
+            'visible' => $bool, 'created_at' => $ts, 'ulid' => $ulid,
+        ], unique: [['task_id', 'from_user_id'], ['ulid']], index: [['to_user_id', 'visible', 'created_at'], ['visible', 'task_id']]),
 
         'disputes' => $table([
             'id' => $big, 'ulid' => $ulid, 'task_id' => $big, 'opened_by' => $big, 'reason' => 'varchar(32)',
@@ -243,15 +244,15 @@ function expectedSchema(): array
         ], unique: [['ulid']], index: [['status', 'decision_due_at'], ['task_id']]),
 
         'dispute_evidence' => $table([
-            'id' => $big, 'dispute_id' => $big, 'user_id' => $big, 'path' => 'varchar(255)', 'created_at' => $ts,
-        ]),
+            'id' => $big, 'dispute_id' => $big, 'user_id' => $big, 'path' => 'varchar(255)', 'created_at' => $ts, 'ulid' => $ulid,
+        ], unique: [['ulid']], index: [['dispute_id', 'user_id']]),
 
         'reports' => $table([
             'id' => $big, 'reporter_id' => $big, 'reportable_type' => 'varchar(255)', 'reportable_id' => $big,
             'reported_user_id' => $big, 'reason' => 'varchar(32)', 'details' => 'varchar(500)?',
             'status' => 'varchar(32)', 'action_taken' => 'varchar(32)?', 'reviewed_by' => $bigN,
             'reviewed_at' => $tsN, ...$createdUpdated,
-        ], unique: [['reporter_id', 'reportable_type', 'reportable_id']], index: [['status', 'created_at']]),
+        ], unique: [['reporter_id', 'reportable_type', 'reportable_id']], index: [['status', 'created_at'], ['reportable_type', 'reportable_id', 'status']]),
 
         'admin_users' => $table([
             'id' => $big, 'name' => 'varchar(80)', 'email' => 'varchar(191)', 'password' => 'varchar(255)',
@@ -303,6 +304,7 @@ function expectedForeignKeys(): array
         ['tasks', 'worker_id', 'users', 'id'],
         ['tasks', 'category_id', 'categories', 'id'],
         ['tasks', 'barangay_id', 'barangays', 'id'],
+        ['tasks', 'cancel_requested_by', 'users', 'id'],
         ['task_locations', 'task_id', 'tasks', 'id'],
         ['task_photos', 'task_id', 'tasks', 'id'],
         ['task_released_workers', 'task_id', 'tasks', 'id'],

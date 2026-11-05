@@ -204,3 +204,91 @@ it('keeps an owner value and adds no row on migrate', function () {
 
     expect(storedSetting('timers'))->toBe(['chat_image_purge_days' => 60]);
 });
+
+// --- Phase 7 (plan task 1) -------------------------------------------------------------
+
+const PHASE_7_TIMERS = ['rating_window_days' => 14, 'rating_reveal_days' => 7, 'dispute_response_hours' => 24, 'no_start_hours' => 48];
+
+const PHASE_7_LIMITS = ['max_dispute_photos' => 4, 'report_hide_count' => 3];
+
+function phase7SettingsMigration(): string
+{
+    $files = glob(base_path('database/migrations/*_add_phase_7_settings.php')) ?: [];
+    expect($files)->toHaveCount(1, 'Expected one *_add_phase_7_settings migration');
+
+    return $files[0];
+}
+
+it('seeds a fresh database with the six Phase 7 keys', function () {
+    (new SettingSeeder)->run();
+
+    expect(array_intersect_key(storedSetting('timers'), PHASE_7_TIMERS))->toEqual(PHASE_7_TIMERS)
+        ->and(array_intersect_key(storedSetting('limits'), PHASE_7_LIMITS))->toEqual(PHASE_7_LIMITS)
+        ->and(Settings::get('timers.rating_window_days'))->toBe(14)
+        ->and(Settings::get('limits.report_hide_count'))->toBe(3);
+});
+
+it('adds the Phase 7 keys to stored timers and limits rows through the seeder and keeps owner-edited values', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12, 'dispute_hours' => 48]])->save();
+    storeLimits(['max_proof_photos' => 2]);
+
+    (new SettingSeeder)->run();
+
+    $timers = storedSetting('timers');
+    $limits = storedSetting('limits');
+    expect($timers['auto_release_hours'])->toBe(12)
+        ->and($timers['dispute_hours'])->toBe(48)
+        ->and(array_intersect_key($timers, PHASE_7_TIMERS))->toEqual(PHASE_7_TIMERS)
+        ->and($limits['max_proof_photos'])->toBe(2)
+        ->and(array_intersect_key($limits, PHASE_7_LIMITS))->toEqual(PHASE_7_LIMITS);
+});
+
+it('keeps an owner value of each Phase 7 key on the seeder', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['rating_window_days' => 10, 'no_start_hours' => 24]])->save();
+    storeLimits(['report_hide_count' => 5]);
+
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('timers')['rating_window_days'])->toBe(10)
+        ->and(storedSetting('timers')['no_start_hours'])->toBe(24)
+        ->and(storedSetting('timers')['rating_reveal_days'] ?? null)->toBe(7)
+        ->and(storedSetting('limits')['report_hide_count'])->toBe(5)
+        ->and(storedSetting('limits')['max_dispute_photos'] ?? null)->toBe(4);
+});
+
+it('upgrades existing timers and limits rows on migrate, keeping every stored value', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12, 'chat_lock_days' => 5]])->save();
+    storeLimits(['max_proof_photos' => 3]);
+    expect(Settings::get('timers.no_start_hours'))->toBeNull();
+
+    (require phase7SettingsMigration())->up();
+
+    expect(storedSetting('timers'))->toEqual(['auto_release_hours' => 12, 'chat_lock_days' => 5] + PHASE_7_TIMERS)
+        ->and(storedSetting('limits'))->toEqual(['max_proof_photos' => 3] + PHASE_7_LIMITS)
+        ->and(Settings::get('timers.no_start_hours'))->toBe(48)
+        ->and(Settings::get('limits.max_dispute_photos'))->toBe(4);
+});
+
+it('keeps an owner value, adds no row and changes nothing on a second migrate', function () {
+    (require phase7SettingsMigration())->up();
+    expect(DB::table('settings')->whereIn('key', ['timers', 'limits'])->exists())->toBeFalse();
+
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['rating_reveal_days' => 3]])->save();
+    (require phase7SettingsMigration())->up();
+    $first = DB::table('settings')->orderBy('key')->get(['key', 'value'])->all();
+    (require phase7SettingsMigration())->up();
+
+    expect(storedSetting('timers'))->toEqual(['rating_reveal_days' => 3, 'rating_window_days' => 14, 'dispute_response_hours' => 24, 'no_start_hours' => 48])
+        ->and(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first);
+});
+
+it('changes nothing on a second seeder run after adding the Phase 7 keys', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12]])->save();
+    (new SettingSeeder)->run();
+    $first = DB::table('settings')->orderBy('key')->get(['key', 'value'])->all();
+
+    (new SettingSeeder)->run();
+
+    expect(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first)
+        ->and(storedSetting('timers')['rating_window_days'] ?? null)->toBe(14);
+});

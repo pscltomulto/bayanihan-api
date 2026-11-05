@@ -52,6 +52,7 @@ final class TaskFixtures
         'worker', 'my_application', 'applications_closed_reason', 'reopen_count',
         'proof_photos_required', 'started_at', 'proof_submitted_at', 'auto_release_at', 'completed_at', 'completed_by',
         'work', 'checkin', 'chat_channel',
+        'dispute', 'rating', 'cancel_request', 'no_start_cancel_at',
     ];
 
     /**
@@ -59,8 +60,11 @@ final class TaskFixtures
      * always present: worker and work are null unless the viewer is the poster or
      * the accepted worker, my_application is null for the poster and for
      * non-applicants. checkin (distances to the pin) is the poster's only.
+     * dispute, rating and cancel_request are always present and null except for
+     * the parties (rating: a completed task only); no_start_cancel_at is the
+     * poster's only and null unless the task is assigned (Phase 7).
      */
-    public const POSTER_ONLY_KEYS = ['moderation', 'cancel_reason', 'cancelled_at', 'location', 'applications_closed_reason', 'reopen_count', 'checkin'];
+    public const POSTER_ONLY_KEYS = ['moderation', 'cancel_reason', 'cancelled_at', 'location', 'applications_closed_reason', 'reopen_count', 'checkin', 'no_start_cancel_at'];
 
     /** Keys of the TaskCard resource (feed). */
     public const CARD_KEYS = [
