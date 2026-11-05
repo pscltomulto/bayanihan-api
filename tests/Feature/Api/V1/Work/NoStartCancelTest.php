@@ -63,7 +63,8 @@ it('refunds the poster in full with one refund group that sums to zero', functio
         ->and(WF::wallet($w['poster'])->available)->toBe(1000)
         ->and(WF::wallet($w['poster'])->locked)->toBe(0)
         ->and(WF::wallet($w['worker'])->available)->toBe(0)
-        ->and(W::settleGroups($w['task']))->toBe(0);
+        ->and(T::ledgerGroups($w['task'], 'task_payout'))->toBe(0)
+        ->and(W::settleGroups($w['task']))->toBe(1);
     W::assertGroupsBalanced($w['task']);
     W::assertLedgerClean();
 });
