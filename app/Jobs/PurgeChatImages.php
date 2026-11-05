@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ReportStatus;
 use App\Enums\TaskStatus;
 use App\Models\ChatMessage;
 use App\Services\ChatService;
@@ -18,7 +19,8 @@ use RuntimeException;
  * timers.chat_image_purge_days ago, in every pairing (owner decision, decision
  * 0006). The message row stays with image_path null, so the app shows an image
  * message without a url as removed. Files go first, so a file that could not
- * be deleted keeps its path for the next run to retry.
+ * be deleted keeps its path for the next run to retry. A task with an open
+ * report on it or on one of its chat messages keeps its images (decision 0007 Q19).
  */
 class PurgeChatImages implements ShouldQueue
 {
@@ -41,6 +43,14 @@ class PurgeChatImages implements ShouldQueue
             ->whereNotNull('chat_messages.image_path')
             ->whereIn('tasks.status', [TaskStatus::Completed->value, TaskStatus::Cancelled->value])
             ->whereRaw('COALESCE(tasks.completed_at, tasks.cancelled_at) <= ?', [now()->subDays($days)])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('reports')
+                ->where('reports.reportable_type', 'task')->whereColumn('reports.reportable_id', 'tasks.id')->where('reports.status', ReportStatus::Open->value))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('chat_messages AS reported_messages')
+                ->join('reports AS reports_on_messages', function ($join) {
+                    $join->on('reports_on_messages.reportable_id', '=', 'reported_messages.id')
+                        ->where('reports_on_messages.reportable_type', 'chat_message')->where('reports_on_messages.status', ReportStatus::Open->value);
+                })
+                ->whereColumn('reported_messages.task_id', 'tasks.id'))
             ->chunkById(self::BATCH, fn (Collection $messages) => $this->purge($messages), 'chat_messages.id', 'id');
     }
 

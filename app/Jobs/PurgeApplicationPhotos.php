@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ReportStatus;
 use App\Enums\TaskStatus;
 use App\Models\ApplicationPhoto;
 use App\Services\ApplicationService;
@@ -15,7 +16,8 @@ use RuntimeException;
 /**
  * Deletes the application photos of every task that ended more than
  * timers.pin_hide_days ago, files first so a file that could not be deleted
- * keeps its row for the next run to retry.
+ * keeps its row for the next run to retry. A task with an open report on it or
+ * on one of its chat messages keeps its photos (decision 0007 Q19).
  */
 class PurgeApplicationPhotos implements ShouldQueue
 {
@@ -31,6 +33,14 @@ class PurgeApplicationPhotos implements ShouldQueue
             ->join('tasks', 'tasks.id', '=', 'applications.task_id')
             ->whereIn('tasks.status', [TaskStatus::Completed->value, TaskStatus::Cancelled->value])
             ->whereRaw('COALESCE(tasks.completed_at, tasks.cancelled_at) <= ?', [$endedBefore])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('reports')
+                ->where('reports.reportable_type', 'task')->whereColumn('reports.reportable_id', 'tasks.id')->where('reports.status', ReportStatus::Open->value))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('chat_messages AS reported_messages')
+                ->join('reports AS reports_on_messages', function ($join) {
+                    $join->on('reports_on_messages.reportable_id', '=', 'reported_messages.id')
+                        ->where('reports_on_messages.reportable_type', 'chat_message')->where('reports_on_messages.status', ReportStatus::Open->value);
+                })
+                ->whereColumn('reported_messages.task_id', 'tasks.id'))
             ->chunkById(500, fn (Collection $photos) => $this->purge($photos), 'application_photos.id', 'id');
     }
 
