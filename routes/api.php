@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\MeApplicationController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
+use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskDisputeController;
@@ -113,6 +114,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.statement');
             Route::post('disputes/{dispute}/evidence', [DisputeController::class, 'evidence'])
                 ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.evidence.store');
+            Route::post('reports', [ReportController::class, 'store'])->middleware('throttle:reports')->name('reports.store');
             Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
                 ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');
         });
