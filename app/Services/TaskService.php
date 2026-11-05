@@ -16,12 +16,14 @@ use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountClosed;
 use App\Exceptions\Domain\AccountSuspended;
+use App\Exceptions\Domain\CancelNeedsAgreement;
 use App\Exceptions\Domain\ContentBlocked;
 use App\Exceptions\Domain\IdempotencyConflict;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\PointsOverTierLimit;
 use App\Exceptions\Domain\TierTooLow;
+use App\Http\Resources\V1\TaskResource;
 use App\Models\Application;
 use App\Models\Category;
 use App\Models\Task;
@@ -194,9 +196,10 @@ class TaskService
     /**
      * The poster cancels an open task (held included) and gets the whole escrow
      * back; pending applications expire (decision 0005 #16) and the poster may
-     * lose standing (cancelCostsStanding). A repeat of a
-     * cancel that already went through writes nothing (decision 0004 #2); any
-     * other status is an invalid transition.
+     * lose standing (cancelCostsStanding). An assigned task nobody started
+     * can be cancelled alone once its no-start time has come (cancelNotStarted).
+     * A repeat of a cancel that already went through writes nothing (decision
+     * 0004 #2); any other status is an invalid transition.
      */
     public function cancel(Task $task): Task
     {
@@ -204,12 +207,16 @@ class TaskService
             User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
 
-            if ($task->status === TaskStatus::Cancelled && $task->cancel_reason === TaskCancelReason::PosterCancelled) {
+            if ($task->status === TaskStatus::Cancelled && in_array($task->cancel_reason, [TaskCancelReason::PosterCancelled, TaskCancelReason::NoStart], true)) {
                 return $task;
             }
 
+            if ($task->status === TaskStatus::Assigned) {
+                return $this->cancelNotStarted($task);
+            }
+
             if ($task->status !== TaskStatus::Open) {
-                throw new InvalidTransition($task->status->value, 'Only an open task can be cancelled.');
+                throw new InvalidTransition($task->status->value, 'Only an open task, or an assigned one the worker has not started, can be cancelled.');
             }
 
             $now = now();
@@ -238,6 +245,50 @@ class TaskService
 
             return $task->refresh();
         }, 3);
+    }
+
+    /**
+     * The no-start cancel under the caller's poster and task locks (decision
+     * 0007 Q2, Q3): from min(deadline, accepted_at + timers.no_start_hours) the
+     * poster cancels alone with a full refund and no standing change to either
+     * side. The worker loses the pin at once; their application stays accepted.
+     */
+    private function cancelNotStarted(Task $task): Task
+    {
+        $due = TaskResource::noStartCancelAt($task);
+
+        if ($due === null || now()->lessThan($due)) {
+            throw new CancelNeedsAgreement((string) $due?->toIso8601ZuluString());
+        }
+
+        $this->endAssigned($task, TaskCancelReason::NoStart);
+        /** @var int $workerId */
+        $workerId = $task->worker_id;
+        $this->chat->system($task, "{$this->nameOf(User::withTrashed()->findOrFail($task->poster_id))} cancelled the task because it was not started.");
+        User::withTrashed()->findOrFail($workerId)->notify(new TaskNotice(
+            NotificationKind::Cancelled, 'Task cancelled', "\"{$task->title}\" was cancelled because it was not started in time.", $task->ulid,
+        ));
+
+        return $task->refresh();
+    }
+
+    /**
+     * An assigned task ends cancelled with the whole escrow back to the
+     * poster, under the caller's poster and task locks. The worker stays on
+     * the task for the chat but loses the pin at once.
+     */
+    private function endAssigned(Task $task, TaskCancelReason $reason): void
+    {
+        $now = now();
+        $this->guardedUpdate($task, TaskStatus::Assigned, [
+            'status' => TaskStatus::Cancelled,
+            'cancel_reason' => $reason,
+            'cancelled_at' => $now,
+            'cancel_requested_by' => null,
+            'cancel_requested_at' => null,
+        ]);
+        TaskLocation::query()->whereKey($task->id)->update(['hidden_at' => $now, 'updated_at' => $now]);
+        $this->wallets->refundPoster($task);
     }
 
     /**

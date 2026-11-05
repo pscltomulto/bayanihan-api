@@ -185,9 +185,14 @@ class TaskController extends Controller
      * Cancel a task
      *
      * The poster cancels an open task (held included) and gets every locked
-     * point back. A task with a worker can't be cancelled here (409). Sending
-     * the cancel again after it went through returns the cancelled task and
-     * changes nothing.
+     * point back. An assigned task the worker has not started can be
+     * cancelled alone from no_start_cancel_at (the deadline or 48 hours after
+     * the pick, whichever comes first): every point comes back, nobody's
+     * standing changes, and the worker is told and loses the exact location.
+     * Before that time the worker has to agree (409 CANCEL_NEEDS_AGREEMENT;
+     * see the cancel request). A started task can't be cancelled here (409);
+     * report a problem instead. Sending the cancel again after it went
+     * through returns the cancelled task and changes nothing.
      *
      * @authenticated
      *
@@ -196,7 +201,8 @@ class TaskController extends Controller
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "cancelled", "moderation": "clean", "applicant_count": 0, "applications_open": false, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": "poster_cancelled", "cancelled_at": "2026-10-26T04:20:00Z", "created_at": "2026-10-26T03:14:00Z"}}
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
-     * @response 409 {"message": "Only an open task can be cancelled.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
+     * @response 409 scenario="Started" {"message": "Only an open task, or an assigned one the worker has not started, can be cancelled.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
+     * @response 409 scenario="Too early after the pick" {"message": "The worker has to agree before this task can be cancelled.", "code": "CANCEL_NEEDS_AGREEMENT", "errors": {"no_start_at": "2026-11-07T07:00:00Z"}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function cancel(Task $task, TaskService $tasks): TaskResource
