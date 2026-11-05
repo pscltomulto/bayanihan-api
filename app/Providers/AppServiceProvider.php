@@ -175,6 +175,13 @@ class AppServiceProvider extends ServiceProvider
         });
         RateLimiter::for('notification-reads', fn (Request $request) => Limit::perMinute(60)->by('notification-reads:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('ratings', fn (Request $request) => Limit::perHour(20)->by('ratings:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('disputes', fn (Request $request) => Limit::perHour(20)->by('disputes:'.$request->user()?->getAuthIdentifier()));
+        // The signed evidence route has no user, so the limit is per dispute and address.
+        RateLimiter::for('dispute-photos', function (Request $request) {
+            $dispute = $request->route('dispute');
+
+            return Limit::perMinute(60)->by('dispute-photos:'.($dispute instanceof Dispute ? $dispute->ulid : (string) $dispute).'|'.$request->ip());
+        });
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);

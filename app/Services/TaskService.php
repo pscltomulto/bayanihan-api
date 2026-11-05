@@ -634,7 +634,7 @@ class TaskService
      *
      * @param  array<string, mixed>  $values
      */
-    private function guardedUpdate(Task $task, TaskStatus $from, array $values): void
+    public function guardedUpdate(Task $task, TaskStatus $from, array $values): void
     {
         $updated = Task::query()->whereKey($task->id)->where('status', $from)->where('version', $task->version)
             ->update($values + ['version' => $task->version + 1, 'updated_at' => now()]);

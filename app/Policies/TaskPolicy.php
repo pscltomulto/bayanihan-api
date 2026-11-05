@@ -125,6 +125,14 @@ class TaskPolicy
         return $this->partyOnly($user, $task);
     }
 
+    /**
+     * "Report a Problem": the poster only; workers answer a dispute, never open one (decision 0007 Q6).
+     */
+    public function dispute(User $user, Task $task): Response
+    {
+        return $this->posterOnly($user, $task);
+    }
+
     private function partyOnly(User $user, Task $task): Response
     {
         if (in_array($user->id, [$task->poster_id, $task->worker_id], true)) {

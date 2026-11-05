@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\V1\ApplicationController;
 use App\Http\Controllers\Api\V1\ApplicationPhotoController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
+use App\Http\Controllers\Api\V1\DisputeController;
+use App\Http\Controllers\Api\V1\DisputeEvidenceController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeApplicationController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -11,6 +13,7 @@ use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskDisputeController;
 use App\Http\Controllers\Api\V1\TaskMessageController;
 use App\Http\Controllers\Api\V1\TaskPhotoController;
 use App\Http\Controllers\Api\V1\TaskRatingController;
@@ -36,6 +39,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->whereUlid('task')->whereIn('kind', ['before', 'after'])->whereNumber('sort')->middleware(['signed', 'throttle:work-photos'])->name('tasks.work-photos.show');
     Route::get('tasks/{task}/messages/{message}/image', [TaskMessageController::class, 'image'])
         ->whereUlid('task')->whereUlid('message')->middleware(['signed', 'throttle:work-photos'])->name('tasks.messages.image');
+    Route::get('disputes/{dispute}/evidence/{evidence}', [DisputeEvidenceController::class, 'show'])
+        ->whereUlid('dispute')->whereUlid('evidence')->middleware(['signed', 'throttle:dispute-photos'])->name('disputes.evidence.show');
 
     Route::middleware(['auth:sanctum', RejectClosedAccount::class, TouchLastActive::class])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');
@@ -58,6 +63,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me/notifications', [MeNotificationController::class, 'index'])->name('me.notifications.index');
         Route::post('me/notifications/read', [MeNotificationController::class, 'read'])
             ->middleware('throttle:notification-reads')->name('me.notifications.read');
+        Route::get('disputes/{dispute}', [DisputeController::class, 'show'])->whereUlid('dispute')->name('disputes.show');
         Route::get('tasks/{task}/messages', [TaskMessageController::class, 'index'])->whereUlid('task')->name('tasks.messages.index');
         Route::post('tasks/{task}/messages/read', [TaskMessageController::class, 'read'])
             ->whereUlid('task')->middleware('throttle:chat-reads')->name('tasks.messages.read');
@@ -101,6 +107,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.confirm');
             Route::post('tasks/{task}/rating', [TaskRatingController::class, 'store'])
                 ->whereUlid('task')->middleware('throttle:ratings')->name('tasks.rating');
+            Route::post('tasks/{task}/dispute', [TaskDisputeController::class, 'store'])
+                ->whereUlid('task')->middleware('throttle:disputes')->name('tasks.dispute');
             Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
                 ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');
         });

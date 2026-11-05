@@ -1,0 +1,180 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\DisputeReason;
+use App\Enums\DisputeStatus;
+use App\Enums\NotificationKind;
+use App\Enums\TaskStatus;
+use App\Exceptions\Domain\ContentBlocked;
+use App\Exceptions\Domain\DisputeWindowClosed;
+use App\Exceptions\Domain\InvalidTransition;
+use App\Models\Dispute;
+use App\Models\DisputeEvidence;
+use App\Models\Task;
+use App\Models\User;
+use App\Notifications\TaskNotice;
+use App\Support\JpegImage;
+use App\Support\Settings;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
+
+/**
+ * The poster's "Report a Problem" (decision 0007 Q5–Q10). A dispute freezes the
+ * task in disputed with the escrow still locked; resolving it is Phase 8.
+ * Lock order: task → dispute (the order WalletService::splitDispute uses).
+ * Evidence photos are re-encoded and written before the transaction and
+ * deleted when it fails or keeps none of them.
+ */
+class DisputeService
+{
+    public const STATEMENT_MAX = 1000;
+
+    public function __construct(
+        private readonly ModerationFilter $moderation,
+        private readonly ContactMasker $masker,
+        private readonly ChatService $chat,
+        private readonly TaskService $tasks,
+    ) {}
+
+    /**
+     * Open a dispute on an assigned, started or proof-submitted task. A
+     * repeat by the same poster answers the open dispute (wasRecentlyCreated
+     * false) and keeps none of the new photos.
+     *
+     * @param  list<UploadedFile>  $photos
+     */
+    public function open(User $poster, Task $task, DisputeReason $reason, string $statement, array $photos): Dispute
+    {
+        $paths = $this->storePhotos($task, $photos);
+
+        try {
+            $dispute = DB::transaction(function () use ($poster, $task, $reason, $statement, $paths): Dispute {
+                $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+                if ($task->status === TaskStatus::Disputed) {
+                    $open = Dispute::query()->where('task_id', $task->id)->where('status', '!=', DisputeStatus::Resolved)->first();
+
+                    if ($open !== null && $open->opened_by === $poster->id) {
+                        return $open;
+                    }
+                }
+
+                if (! in_array($task->status, [TaskStatus::Assigned, TaskStatus::InProgress, TaskStatus::ProofSubmitted], true) || $task->poster_id !== $poster->id) {
+                    throw new InvalidTransition($task->status->value, 'A problem can be reported once a worker is picked and until the task is complete.');
+                }
+
+                if ($task->status === TaskStatus::ProofSubmitted && $task->auto_release_at !== null && ! now()->lessThan($task->auto_release_at)) {
+                    throw new DisputeWindowClosed($task->auto_release_at->utc()->toIso8601ZuluString());
+                }
+
+                $masked = $this->checkedStatement($statement);
+                $now = now();
+                $this->tasks->guardedUpdate($task, $task->status, [
+                    'status' => TaskStatus::Disputed,
+                    'auto_release_at' => null,
+                    'cancel_requested_by' => null,
+                    'cancel_requested_at' => null,
+                ]);
+
+                $dispute = (new Dispute)->forceFill([
+                    'task_id' => $task->id,
+                    'opened_by' => $poster->id,
+                    'reason' => $reason,
+                    'statement_poster' => $masked,
+                    'status' => DisputeStatus::AwaitingResponse,
+                    'response_due_at' => $now->copy()->addHours((int) Settings::get('timers.dispute_response_hours')),
+                    'decision_due_at' => $now->copy()->addHours((int) Settings::get('timers.dispute_hours')),
+                ]);
+                $dispute->save();
+                $this->insertEvidence($dispute, $poster, $paths);
+
+                DB::table('user_stats')->where('user_id', $poster->id)->update(['disputes_opened' => DB::raw('disputes_opened + 1'), 'updated_at' => $now]);
+
+                $name = $poster->display_name ?? 'Your neighbor';
+                $due = $dispute->response_due_at->copy()->setTimezone(TaskService::LOCAL_TIMEZONE)->format('M j, g:i A');
+                $this->chat->system($task, "{$name} reported a problem. The points stay on hold until Bayanihan reviews it.");
+                /** @var int $workerId */
+                $workerId = $task->worker_id;
+                User::withTrashed()->findOrFail($workerId)->notify(new TaskNotice(
+                    NotificationKind::DisputeOpened, 'Problem reported', "{$name} reported a problem with \"{$task->title}\". Add your side by {$due}.", $task->ulid,
+                ));
+
+                return $dispute;
+            }, 3);
+        } catch (Throwable $e) {
+            $this->deletePhotos($paths);
+
+            throw $e;
+        }
+
+        if (! $dispute->wasRecentlyCreated) {
+            $this->deletePhotos($paths);
+        }
+
+        return $dispute;
+    }
+
+    /**
+     * Keyword-filtered and masked; only the masked text is stored.
+     */
+    private function checkedStatement(string $statement): string
+    {
+        if ($this->moderation->check(['statement' => $statement])->action === ModerationResult::BLOCK) {
+            throw new ContentBlocked(['statement']);
+        }
+
+        return mb_substr($this->masker->mask($statement), 0, self::STATEMENT_MAX);
+    }
+
+    /**
+     * @param  list<UploadedFile>  $files
+     * @return list<string>
+     */
+    private function storePhotos(Task $task, array $files): array
+    {
+        $paths = [];
+
+        try {
+            foreach ($files as $i => $file) {
+                $path = "proofs/disputes/{$task->ulid}/".Str::random(40).'.jpg';
+
+                if (! Storage::disk(TaskService::WORK_DISK)->put($path, JpegImage::reencode($file, "photos.{$i}", TaskService::PHOTO_MAX_SIDE))) {
+                    throw new RuntimeException('The photo could not be stored.');
+                }
+
+                $paths[] = $path;
+            }
+        } catch (Throwable $e) {
+            $this->deletePhotos($paths);
+
+            throw $e;
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function insertEvidence(Dispute $dispute, User $user, array $paths): void
+    {
+        foreach ($paths as $path) {
+            (new DisputeEvidence)->forceFill(['dispute_id' => $dispute->id, 'user_id' => $user->id, 'path' => $path])->save();
+        }
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function deletePhotos(array $paths): void
+    {
+        if ($paths !== []) {
+            Storage::disk(TaskService::WORK_DISK)->delete($paths);
+        }
+    }
+}
