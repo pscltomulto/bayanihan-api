@@ -176,7 +176,7 @@ it('keeps statements, comments, report details, stars and the pin out of every n
 
     expect(A::noticeCount($w['poster'], 'rate_reminder'))->toBe(0)
         ->and(A::noticeCount($w['worker'], 'rate_reminder'))->toBe(1)
-        ->and(A::noticeCount($w['poster']))->toBe(0);
+        ->and(A::notices($w['poster'])->pluck('kind')->all())->toBe(['new_message']);
 });
 
 it('never tells the reported user they were reported, nor who reported them', function () {
@@ -186,7 +186,7 @@ it('never tells the reported user they were reported, nor who reported them', fu
 
     expect($notifications)->not->toContain($w['reporter']->ulid)
         ->not->toContain('report')
-        ->and(A::noticeCount($w['poster']))->toBe(0);
+        ->and(A::notices($w['poster'])->pluck('kind')->all())->toBe(['new_message']);
 });
 
 it('shows the parties the dispute statements and the evidence links, and nobody else', function () {
