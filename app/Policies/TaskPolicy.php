@@ -117,6 +117,25 @@ class TaskPolicy
         return $this->posterOnly($user, $task);
     }
 
+    /**
+     * Rating: the poster or the task's worker; the status is checked under the lock.
+     */
+    public function rate(User $user, Task $task): Response
+    {
+        return $this->partyOnly($user, $task);
+    }
+
+    private function partyOnly(User $user, Task $task): Response
+    {
+        if (in_array($user->id, [$task->poster_id, $task->worker_id], true)) {
+            return Response::allow();
+        }
+
+        $view = $this->view($user, $task);
+
+        return $view->denied() ? $view : Response::deny();
+    }
+
     private function workerOnly(User $user, Task $task): Response
     {
         if ($task->worker_id !== null && $user->id === $task->worker_id) {

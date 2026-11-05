@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskMessageController;
 use App\Http\Controllers\Api\V1\TaskPhotoController;
+use App\Http\Controllers\Api\V1\TaskRatingController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VerificationController;
 use App\Http\Controllers\Api\V1\WorkPhotoController;
@@ -96,6 +97,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.proof');
             Route::post('tasks/{task}/confirm', [TaskController::class, 'confirm'])
                 ->whereUlid('task')->middleware('throttle:task-work')->name('tasks.confirm');
+            Route::post('tasks/{task}/rating', [TaskRatingController::class, 'store'])
+                ->whereUlid('task')->middleware('throttle:ratings')->name('tasks.rating');
             Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
                 ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');
         });
