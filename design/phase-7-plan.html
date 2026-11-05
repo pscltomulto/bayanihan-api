@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 7 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; --blue:#8fb3e0; --node:#0e0d0b; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 36px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0e0d0b; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0; white-space:pre; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .new { border-color: var(--ok); color: var(--ok); } .chg { border-color: var(--warn); color: var(--warn); } .later { border-style: dashed; }
+  .q { border-left: 3px solid var(--warn); }
+  .warn { color: var(--warn); } .ok { color: var(--ok); } .neg { color: var(--neg); }
+  .m { font-weight:700; font-family: ui-monospace, monospace; }
+  .get { color: var(--ok); } .post { color: var(--gold); } .del { color: var(--neg); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: var(--gold); }
+  .rec { color: var(--ok); font-weight:600; }
+  .qlist > li { margin-bottom: 12px; }
+  .alt { color: var(--muted); }
+  svg { width:100%; height:auto; display:block; }
+  svg .node { fill: var(--node); stroke: var(--line); stroke-width: 1.5; }
+  svg .node.hot { stroke: var(--gold); } svg .node.end { stroke: var(--neg); } svg .node.done { stroke: var(--ok); } svg .node.new { stroke: var(--warn); stroke-width: 2.5; }
+  svg .nlabel { fill: var(--text); font: 600 14px ui-monospace, monospace; text-anchor: middle; }
+  svg .elabel { fill: var(--muted); font: 12px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; }
+  svg .edge { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  svg .edge.main { stroke: var(--gold); } svg .edge.new { stroke: var(--warn); stroke-width: 2; } svg .edge.bad { stroke: var(--neg); } svg .edge.later { stroke-dasharray: 5 4; }
+  svg .ah { fill: var(--muted); } svg .ah.main { fill: var(--gold); } svg .ah.new { fill: var(--warn); } svg .ah.bad { fill: var(--neg); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 7: Ratings, disputes, reports</h1>
+  <p class="muted">Run <code>phase-7</code> · branch <code>team/phase-7</code> (from <code>team/phase-6</code> <code>1c8aabf</code>) · after a task, both sides rate each other; the poster can "Report a Problem", which freezes the points until an admin decides; anyone can report a task, a profile, a chat message or a review; and a picked worker who never shows up can finally be cancelled.</p>
+
+  <div class="card">
+    <strong>Done when</strong> (BUILD_PLAN): <code>POST /tasks/{ulid}/rating</code> (once per side, within 14 days, visibility rule, averages recomputed), <code>POST /tasks/{ulid}/dispute</code> + statement + evidence (opening freezes auto-release), <code>POST /reports</code> (3 reports hide a task).
+    <p class="muted" style="margin-bottom:0">Not in this phase: <strong>deciding</strong> disputes (release / refund / split), the review queues, hiding or restoring tasks by hand and admins reading chats — all Phase 8. <strong>No points move for a dispute in Phase 7:</strong> the escrow stays locked until an admin rules. Points move this phase only for the two new cancels (full refund to the poster).</p>
+  </div>
+
+  <div class="card q">
+    <strong>Carried over from earlier phases, planned here</strong>
+    <ul style="margin-bottom:0">
+      <li><strong>Cancelling after a worker was picked</strong> (spec §3, §4): the <em>no-start cancel</em> (the worker hasn't started 48 hours after the pick, or by the deadline if sooner → the poster may cancel alone) and the <em>mutual cancel</em> (one side asks, the other agrees). Standing as recorded in Phase 5: mutual −10 to the poster, no-start free. Q1–Q4.</li>
+      <li><strong>A dispute stops the 24-hour auto-release.</strong> The job only touches tasks waiting for confirmation, so a disputed task is skipped with no change to it.</li>
+      <li><strong>The worker's complaint about a poster</strong> (no-show, abuse, unpaid) is a report, not a dispute. Q6, Q15.</li>
+      <li><strong>Chat photos and applicants' photos are not deleted while a report is open</strong> on the task or one of its messages. Q19.</li>
+    </ul>
+  </div>
+
+  <h2>1. Scope</h2>
+  <div class="wrap"><table>
+    <tr><th>Piece</th><th>What gets built</th></tr>
+    <tr><td>Ratings <span class="badge new">new</span></td><td>Rate the other side 1–5 stars with an optional comment, once, within 14 days. Hidden until both rated or 7 days pass. Averages on profiles, applicant cards and sorting become real. A "recent reviews" list per profile.</td></tr>
+    <tr><td>Disputes <span class="badge new">new</span></td><td>"Report a Problem" with a reason, a statement and up to 4 photos; the worker answers with their side and photos; both can read the dispute. Escrow frozen; Phase 8 decides.</td></tr>
+    <tr><td>Reports <span class="badge new">new</span></td><td>Report a task, a profile, a chat message or a review. Three reports from different neighbours hide a task until an admin looks.</td></tr>
+    <tr><td>Post-pick cancels <span class="badge new">new</span></td><td>No-start cancel through the existing Cancel button; mutual cancel request / accept / decline.</td></tr>
+    <tr><td>Jobs <span class="badge chg">changed</span></td><td>New hourly <code>RevealRatings</code>; the two photo purges skip tasks with an open report.</td></tr>
+  </table></div>
+
+  <h2>2. Task lifecycle after this phase</h2>
+  <div class="card">
+    <svg viewBox="0 0 960 470" role="img" aria-label="Task states. New in Phase 7: assigned, in_progress and proof_submitted can go to disputed when the poster reports a problem (from proof_submitted only before auto-release). Disputed goes to completed or cancelled only by an admin in Phase 8. Assigned goes to cancelled by a mutual cancel or a no-start cancel.">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah main" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah new" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ax" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah bad" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+      <path class="edge" d="M150,70 L238,70" marker-end="url(#a)"/><text class="elabel" x="195" y="60">accept</text>
+      <path class="edge main" d="M362,70 L458,70" marker-end="url(#am)"/><text class="elabel" x="410" y="60" style="fill:var(--gold)">Start</text>
+      <path class="edge main" d="M600,70 L688,70" marker-end="url(#am)"/><text class="elabel" x="644" y="60" style="fill:var(--gold)">Report done</text>
+      <path class="edge main" d="M850,96 L850,196" marker-end="url(#am)"/><text class="elabel" x="905" y="140" style="fill:var(--gold)">Confirm or</text><text class="elabel" x="905" y="156" style="fill:var(--gold)">24 h auto-release</text>
+      <!-- to disputed -->
+      <path class="edge new" d="M300,96 C320,220 420,270 478,282" marker-end="url(#an)"/>
+      <path class="edge new" d="M530,96 L530,256" marker-end="url(#an)"/>
+      <path class="edge new" d="M760,96 C740,200 660,262 602,280" marker-end="url(#an)"/>
+      <text class="elabel" x="650" y="200" style="fill:var(--warn)">poster: Report a Problem</text>
+      <text class="elabel" x="650" y="216" style="fill:var(--warn)">(proof: only before auto-release)</text>
+      <!-- disputed exits (phase 8) -->
+      <path class="edge later" d="M602,292 C700,300 760,250 790,226" marker-end="url(#a)"/><text class="elabel" x="730" y="300">admin: release / split (Phase 8)</text>
+      <path class="edge later bad" d="M470,300 C380,360 250,390 172,392" marker-end="url(#ax)"/><text class="elabel" x="330" y="352">admin: refund (Phase 8)</text>
+      <!-- assigned -> cancelled -->
+      <path class="edge new" d="M262,96 C230,200 180,300 130,368" marker-end="url(#an)"/>
+      <text class="elabel" x="150" y="226" style="fill:var(--warn)">mutual cancel</text>
+      <text class="elabel" x="150" y="242" style="fill:var(--warn)">or no-start cancel</text>
+      <text class="elabel" x="150" y="258" style="fill:var(--warn)">full refund</text>
+      <path class="edge bad" d="M60,96 L60,366" marker-end="url(#ax)"/><text class="elabel" x="60" y="440" style="fill:var(--neg)">cancel / expiry (open)</text>
+      <rect class="node" x="30" y="46" width="120" height="48" rx="10"/><text class="nlabel" x="90" y="75">open</text>
+      <rect class="node hot" x="240" y="46" width="120" height="48" rx="10"/><text class="nlabel" x="300" y="75">assigned</text>
+      <rect class="node hot" x="460" y="46" width="140" height="48" rx="10"/><text class="nlabel" x="530" y="75">in_progress</text>
+      <rect class="node hot" x="690" y="46" width="200" height="48" rx="10"/><text class="nlabel" x="790" y="75">proof_submitted</text>
+      <rect class="node done" x="780" y="198" width="140" height="48" rx="10"/><text class="nlabel" x="850" y="227">completed</text>
+      <rect class="node new" x="470" y="258" width="130" height="48" rx="10"/><text class="nlabel" x="535" y="287">disputed</text>
+      <rect class="node end" x="30" y="368" width="140" height="44" rx="10"/><text class="nlabel" x="100" y="395">cancelled</text>
+    </svg>
+    <p class="muted" style="margin-bottom:0">Orange = new in Phase 7. Dashed = Phase 8. While <code>disputed</code>: no auto-release, no confirm, no proof, no start, no dropout; chat stays open and never locks; the escrow stays locked. Ratings open once a task is <code>completed</code>, by any route.</p>
+  </div>
+
+  <h2>3. Endpoints (<code>/api/v1</code>, JSON, Sanctum token)</h2>
+  <div class="wrap"><table>
+    <tr><th>Method · path</th><th>Who</th><th>Does</th><th>Errors</th></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/rating</td><td>poster or worker</td><td>Rate the other side</td><td>409 <code>INVALID_TRANSITION</code> (not completed), <code>ALREADY_RATED</code>, <code>RATING_CLOSED</code>; 422 <code>CONTENT_BLOCKED</code>; 404/403; 429</td></tr>
+    <tr><td><span class="m get">GET</span> /users/{ulid}/ratings</td><td>anyone signed in</td><td>Visible reviews, newest first</td><td>404; 422 bad cursor</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/dispute</td><td>poster</td><td>Report a Problem; task → disputed</td><td>409 <code>INVALID_TRANSITION</code>, <code>DISPUTE_WINDOW_CLOSED</code>; 422; 403 worker; 404</td></tr>
+    <tr><td><span class="m get">GET</span> /disputes/{ulid}</td><td>both parties</td><td>Reason, both statements, both sides' photos</td><td>404</td></tr>
+    <tr><td><span class="m post">POST</span> /disputes/{ulid}/statement</td><td>the other party</td><td>Their side, once, with photos</td><td>409 <code>STATEMENT_ALREADY_GIVEN</code>, <code>DISPUTE_RESOLVED</code>; 422</td></tr>
+    <tr><td><span class="m post">POST</span> /disputes/{ulid}/evidence</td><td>both parties</td><td>Add photos (max 4 per side)</td><td>422 on <code>photos</code>; 409 <code>DISPUTE_RESOLVED</code></td></tr>
+    <tr><td><span class="m get">GET</span> /disputes/{ulid}/evidence/{ulid}</td><td>signed link, 30 min</td><td>The photo</td><td>403 expired/tampered; 404</td></tr>
+    <tr><td><span class="m post">POST</span> /reports</td><td>anyone signed in</td><td>Report a task, user, chat message or review</td><td>422 on <code>target</code>; 429 (10/h, 30/day)</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/cancel <span class="badge chg">changed</span></td><td>poster</td><td>Now also the no-start cancel on an assigned task</td><td>409 <code>CANCEL_NEEDS_AGREEMENT</code> (with <code>no_start_at</code>)</td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/cancel-request</td><td>poster or worker</td><td>Ask to cancel (assigned only)</td><td>409 <code>CANCEL_REQUEST_PENDING</code>, <code>INVALID_TRANSITION</code></td></tr>
+    <tr><td><span class="m post">POST</span> /tasks/{ulid}/cancel-request/accept</td><td>the other party</td><td>Agree → cancelled (mutual), full refund</td><td>409 <code>INVALID_TRANSITION</code></td></tr>
+    <tr><td><span class="m del">DELETE</span> /tasks/{ulid}/cancel-request</td><td>either</td><td>Withdraw or decline</td><td>—</td></tr>
+  </table></div>
+
+  <div class="grid">
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JC4N2Q8R6T0V2X4Z6B8D0F2H/rating (Ana rates Ben)</summary>
+<pre>{ "stars": 5, "comment": "Salamat Ben, limpyo kaayo ang sakyanan!" }
+
+201
+{ "data": {
+  "ulid": "01JC9R3M5T7V9X1Z3B5D7F9H1K",
+  "stars": 5,
+  "comment": "Salamat Ben, limpyo kaayo ang sakyanan!",
+  "role_of_rated": "worker",
+  "visible": false,
+  "created_at": "2026-11-06T02:14:00Z" } }</pre>
+      <p class="muted">Ben gets "Ana rated you for "Car wash sa Piapi". Rate Ana to see it." — never the stars. When Ben rates, both become visible at once.</p>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m get">GET</span> /users/01JBEN…/ratings</summary>
+<pre>200
+{ "data": [ {
+    "ulid": "01JC9R3M5T7V9X1Z3B5D7F9H1K",
+    "stars": 5,
+    "comment": "Salamat Ben, limpyo kaayo ang sakyanan!",
+    "role_of_rated": "worker",
+    "from": { "ulid": "01JANA…", "display_name": "Ana R.",
+              "photo_url": null, "verified": true,
+              "rating_avg": "4.0", "rating_count": 1 },
+    "created_at": "2026-11-06T02:14:00Z" } ],
+  "meta": { "next_cursor": null, "per_page": 20 } }</pre>
+      <p class="muted">Only visible reviews. No task title, place or category.</p>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /tasks/01JC4N…/dispute (multipart)</summary>
+<pre>reason=poor_quality
+statement=Ang likod nga bahin sa sakyanan wala nalimpyohi.
+photos[]=@rear.jpg
+
+201
+{ "data": {
+  "ulid": "01JCA2D4F6H8J0K2M4N6P8R0S2",
+  "task_ulid": "01JC4N2Q8R6T0V2X4Z6B8D0F2H",
+  "reason": "poor_quality",
+  "status": "awaiting_response",
+  "opened_by": "poster",
+  "statements": { "poster": "Ang likod nga bahin …", "worker": null },
+  "evidence": { "poster": [ { "ulid": "01JCA2…", "url": "https://…signature=…",
+                              "created_at": "2026-11-06T05:02:00Z" } ],
+                "worker": [] },
+  "response_due_at": "2026-11-07T05:02:00Z",
+  "decision_due_at": "2026-11-09T05:02:00Z",
+  "outcome": null, "worker_share": null, "admin_note": null,
+  "resolved_at": null, "created_at": "2026-11-06T05:02:00Z" } }</pre>
+      <p class="muted">Task becomes <code>disputed</code>, <code>auto_release_at</code> null. Ben: "Ana reported a problem with "Car wash sa Piapi". Add your side by Nov 7, 1:02 PM." Chat: "Ana reported a problem. The points stay on hold until Bayanihan reviews it."</p>
+      </details>
+    </div>
+    <div class="card">
+      <details open><summary><span class="m post">POST</span> /disputes/01JCA2…/statement (Ben)</summary>
+<pre>statement=Gilimpyohan nako tanan, naa koy litrato sa likod.
+photos[]=@rear-after.jpg
+photos[]=@wheels.jpg
+
+200  → same shape, "status": "open",
+       "statements.worker" set, 2 worker photos</pre>
+      <p class="muted">Once per side. Contacts masked, banned words refused.</p>
+      </details>
+      <details open><summary><span class="m post">POST</span> /reports</summary>
+<pre>{ "type": "task", "target": "01JCB7…",
+  "reason": "scam", "details": "Nangayo ug GCash daan sa chat." }
+
+201
+{ "data": { "type": "task", "target": "01JCB7…", "reason": "scam",
+            "status": "open", "created_at": "2026-11-06T07:40:00Z" } }
+
+same again → 200, nothing counted twice</pre>
+      </details>
+      <details><summary><span class="m post">POST</span> /tasks/01JC4N…/cancel (assigned, too early)</summary>
+<pre>409
+{ "message": "Ask Ben to agree, or wait until the no-start time.",
+  "code": "CANCEL_NEEDS_AGREEMENT",
+  "errors": { "no_start_at": "2026-11-08T01:00:00Z" } }</pre>
+      </details>
+    </div>
+  </div>
+
+  <h2>4. Rules</h2>
+  <h3>Ratings</h3>
+  <div class="wrap"><table>
+    <tr><th>Rule</th><th>Value</th></tr>
+    <tr><td>Who</td><td>The poster and the worker of a <code>completed</code> task, one rating each</td></tr>
+    <tr><td>Window</td><td>14 days after completion (<code>timers.rating_window_days</code>)</td></tr>
+    <tr><td>Hidden until</td><td>Both rated, or 7 days after completion (<code>timers.rating_reveal_days</code>); checked hourly by <code>RevealRatings</code> and at once when the second side rates</td></tr>
+    <tr><td>Counted</td><td>Only visible ratings: <code>rating_avg</code> = sum ÷ count rounded to 0.1 (5, 4, 4 → 4.3); the worker's per-category rating too</td></tr>
+    <tr><td>Comment</td><td>Optional, 300 characters, phone numbers / links masked, banned words refused</td></tr>
+    <tr><td>Repeat</td><td>Same rating → OK, nothing new; different → 409 <code>ALREADY_RATED</code>; no edits</td></tr>
+  </table></div>
+  <h3>Disputes</h3>
+  <div class="wrap"><table>
+    <tr><th>Rule</th><th>Value</th></tr>
+    <tr><td>Who opens</td><td>The poster only (Q6)</td></tr>
+    <tr><td>When</td><td>Task <code>assigned</code>, <code>in_progress</code> or <code>proof_submitted</code>; after proof only <strong>before</strong> the auto-release time (Q5)</td></tr>
+    <tr><td>Reasons</td><td>not done · poor quality · no-show · wrong task · unsafe · other</td></tr>
+    <tr><td>Timers</td><td>Worker's side due in 24 h (<code>timers.dispute_response_hours</code>); admin decision due in 72 h (<code>timers.dispute_hours</code>); nothing automatic when they pass</td></tr>
+    <tr><td>Status</td><td><code>awaiting_response</code> → <code>open</code> when the worker files → <code>resolved</code> (Phase 8)</td></tr>
+    <tr><td>Photos</td><td>Up to 4 per side, private, 30-minute links to both parties, kept</td></tr>
+    <tr><td>Money</td><td>Nothing moves. Escrow locked until the admin rules (Phase 8: release, refund or split — the fee only on the worker's part)</td></tr>
+    <tr><td>Standing</td><td>No change (Q18)</td></tr>
+  </table></div>
+  <h3>Reports</h3>
+  <div class="wrap"><table>
+    <tr><th>What</th><th>Who may report it</th><th>Counts against</th></tr>
+    <tr><td>Task</td><td>Anyone who can see it, not its poster</td><td>The poster; <strong>3 different reporters with a complete profile → task hidden</strong></td></tr>
+    <tr><td>Profile</td><td>Anyone but themselves</td><td>That user</td></tr>
+    <tr><td>Chat message</td><td>The other party of that chat (not system messages)</td><td>The sender</td></tr>
+    <tr><td>Review</td><td>Anyone who can see it, not its writer</td><td>The writer</td></tr>
+  </table></div>
+  <p class="muted">Reasons: prohibited · scam · harassment · fake · spam · unsafe · other, with optional details (500). Nobody is told they were reported. A hidden task leaves the feed and cannot get new applicants or a pick; a task already being worked on carries on.</p>
+  <h3>Cancelling after the pick</h3>
+  <div class="wrap"><table>
+    <tr><th>Cancel</th><th>When</th><th>Points</th><th>Standing (Q2)</th></tr>
+    <tr><td>No-start</td><td>Still <code>assigned</code> 48 h after the pick, or at the deadline if sooner; poster alone</td><td>Full refund</td><td>Nobody</td></tr>
+    <tr><td>Mutual</td><td><code>assigned</code>; one asks, the other agrees; starting the task cancels the request</td><td>Full refund</td><td>Poster −10</td></tr>
+    <tr><td>Started task</td><td>No cancel — use Report a Problem</td><td>—</td><td>—</td></tr>
+  </table></div>
+
+  <h2>5. Races that must have exactly one outcome</h2>
+  <div class="card">
+    <ul style="margin:0">
+      <li><strong>Report a Problem vs the auto-release</strong> at the last second: either disputed and nothing paid, or completed and the dispute refused. Never both.</li>
+      <li><strong>Report a Problem vs Confirm</strong> (two taps): one wins; if the dispute wins, no payout.</li>
+      <li><strong>Both sides rate at the same moment</strong>: both become visible, each counted once.</li>
+      <li><strong>Same side rates twice at once</strong>: one rating.</li>
+      <li><strong>The third report</strong> arriving with a fourth: hidden once, counted 4.</li>
+      <li>No-start cancel vs the worker tapping Start; mutual accept vs Start; any two cancels: one refund at most.</li>
+    </ul>
+  </div>
+
+  <h2>6. Notifications</h2>
+  <div class="wrap"><table>
+    <tr><th>Kind</th><th>To</th><th>Example</th></tr>
+    <tr><td><code>dispute_opened</code></td><td>Worker</td><td>Ana reported a problem with "Car wash sa Piapi". Add your side by Nov 7, 1:02 PM.</td></tr>
+    <tr><td><code>rate_reminder</code></td><td>The side that hasn't rated</td><td>Ana rated you for "Car wash sa Piapi". Rate Ana to see it.</td></tr>
+    <tr><td><code>cancel_requested</code> <span class="badge new">new kind</span></td><td>The other party</td><td>Ana asked to cancel "Car wash sa Piapi".</td></tr>
+    <tr><td><code>cancelled</code></td><td>Worker (no-start); the asker (mutual)</td><td>"Car wash sa Piapi" was cancelled.</td></tr>
+    <tr><td><code>standing_lowered</code></td><td>Poster after a mutual cancel</td><td>Your standing is now 90 (cancelled after picking a worker).</td></tr>
+    <tr><td><code>dispute_resolved</code></td><td colspan="2" class="muted">Phase 8</td></tr>
+  </table></div>
+  <p class="muted">Database + push, after the change is saved. Never a statement, comment, star count, report detail, phone, pin or address.</p>
+
+  <h2>7. Jobs</h2>
+  <div class="wrap"><table>
+    <tr><th>Job</th><th>When</th><th>Does</th></tr>
+    <tr><td><code>RevealRatings</code> <span class="badge new">new</span></td><td>Hourly</td><td>Shows one-sided ratings 7 days after completion and adds them to the averages; safe to run twice</td></tr>
+    <tr><td><code>PurgeChatImages</code>, <code>PurgeApplicationPhotos</code> <span class="badge chg">changed</span></td><td>Daily 03:00</td><td>Skip a task while a report on it or on one of its messages is open</td></tr>
+    <tr><td><code>AutoReleaseTasks</code>, <code>SendAutoReleaseWarnings</code></td><td>Every 5 min</td><td>Unchanged; already skip disputed tasks</td></tr>
+  </table></div>
+
+  <h2>8. Rate limits</h2>
+  <div class="wrap"><table>
+    <tr><th>What</th><th>Limit</th></tr>
+    <tr><td>Ratings</td><td>20 per hour</td></tr>
+    <tr><td>Dispute, statement, evidence</td><td>20 per hour</td></tr>
+    <tr><td>Reports</td><td>10 per hour and 30 per day</td></tr>
+    <tr><td>Evidence photo links</td><td>60 per minute per dispute and address</td></tr>
+    <tr><td>Cancel requests</td><td>Shared with start / proof / confirm (30 per hour)</td></tr>
+  </table></div>
+
+  <h2>9. Build tasks (one commit each, tests first)</h2>
+  <ol>
+    <li>Decision record 0007, six new settings, <code>cancel_requested</code> kind, seven error types.</li>
+    <li>Schema: review and evidence ids, report and reveal indexes, the cancel-request columns.</li>
+    <li>Rate the other side (both rated → visible, averages updated, reminder).</li>
+    <li><code>RevealRatings</code> hourly job.</li>
+    <li>Reading ratings: task detail block and the reviews list.</li>
+    <li>Report a Problem (task → disputed, auto-release frozen).</li>
+    <li>The worker's side, more photos, reading a dispute.</li>
+    <li><code>POST /reports</code> and hiding a task on 3 reports.</li>
+    <li>Photo purges wait for open reports.</li>
+    <li>No-start cancel.</li>
+    <li>Mutual cancel.</li>
+    <li>Race tests (section 5).</li>
+    <li>End-to-end tests (dispute, ratings, no-start, reports).</li>
+    <li>Privacy sweep, rate limits, API docs, spec and schema doc edits, all checks.</li>
+    <li>Only if Q23 is yes: fix the Phase 6 doc leftovers.</li>
+  </ol>
+
+  <h2>10. Where the docs and the code disagree (flagged, not fixed silently)</h2>
+  <ul>
+    <li><strong>When a dispute can be opened:</strong> spec §4 diagram only after proof; spec §6 "after proof, or after acceptance"; the reason "no-show" only fits before proof. → Q5</li>
+    <li><strong>Review reveal (7 days) vs review window (14 days):</strong> a late rater can read the other review first. → Q11</li>
+    <li><strong>Dispute statuses</strong> exist without a rule for how they move; "opened + 24 h" has no setting. → Q8</li>
+    <li><strong>Mutual cancel</strong> has nowhere to store the request and no notification type. → Q4</li>
+    <li><strong>No-start 48 h</strong> has no setting. → Q3</li>
+    <li><strong>Reviews and dispute photos have no public id</strong>, which the API rules require. → Q21</li>
+    <li><strong>"3 reports hide a task"</strong> doesn't say whose reports count. → Q17</li>
+    <li><strong>Report reasons</strong> have nothing for "didn't pay" or "didn't show up". → Q15</li>
+    <li><strong>"Recent reviews"</strong> on the profile has no endpoint in the build plan. → Q14</li>
+    <li><strong>Earlier leftovers:</strong> "Tausug" (the list is Cebuano now), "beside the mosque", "Filament" (the admin is Vue + Inertia), "cap 30" (it's 15). → Q23</li>
+  </ul>
+
+  <h2>11. Open questions — recommended defaults</h2>
+  <p class="muted">Reply "accept all" or change any by number. <span class="rec">Green</span> = recommended; grey = alternative.</p>
+  <div class="card q">
+    <ol class="qlist">
+      <li><strong>Cancels after the pick in this phase?</strong> <span class="rec">Yes, both the no-start and the mutual cancel.</span> <span class="alt">Alt: no-start only; mutual later.</span></li>
+      <li><strong>Standing on those cancels.</strong> <span class="rec">Mutual: poster −10 whoever asked. No-start: nobody loses anything.</span> <span class="alt">Alt: whoever asked for the mutual cancel loses 10; or the worker who never started loses 10.</span></li>
+      <li><strong>No-start time.</strong> <span class="rec">48 hours after the pick, or the deadline if sooner; the worker can still start until the poster actually cancels; the worker loses the address at once.</span></li>
+      <li><strong>Mutual cancel flow.</strong> <span class="rec">Either side asks while assigned; the other accepts or declines; the asker can withdraw; starting the task cancels the request.</span></li>
+      <li><strong>When can the poster report a problem?</strong> <span class="rec">Assigned, in progress, or after proof until the auto-release time.</span> <span class="alt">Alt: only after proof (spec §4 diagram).</span></li>
+      <li><strong>Can the worker open a dispute?</strong> <span class="rec">No — the worker answers with their side and photos, and reports a bad poster with a report.</span> <span class="alt">Alt: yes, once the task is started.</span></li>
+      <li><strong>What opening a dispute does.</strong> <span class="rec">Points frozen, auto-release time cleared, chat stays open, no standing change, worker notified, a line in the chat.</span> <span class="alt">Alt: keep the auto-release time shown.</span></li>
+      <li><strong>Dispute timers.</strong> <span class="rec">Worker's side due in 24 h, decision due in 72 h; late answers still accepted; nothing automatic when time passes.</span></li>
+      <li><strong>Statements.</strong> <span class="rec">Poster's required when opening (10–1,000 characters); worker's once; no edits; numbers masked; both see both.</span></li>
+      <li><strong>Dispute photos.</strong> <span class="rec">Up to 4 per side, private, 30-minute links to both, kept.</span></li>
+      <li><strong>Review window and reveal.</strong> <span class="rec">Rate within 14 days; hidden until both rated or 7 days pass (as written).</span> <span class="alt">Alt B: reveal only at day 14. Alt C: close the window at day 7.</span></li>
+      <li><strong>Review rules.</strong> <span class="rec">1–5 stars, optional 300-character comment, once per side, no edits; only visible reviews count; only reviews of the worker count per category.</span></li>
+      <li><strong>Review reminder.</strong> <span class="rec">When one side rates, remind the other once.</span> <span class="alt">Alt: also a reminder 3 days after completion.</span></li>
+      <li><strong>Where reviews show.</strong> <span class="rec">Average and count on profile and applicant cards (already there) plus a "recent reviews" list per profile, without task names.</span></li>
+      <li><strong>What can be reported.</strong> <span class="rec">Task, profile, chat message, review; the existing seven reasons; a worker's "didn't pay / didn't show" goes under scam, harassment or other with details.</span> <span class="alt">Alt: add "no-show" and "unpaid" reasons.</span></li>
+      <li><strong>Reporting twice.</strong> <span class="rec">Accepted quietly, counted once.</span></li>
+      <li><strong>"3 reports hide a task".</strong> <span class="rec">3 different reporters with a complete profile and an active account; hidden until an admin looks; nobody notified; work already under way carries on.</span> <span class="alt">Alt: any signed-in reporter counts.</span></li>
+      <li><strong>Standing from reports and disputes.</strong> <span class="rec">None this phase; decide with the admin queue in Phase 8.</span></li>
+      <li><strong>Keeping evidence.</strong> <span class="rec">Chat and applicant photos kept while a report on the task or its messages is open.</span> <span class="alt">Alt: also while a report on either person is open.</span></li>
+      <li><strong>Rate limits.</strong> <span class="rec">As in section 8.</span></li>
+      <li><strong>New columns and settings, doc edits.</strong> <span class="rec">Add them and edit spec.md / database.md directly at the end, as in Phase 6.</span> <span class="alt">Alt: list them in the decision record for you to apply.</span></li>
+      <li><strong>"poster_rated / worker_rated".</strong> <span class="rec">Means "this side has given its review".</span></li>
+      <li><strong>Fix the Phase 6 doc leftovers now?</strong> <span class="rec">Yes, one docs-only commit: Tausug → Cebuano, a neutral landmark example instead of "beside the mosque", Filament → Vue + Inertia, cap 30 → 15.</span> <span class="alt">Alt: wait for the next spec export.</span></li>
+    </ol>
+  </div>
+</main>
+</body>
+</html>
