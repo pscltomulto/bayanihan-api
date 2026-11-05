@@ -58,6 +58,8 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property Carbon|null $proof_submitted_at
  * @property Carbon|null $completed_at
  * @property Carbon|null $cancelled_at
+ * @property int|null $cancel_requested_by
+ * @property Carbon|null $cancel_requested_at
  * @property Carbon|null $auto_release_at
  * @property CompletedBy|null $completed_by
  * @property string|null $proof_note
@@ -130,6 +132,7 @@ class Task extends Model
             'proof_submitted_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'cancel_requested_at' => 'datetime',
             'auto_release_at' => 'datetime',
             'completed_by' => CompletedBy::class,
             'proof_photos_required' => 'boolean',
@@ -159,6 +162,14 @@ class Task extends Model
     public function worker(): BelongsTo
     {
         return $this->belongsTo(User::class, 'worker_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function cancelRequester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancel_requested_by');
     }
 
     /**

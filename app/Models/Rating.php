@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\RatedRole;
 use Database\Factories\RatingFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property string $ulid
  * @property int $task_id
  * @property int $from_user_id
  * @property int $to_user_id
@@ -23,11 +25,24 @@ use Illuminate\Support\Carbon;
 class Rating extends Model
 {
     /** @use HasFactory<RatingFactory> */
-    use HasFactory;
+    use HasFactory, HasUlids;
 
     public const UPDATED_AT = null;
 
     protected $fillable = ['stars', 'comment'];
+
+    /**
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['ulid'];
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'ulid';
+    }
 
     /**
      * @return array<string, string>
