@@ -28,4 +28,5 @@ enum NotificationKind: string
     case RateReminder = 'rate_reminder';
     case NewSignIn = 'new_sign_in';
     case StandingLowered = 'standing_lowered';
+    case CancelRequested = 'cancel_requested';
 }
