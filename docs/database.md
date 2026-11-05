@@ -275,7 +275,7 @@ Never exposed through the API.
 | --- | --- | --- | --- |
 | `id` | BIGINT UNSIGNED PK | | |
 | `word` | VARCHAR(80) | | UNIQUE with `language` |
-| `language` | VARCHAR(8) | | `en`, `fil`, `tsg` |
+| `language` | VARCHAR(8) | | `en`, `fil`, `ceb` |
 | `action` | VARCHAR(16) | | `block` or `review` |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
@@ -338,7 +338,7 @@ The exact pin and the worker's check-ins. Returned by the API only to the poster
 | --- | --- | --- | --- |
 | `task_id` | BIGINT UNSIGNED PK, FK → tasks | | |
 | `location` | POINT SRID 4326 | | Exact pin; must fall inside an active barangay's area |
-| `landmark` | VARCHAR(120) | Yes | "Blue gate beside the mosque" |
+| `landmark` | VARCHAR(120) | Yes | "Blue gate beside the sari-sari store" |
 | `address_text` | VARCHAR(200) | Yes | Purok, street, house number |
 | `start_location` | POINT SRID 4326 | Yes | Worker at Start Task |
 | `start_distance_m` | INT UNSIGNED | Yes | |
@@ -540,7 +540,7 @@ Indexes: (`status`, `created_at`); UNIQUE (`reporter_id`, `reportable_type`, `re
 
 ## Admin
 
-Admins sign in to the Filament console with email, password and two-factor authentication, on a separate `admin` guard; app users can never reach it.
+Admins sign in to the admin console (Vue 3 + Inertia) with email, password and two-factor authentication, on a separate `admin` guard; app users can never reach it.
 
 ### `admin_users`
 

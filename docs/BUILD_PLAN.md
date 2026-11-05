@@ -55,7 +55,7 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 
 ## Phase 5 — Applications and choosing a worker
 
-- `POST /tasks/{ulid}/applications` (tier ≥ 1, not own task, not released, cap 30, earliest start before deadline, up to 3 photos, distance + category_done + match_score computed on the server).
+- `POST /tasks/{ulid}/applications` (tier ≥ 1, not own task, not released, cap 15, earliest start before deadline, up to 3 photos, distance + category_done + match_score computed on the server).
 - `DELETE /applications/{ulid}` (withdraw).
 - `GET /tasks/{ulid}/applications` (poster only) with sorts: best_match, rating, experience, nearest, earliest; filters: verified_only, min_rating.
 - `POST /applications/{ulid}/shortlist` toggle (max 5).

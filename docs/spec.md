@@ -215,12 +215,12 @@ A web console where the team approves IDs, settles disputes, handles reports and
 | Users | Search by name or phone; profile, tier, rating, wallet, task and report history | Suspend or reinstate, reset tier, add internal note | — |
 | Money | Ledger by user or task; pending and failed payouts; daily totals versus the provider's settlement report | Retry failed payout, refund, adjustment with reason | Failed payouts same day |
 | Fraud flags | Pair-trading and fast cash-in-to-cash-out alerts from the daily job | Clear, freeze cash-out, suspend | 48 hours |
-| Settings | Keyword lists (English, Filipino, Tausug), categories, tier limits, fee rates | Edit; every change logged | — |
+| Settings | Keyword lists (English, Filipino, Cebuano), categories, tier limits, fee rates | Edit; every change logged | — |
 | Audit log | Every admin action: who, what, when, before and after | Read only | — |
 
 **Rules**
 
-- Admins sign in to the Filament console with email, password and two-factor authentication on a separate admin guard; app accounts can never reach it.
+- Admins sign in to the admin console (Vue 3 + Inertia) with email, password and two-factor authentication on a separate admin guard; app accounts can never reach it.
 - Every admin action goes through a Laravel service that checks the role with a policy and writes `admin_logs` in the same database transaction.
 - Adjustments over ₱1,000 need a second admin's approval once there are two admins.
 - Admins cannot act on their own account or on tasks they posted or worked.
@@ -230,7 +230,7 @@ A web console where the team approves IDs, settles disputes, handles reports and
 
 Every task has a map pin, but the public sees only an approximate area until a worker is accepted.
 
-- **Setting the pin:** defaults to the phone's GPS location; the poster drags it to the exact spot. A landmark field ("blue gate beside the mosque") helps where houses have no street numbers. The barangay is filled in from the nearest barangay center and can be changed.
+- **Setting the pin:** defaults to the phone's GPS location; the poster drags it to the exact spot. A landmark field ("blue gate beside the sari-sari store") helps where houses have no street numbers. The barangay is filled in from the nearest barangay center and can be changed.
 - **Privacy:** the feed and map show a 350 m circle around a point 50–350 m from the real pin, so the circle always holds the pin. The point is fixed per poster and location: it is drawn 100–300 m from the pin of the poster's first task at a place, and their later tasks within 50 m of that pin reuse it, so repeated posts can't be averaged. The exact pin and landmark unlock only for the accepted worker, and lock again 7 days after the task ends.
 - **Map view:** pins for open tasks within the chosen radius, grouped when zoomed out; tapping one opens the task card. Distance on cards is measured to the approximate point and rounded to 0.1 km.
 - **Near me:** the phone's location is used on the device to sort and filter; it is not saved.
@@ -255,7 +255,7 @@ Bayanihan allows any legal everyday task; prohibited tasks are blocked at postin
 
 | Control | What it does | When |
 | --- | --- | --- |
-| Keyword filter | Blocks posts matching a banned-word list (English, Filipino, Tausug); borderline words send the post to admin review | On post and edit |
+| Keyword filter | Blocks posts matching a banned-word list (English, Filipino, Cebuano); borderline words send the post to admin review | On post and edit |
 | Report button | On every task, profile, chat message and visible rating; nobody is told. A task reported by 3 different people (`limits.report_hide_count`) with a complete profile and an active account leaves the feed until an admin reviews it; the poster and the picked worker carry on | Anytime |
 | Photo proof | 1–4 "after" photos when the poster required them at posting (`proof_photos_required`), optional otherwise | Before payout |
 | Auto-release | Releases points 24 hours after proof if the poster is silent | After proof |
@@ -306,7 +306,7 @@ A Flutter Android app on a Laravel API and MySQL, with every state change and mo
 
 **One Laravel codebase, two surfaces:**
 
-- **Admin console:** server-rendered Laravel (Filament) at `/admin`, used only by staff. It calls the same services as the API, never its own copy of the business rules.
+- **Admin console:** server-rendered Laravel with Vue 3 + Inertia at `/admin`, used only by staff. It calls the same services as the API, never its own copy of the business rules.
 - **JSON API** at `/api/v1`: the only way any front end talks to the system, whether the Flutter app or a future web app. Front ends hold no business logic beyond input checks and display.
 
 Both share the MySQL database, the services listed below, the queue and the scheduler.
@@ -316,7 +316,7 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | App | Flutter, Android first | Talks only to the API; images compressed to ~300 KB before upload |
 | API | Laravel (current release), REST JSON under `/api/v1` | Sanctum tokens, Form Request validation, API Resources, policies |
 | Database | MySQL 8, InnoDB | Full schema in `docs/database.md` |
-| Admin console | Filament, inside the same Laravel app | Separate `admin` guard with two-factor sign-in |
+| Admin console | Vue 3 + Inertia, inside the same Laravel app | Separate `admin` guard with two-factor sign-in |
 | Phone OTP | A Philippine SMS gateway such as Semaphore, or Firebase Auth for OTP only with the token verified by Laravel | Rate limits per number, device and IP |
 | Queue and scheduler | Redis + Laravel Horizon; scheduler runs every minute | Auto-release, expiry, reminders, payouts, image purge |
 | Real-time chat | Laravel Reverb (self-hosted) or Pusher | One private channel per pairing of poster and worker |
