@@ -340,7 +340,7 @@ class TaskService
 
     /**
      * The requester withdraws a pending request, or the other side declines
-     * it. With nothing pending the task is answered as it is.
+     * it. With nothing pending an assigned task is answered as it is.
      */
     public function withdrawCancelRequest(User $user, Task $task): Task
     {
@@ -348,7 +348,7 @@ class TaskService
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
 
             if ($task->cancel_requested_by === null) {
-                return $task;
+                return $task->status === TaskStatus::Assigned ? $task : throw new InvalidTransition($task->status->value, 'There is no cancel request to withdraw or decline.');
             }
 
             $withdrawn = $task->cancel_requested_by === $user->id;

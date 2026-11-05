@@ -77,7 +77,8 @@ class TaskCancelRequestController extends Controller
      *
      * The side that asked withdraws the request, or the other side declines
      * it; the task carries on. Nobody is notified; the chat shows a system
-     * message. With nothing pending the task is answered as it is.
+     * message. With nothing pending an assigned task is answered as it is;
+     * any other status answers 409.
      *
      * @authenticated
      *
@@ -85,6 +86,7 @@ class TaskCancelRequestController extends Controller
      *
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "worker", "cancel_request": null}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 409 {"message": "There is no cancel request to withdraw or decline.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function destroy(Request $request, Task $task, TaskService $tasks): TaskResource
