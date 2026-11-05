@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\TaskMessageController;
 use App\Http\Controllers\Api\V1\TaskPhotoController;
 use App\Http\Controllers\Api\V1\TaskRatingController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\UserRatingController;
 use App\Http\Controllers\Api\V1\VerificationController;
 use App\Http\Controllers\Api\V1\WorkPhotoController;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -46,6 +47,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me/tasks', [MeTaskController::class, 'tasks'])->name('me.tasks.index');
         Route::get('me/jobs', [MeTaskController::class, 'jobs'])->name('me.jobs.index');
         Route::get('users/{ulid}', [UserController::class, 'show'])->whereUlid('ulid')->name('users.show');
+        Route::get('users/{ulid}/ratings', [UserRatingController::class, 'index'])->whereUlid('ulid')->name('users.ratings.index');
         Route::get('tasks/quote', [TaskController::class, 'quote'])->middleware('throttle:task-quotes')->name('tasks.quote');
         Route::get('tasks', [TaskController::class, 'index'])->middleware('throttle:feed')->name('tasks.index');
         Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->name('tasks.show');

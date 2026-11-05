@@ -3,15 +3,20 @@
 namespace App\Http\Resources\V1;
 
 use App\Enums\TaskPhotoKind;
+use App\Enums\TaskStatus;
 use App\Events\ChatMessageSent;
 use App\Http\Resources\V1\Concerns\TaskBlocks;
 use App\Models\Application;
+use App\Models\Dispute;
+use App\Models\Rating;
 use App\Models\Task;
 use App\Models\TaskLocation;
 use App\Models\TaskPhoto;
 use App\Models\User;
+use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
@@ -22,7 +27,9 @@ use MatanYadaev\EloquentSpatial\Objects\Point;
  * picked worker for the poster and that worker; my_application is the
  * viewer's own application, never the poster's. chat_channel is the
  * current pairing's broadcast channel, for the same two. distance_km is measured to
- * approx_location from $origin, when given.
+ * approx_location from $origin, when given. dispute, rating and
+ * cancel_request are the two parties' only; rating shows the other side's
+ * rating only once it is visible (decision 0007).
  *
  * @property Task $resource
  */
@@ -97,7 +104,84 @@ class TaskResource extends JsonResource
                 'proof_distance_m' => $task->location?->proof_distance_m,
                 'flagged' => $task->checkin_flag,
             ]),
+            'dispute' => $isPoster || $isWorker ? $this->disputeBlock($task) : null,
+            'rating' => $isPoster || $isWorker ? $this->ratingBlock($task, $viewer, $request) : null,
+            'cancel_request' => $isPoster || $isWorker ? $this->cancelRequestBlock($task) : null,
+            'no_start_cancel_at' => $this->when($isPoster, fn () => $this->noStartCancelAt($task)?->toIso8601ZuluString()),
             'created_at' => $task->created_at?->toIso8601ZuluString(),
+        ];
+    }
+
+    /**
+     * When the poster may cancel an assigned task alone: the deadline or
+     * timers.no_start_hours after the pick, whichever comes first (decision 0007 Q3).
+     */
+    public static function noStartCancelAt(Task $task): ?Carbon
+    {
+        if ($task->status !== TaskStatus::Assigned || $task->accepted_at === null) {
+            return null;
+        }
+
+        $due = $task->accepted_at->copy()->addHours((int) Settings::get('timers.no_start_hours'));
+
+        return ($task->deadline_at->lessThan($due) ? $task->deadline_at->copy() : $due)->utc();
+    }
+
+    /**
+     * @return array{ulid: string, status: string, reason: string, opened_by: string, response_due_at: string, decision_due_at: string}|null
+     */
+    private function disputeBlock(Task $task): ?array
+    {
+        $dispute = Dispute::query()->where('task_id', $task->id)->orderByDesc('id')->first();
+
+        if ($dispute === null) {
+            return null;
+        }
+
+        return [
+            'ulid' => $dispute->ulid,
+            'status' => $dispute->status->value,
+            'reason' => $dispute->reason->value,
+            'opened_by' => $dispute->opened_by === $task->poster_id ? 'poster' : 'worker',
+            'response_due_at' => $dispute->response_due_at->toIso8601ZuluString(),
+            'decision_due_at' => $dispute->decision_due_at->toIso8601ZuluString(),
+        ];
+    }
+
+    /**
+     * @return array{mine: array<string, mixed>|null, theirs: array<string, mixed>|null, can_rate: bool, rate_until: string}|null
+     */
+    private function ratingBlock(Task $task, User $viewer, Request $request): ?array
+    {
+        if ($task->status !== TaskStatus::Completed || $task->completed_at === null) {
+            return null;
+        }
+
+        $ratings = Rating::query()->where('task_id', $task->id)->get();
+        $mine = $ratings->firstWhere('from_user_id', $viewer->id);
+        $theirs = $ratings->first(fn (Rating $rating) => $rating->from_user_id !== $viewer->id && $rating->visible);
+        $rateUntil = $task->completed_at->copy()->addDays((int) Settings::get('timers.rating_window_days'));
+
+        return [
+            'mine' => $mine === null ? null : (new RatingResource($mine))->toArray($request),
+            'theirs' => $theirs === null ? null : (new RatingResource($theirs))->toArray($request),
+            'can_rate' => $mine === null && ! now()->greaterThan($rateUntil),
+            'rate_until' => $rateUntil->utc()->toIso8601ZuluString(),
+        ];
+    }
+
+    /**
+     * @return array{requested_by: string, requested_at: string}|null
+     */
+    private function cancelRequestBlock(Task $task): ?array
+    {
+        if ($task->cancel_requested_by === null || $task->cancel_requested_at === null) {
+            return null;
+        }
+
+        return [
+            'requested_by' => $task->cancel_requested_by === $task->poster_id ? 'poster' : 'worker',
+            'requested_at' => $task->cancel_requested_at->toIso8601ZuluString(),
         ];
     }
 
