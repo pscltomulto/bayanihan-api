@@ -262,8 +262,8 @@ Starting values:
 | Key | Value |
 | --- | --- |
 | `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
-| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4}` |
-| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30}` |
+| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
 
@@ -312,7 +312,9 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `reopen_count` | TINYINT UNSIGNED | | Max 2 |
 | `reopened_at` | TIMESTAMP | Yes | Last reopen after a dropout; the poster's cancel grace counts from it |
 | `accepted_at` / `started_at` / `proof_submitted_at` / `completed_at` / `cancelled_at` | TIMESTAMP | Yes | Lifecycle stamps |
-| `auto_release_at` | TIMESTAMP | Yes | Proof + 24 h |
+| `cancel_requested_by` | FK → users | Yes | The party (poster or worker) who asked to cancel an `assigned` task by agreement; restrict on delete. Cleared when the other side accepts or declines, the requester withdraws, the worker starts or drops out, or a dispute opens. Never bumps `version` |
+| `cancel_requested_at` | TIMESTAMP | Yes | When that request was made |
+| `auto_release_at` | TIMESTAMP | Yes | Proof + 24 h; cleared when a dispute opens |
 | `pick_reminded_at` | TIMESTAMP | Yes | Set once by the atomic UPDATE that sends the reminder 24 h after the first applicant; never bumps `version`, a reopen does not clear it |
 | `deadline_reminded_at` | TIMESTAMP | Yes | Same, for the reminder `timers.deadline_reminder_hours` before the deadline |
 | `auto_release_warned_at` | TIMESTAMP | Yes | Same, for the `auto_release_soon` warning `timers.auto_release_warning_hours` before `auto_release_at` |
@@ -321,8 +323,8 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `proof_photos_required` | BOOLEAN | | NOT NULL, no default (every insert chooses; the API takes false when omitted). True: proof needs 1–4 `proof` photos; false: 0–4 |
 | `moderation` | VARCHAR(16) | | `clean`, `held`, `hidden` |
 | `standing_band` | TINYINT UNSIGNED | | The poster's standing band (2: 80–100, 1: 50–79, 0: 0–49), set on posting and refreshed by a queued job after each standing change; the feed sorts by it first. No default. Never in a response |
-| `report_count` | SMALLINT UNSIGNED | | 3 hides the task pending review |
-| `poster_rated` / `worker_rated` | BOOLEAN | | |
+| `report_count` | SMALLINT UNSIGNED | | Every report on the task. `moderation` becomes `hidden` once `limits.report_hide_count` (3) different reporters with tier ≥ 1 and an active account have reported it; never bumps `version` |
+| `poster_rated` / `worker_rated` | BOOLEAN | | True once that side has given its rating (set under the task lock, no `version` bump) |
 | `version` | INT UNSIGNED | | Optimistic lock: each status change runs `UPDATE … WHERE status = ? AND version = ?` |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
@@ -462,7 +464,7 @@ Laravel's built-in database notifications table (`php artisan make:notifications
 
 Indexes: `notifications_notifiable_created_index` (`notifiable_type`, `notifiable_id`, `created_at`, `id`) for the newest-first list; `notifications_notifiable_read_index` (`notifiable_type`, `notifiable_id`, `read_at`) for the unread count.
 
-Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`, `new_sign_in` (data has no `task_ulid`), `standing_lowered` (data adds `reason` and `standing`).
+Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`, `cancel_requested`, `new_sign_in` (data has no `task_ulid`), `standing_lowered` (data adds `reason` and `standing`).
 
 ## Trust
 
@@ -470,20 +472,22 @@ Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `ap
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `id` | BIGINT UNSIGNED PK | | |
+| `id` / `ulid` | PK / CHAR(26) UNIQUE | | The ulid is the rating's id in the API (reports) |
 | `task_id` | FK → tasks | | UNIQUE with `from_user_id`; task must be `completed` |
 | `from_user_id` / `to_user_id` | FK → users | | |
 | `role_of_rated` | VARCHAR(16) | | `poster`, `worker` |
 | `stars` | TINYINT UNSIGNED | | 1–5 |
 | `comment` | VARCHAR(300) | Yes | Keyword-filtered |
-| `visible` | BOOLEAN | | True when both sides rated or 7 days passed; only then counted in `users.rating_avg` |
-| `created_at` | TIMESTAMP | | Within 14 days of completion |
+| `visible` | BOOLEAN | | True when both sides rated or `timers.rating_reveal_days` (7) days passed since completion (the hourly reveal job; a rating given after that is visible at once); only then counted in `user_stats.rating_avg` |
+| `created_at` | TIMESTAMP | | Within `timers.rating_window_days` (14) days of completion |
 
-Index: (`to_user_id`, `visible`, `created_at`).
+Indexes: (`to_user_id`, `visible`, `created_at`); `ratings_visible_task_index` (`visible`, `task_id`) for the reveal job.
 
 ### `disputes`
 
-At most one open dispute per task. Opening one sets the task to `disputed` and stops auto-release.
+At most one unresolved dispute per task. Only the poster opens one, from `assigned`, `in_progress`, or `proof_submitted` before `auto_release_at`; it sets the task to `disputed`, clears `auto_release_at` and keeps the escrow locked until an admin rules.
+
+Status: starts `awaiting_response`; becomes `open` (ready for the admin) once the other party files their statement, which is still taken after `response_due_at`; `resolved` when an admin rules. Nothing happens automatically when a due time passes.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -491,10 +495,10 @@ At most one open dispute per task. Opening one sets the task to `disputed` and s
 | `task_id` | FK → tasks | | |
 | `opened_by` | FK → users | | |
 | `reason` | VARCHAR(32) | | `not_done`, `poor_quality`, `no_show`, `wrong_task`, `unsafe`, `other` |
-| `statement_poster` / `statement_worker` | TEXT | Yes | Max 1,000 chars each |
+| `statement_poster` / `statement_worker` | TEXT | Yes | Max 1,000 chars each; one per side, masked and keyword-filtered |
 | `status` | VARCHAR(32) | | `open`, `awaiting_response`, `resolved` |
-| `response_due_at` | TIMESTAMP | | Opened + 24 h |
-| `decision_due_at` | TIMESTAMP | | Opened + 72 h |
+| `response_due_at` | TIMESTAMP | | Opened + `timers.dispute_response_hours` (24) |
+| `decision_due_at` | TIMESTAMP | | Opened + `timers.dispute_hours` (72) |
 | `outcome` | VARCHAR(32) | Yes | `release_worker`, `refund_poster`, `split` |
 | `worker_share` | INT UNSIGNED | Yes | Points to the worker on `split` |
 | `admin_user_id` | FK → admin_users | Yes | |
@@ -508,11 +512,13 @@ Indexes: (`status`, `decision_due_at`) for the admin queue; `task_id`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `id` | BIGINT UNSIGNED PK | | |
+| `id` / `ulid` | PK / CHAR(26) UNIQUE | | The ulid names the photo in its signed URL |
 | `dispute_id` | FK → disputes | | |
-| `user_id` | FK → users | | Max 4 photos per side |
-| `path` | VARCHAR(255) | | |
+| `user_id` | FK → users | | Max `limits.max_dispute_photos` (4) photos per side |
+| `path` | VARCHAR(255) | | Private `proofs` disk under `disputes/`; served only by 30-minute signed URLs to the two parties |
 | `created_at` | TIMESTAMP | | |
+
+Index: (`dispute_id`, `user_id`).
 
 ### `reports`
 
@@ -523,14 +529,14 @@ Indexes: (`status`, `decision_due_at`) for the admin queue; `task_id`.
 | `reportable_type` / `reportable_id` | VARCHAR / BIGINT | | Polymorphic: task, user, chat message, rating |
 | `reported_user_id` | FK → users | | |
 | `reason` | VARCHAR(32) | | `prohibited`, `scam`, `harassment`, `fake`, `spam`, `unsafe`, `other` |
-| `details` | VARCHAR(500) | Yes | |
+| `details` | VARCHAR(500) | Yes | Stored as written; for admins only, never in an API response |
 | `status` | VARCHAR(32) | | `open`, `dismissed`, `actioned` |
 | `action_taken` | VARCHAR(32) | Yes | `hidden`, `warned`, `suspended`, `none` |
 | `reviewed_by` | FK → admin_users | Yes | |
 | `reviewed_at` | TIMESTAMP | Yes | |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
-Indexes: (`status`, `created_at`); UNIQUE (`reporter_id`, `reportable_type`, `reportable_id`) so one person cannot report the same thing twice.
+Indexes: (`status`, `created_at`); UNIQUE (`reporter_id`, `reportable_type`, `reportable_id`) so one person cannot report the same thing twice; `reports_target_index` (`reportable_type`, `reportable_id`, `status`) for the purges' open-report checks and the admin queue. `reportable_type` stores the morph alias (`task`, `user`, `chat_message`, `rating`). The chat-image and application-photo purges skip a task while a report on it or on one of its chat messages is `open`.
 
 ## Admin
 

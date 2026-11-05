@@ -1,41 +1,44 @@
-name: Notifications
+name: Ratings
 description: ''
 endpoints:
   -
     custom: []
     httpMethods:
       - GET
-    uri: api/v1/me/notifications
+    uri: 'api/v1/users/{ulid}/ratings'
     metadata:
       custom: []
-      groupName: Notifications
+      groupName: Ratings
       groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'List my notifications'
+      title: "List a user's reviews"
       description: |-
-        Newest first. unread_count counts every unread notification, whatever
-        the filter. Rows older than 90 days are pruned.
+        The visible ratings a user received, newest first: stars, comment,
+        whether they were rated as poster or worker, and the rater's public
+        profile. A rating shows here once both sides rated or 7 days after the
+        task was completed. No task title or category is shown.
       authenticated: true
       deprecated: false
     headers:
       Authorization: 'Bearer {YOUR_TOKEN}'
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters:
-      unread:
+    urlParameters:
+      ulid:
         custom: []
-        name: unread
-        description: 'Only unread notifications.'
-        required: false
-        example: true
-        type: boolean
+        name: ulid
+        description: "The user's ulid."
+        required: true
+        example: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+        type: string
         enumValues: []
         exampleWasSpecified: true
-        nullable: true
+        nullable: false
         deprecated: false
+    cleanUrlParameters:
+      ulid: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+    queryParameters:
       per_page:
         custom: []
         name: per_page
@@ -59,7 +62,6 @@ endpoints:
         nullable: true
         deprecated: false
     cleanQueryParameters:
-      unread: true
       per_page: 20
     bodyParameters: []
     cleanBodyParameters: []
@@ -68,7 +70,13 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": [{"id": "9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e", "kind": "proof_submitted", "title": "Work reported done", "body": "Ben says the work is done. Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner.", "task_ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": null, "standing": null, "read_at": null, "created_at": "2026-11-04T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20, "unread_count": 1}}'
+        content: '{"data": [{"ulid": "01jbh2k4m6n8p0q2r4s6t8v0w2", "stars": 5, "comment": "Salamat, ang limpyo!", "role_of_rated": "worker", "from": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana", "photo_url": null, "verified": false, "rating_avg": "4.0", "rating_count": 1}, "created_at": "2026-11-05T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
       -
@@ -76,7 +84,7 @@ endpoints:
         status: 422
         content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
         headers: []
-        description: 'Bad cursor'
+        description: ''
     responseFields: []
     auth:
       - headers
@@ -89,56 +97,125 @@ endpoints:
     custom: []
     httpMethods:
       - POST
-    uri: api/v1/me/notifications/read
+    uri: 'api/v1/tasks/{task_ulid}/rating'
     metadata:
       custom: []
-      groupName: Notifications
+      groupName: Ratings
       groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Mark notifications read'
+      title: 'Rate the other side'
       description: |-
-        Marks the given notifications, or every unread one when ids is left
-        out. Ids of other users' notifications are ignored. Safe to repeat.
-        60 per user per minute.
+        The poster rates the worker, or the worker rates the poster, once a
+        task is completed: 1 to 5 stars and an optional comment (contact
+        details are masked, blocked words refused). Rate within 14 days of the
+        completion. Your rating stays hidden (visible false) until the other
+        side rates too or 7 days have passed since the completion; only then
+        does it count in their average. The other side is reminded to rate,
+        without your stars. Sending the same rating again answers 200 with it;
+        a different one is refused (no edits).
       authenticated: true
       deprecated: false
     headers:
       Authorization: 'Bearer {YOUR_TOKEN}'
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      ids:
+    urlParameters:
+      task_ulid:
         custom: []
-        name: ids
-        description: 'Up to 100 notification ids.'
-        required: false
-        example:
-          - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
-        type: 'string[]'
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
         enumValues: []
         exampleWasSpecified: true
         nullable: false
         deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      stars:
+        custom: []
+        name: stars
+        description: '1 to 5.'
+        required: true
+        example: 5
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      comment:
+        custom: []
+        name: comment
+        description: 'Up to 300 characters.'
+        required: false
+        example: 'Salamat, ang limpyo!'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
     cleanBodyParameters:
-      ids:
-        - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
+      stars: 5
+      comment: 'Salamat, ang limpyo!'
     fileParameters: []
     responses:
       -
         custom: []
-        status: 200
-        content: '{"data": {"unread_count": 0}}'
+        status: 201
+        content: '{"data": {"ulid": "01jbh2k4m6n8p0q2r4s6t8v0w2", "stars": 5, "comment": "Salamat, ang limpyo!", "role_of_rated": "worker", "visible": false, "created_at": "2026-11-05T07:00:00Z"}}'
         headers: []
         description: ''
       -
         custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "Only a completed task can be rated.", "code": "INVALID_TRANSITION", "errors": {"status": "proof_submitted"}}'
+        headers: []
+        description: 'Not completed'
+      -
+        custom: []
+        status: 409
+        content: '{"message": "You already rated this task.", "code": "ALREADY_RATED", "errors": {"rated_at": "2026-11-05T07:00:00Z"}}'
+        headers: []
+        description: 'Rated differently before'
+      -
+        custom: []
+        status: 409
+        content: '{"message": "Rating for this task has closed.", "code": "RATING_CLOSED", "errors": {"rate_until": "2026-11-19T07:00:00Z"}}'
+        headers: []
+        description: 'Window closed'
+      -
+        custom: []
         status: 422
-        content: '{"message": "The ids.0 field must be a valid UUID.", "code": "VALIDATION_FAILED", "errors": {"ids.0": ["The ids.0 field must be a valid UUID."]}}'
+        content: '{"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["comment"]}}'
         headers: []
         description: ''
       -

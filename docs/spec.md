@@ -83,11 +83,13 @@ stateDiagram-v2
     open --> assigned: poster accepts a worker
     open --> cancelled: poster cancels / deadline passes (full refund)
     assigned --> open: worker drops out before start (reopen, max 2)
-    assigned --> cancelled: both agree (full refund)
+    assigned --> cancelled: both agree, or no start by the no-start time (full refund)
     assigned --> in_progress: worker taps Start Task
+    assigned --> disputed: poster reports a problem
     in_progress --> proof_submitted: worker submits photo proof
+    in_progress --> disputed: poster reports a problem
     proof_submitted --> completed: poster confirms, or 24 h auto-release
-    proof_submitted --> disputed: poster reports a problem
+    proof_submitted --> disputed: poster reports a problem (before auto-release)
     disputed --> completed: admin releases or splits
     disputed --> cancelled: admin refunds poster
     completed --> [*]
@@ -100,7 +102,9 @@ Every transition runs in a database transaction that locks the task row and chec
 | --- | --- | --- | --- |
 | Auto-release | Proof submitted | 24 hours | Points released to worker unless a dispute is open |
 | Task expiry | Task posted | Poster's deadline | Open task with no worker is cancelled and refunded |
-| No-start | Worker accepted | Deadline, or 48 hours if sooner | Poster may cancel without the worker's consent; full refund |
+| No-start | Worker accepted | Deadline, or 48 hours if sooner (`timers.no_start_hours`) | Poster may cancel alone while the task is still assigned; full refund, no standing change to either side. The worker may still start until the poster cancels |
+| Mutual cancel | Either party asks (assigned only) | Until the other accepts or declines, the asker withdraws, or the worker starts | Accepted: full refund and −10 standing to the poster, whoever asked |
+| Dispute response | Dispute opened | 24 hours (`timers.dispute_response_hours`) | The worker gives their side; a late statement is still taken until the ruling |
 | Dispute ruling | Dispute opened | 72 hours | Admin decides release, refund or split |
 
 ## 5. Functional requirements
@@ -173,9 +177,10 @@ Many workers can apply to the same open task; the poster compares them side by s
 
 ### 5.7 Ratings
 
-- After completion, each side rates the other 1–5 stars with an optional comment.
-- Ratings are hidden until both submit, or 7 days pass, to avoid retaliation.
-- Profile shows the average and count.
+- After completion, each side rates the other 1–5 stars with an optional comment (up to 300 characters, contact details masked, blocked words refused), within 14 days of completion (`timers.rating_window_days`). Once per side, no edits.
+- Ratings are hidden until both submit, or 7 days pass after completion (`timers.rating_reveal_days`), to avoid retaliation; a rating given after those 7 days is visible at once. Only visible ratings count in the average.
+- The other side is reminded to rate when the first side rates, without the stars.
+- Profile shows the average and count, and a list of recent visible reviews (stars, comment, role and the rater, no task details).
 
 ### 5.8 Wallet
 
@@ -185,7 +190,7 @@ Many workers can apply to the same open task; the poster compares them side by s
 
 ### 5.9 Notifications
 
-Push notifications (each also kept in the in-app list for 90 days) for: new applicant, accepted, pick reminders, task started, proof submitted, auto-release in 2 hours (`timers.auto_release_warning_hours`), completed, task expired, cash-in and cash-out results, new chat message, dispute updates, standing lowered (with the reason and the new standing).
+Push notifications (each also kept in the in-app list for 90 days) for: new applicant, accepted, pick reminders, task started, proof submitted, auto-release in 2 hours (`timers.auto_release_warning_hours`), completed, task expired, cash-in and cash-out results, new chat message, dispute updates, rating reminders (`rate_reminder`, when the other side has rated), cancel requests (`cancel_requested`) and cancellations, standing lowered (with the reason and the new standing). Nobody is told about a report.
 
 ### 5.10 Admin console
 
@@ -251,10 +256,10 @@ Bayanihan allows any legal everyday task; prohibited tasks are blocked at postin
 | Control | What it does | When |
 | --- | --- | --- |
 | Keyword filter | Blocks posts matching a banned-word list (English, Filipino, Tausug); borderline words send the post to admin review | On post and edit |
-| Report button | On every task, profile and chat; 3 reports auto-hide a task until reviewed | Anytime |
+| Report button | On every task, profile, chat message and visible rating; nobody is told. A task reported by 3 different people (`limits.report_hide_count`) with a complete profile and an active account leaves the feed until an admin reviews it; the poster and the picked worker carry on | Anytime |
 | Photo proof | 1–4 "after" photos when the poster required them at posting (`proof_photos_required`), optional otherwise | Before payout |
 | Auto-release | Releases points 24 hours after proof if the poster is silent | After proof |
-| Disputes | "Report a Problem" freezes escrow; admin reviews chat and photos and decides within 72 hours | After proof, or after acceptance |
+| Disputes | The poster's "Report a Problem" freezes escrow and stops auto-release; each side gives one statement and up to 4 photos (`limits.max_dispute_photos`); admin reviews chat and photos and decides within 72 hours. Workers answer a dispute and report a problem poster with the Report button | After acceptance, until auto-release |
 | ID + selfie | Required to cash out and to post above ₱1,000 | Before first cash-out |
 | Fraud checks | Flags the same two users trading tasks repeatedly, and cash-in followed quickly by cash-out | Daily job |
 
@@ -267,6 +272,7 @@ Every user has a standing from 0 to 100, starting at 100. It is a behaviour scor
 
 - **−10** to a worker for each dropout after being picked, including the third, which cancels the task.
 - **−10** to a poster who cancels an open task with applicants still waiting (pending or not selected, with an active account). The cancel is free when every one of them applied, or was put back by a reopen, less than an hour ago and the poster has not starred or messaged any of them. Withdrawn, expired and released applications never count, and a reopen alone never costs the poster.
+- **−10** to the poster when a cancel by agreement of an assigned task goes through, whoever asked. The no-start cancel costs nobody anything.
 - **+2** to both sides for each completed task, up to 100.
 - Bands: 80–100 good, 50–79 fair, 0–49 low. The feed and the applicant list show better bands first. Below 50 is flagged for admin review; nothing is blocked.
 - Only the user sees their own standing (on their profile); admins see it in the console.

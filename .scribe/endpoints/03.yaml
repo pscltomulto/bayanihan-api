@@ -1,5 +1,7 @@
 name: Work
-description: ''
+description: |-
+
+  Cancelling an assigned task by agreement (decision 0007 Q4).
 endpoints:
   -
     custom: []
@@ -433,6 +435,281 @@ endpoints:
         custom: []
         status: 409
         content: '{"message": "The task can be confirmed once the worker reports it done.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/tasks/{task_ulid}/cancel-request'
+    metadata:
+      custom: []
+      groupName: Work
+      groupDescription: |-
+
+        Cancelling an assigned task by agreement (decision 0007 Q4).
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Ask to cancel'
+      description: |-
+        The poster or the worker of an assigned task (not started yet) asks to
+        cancel it. The other side is told and can accept or decline; you can
+        withdraw the request. If they accept, every point goes back to the
+        poster and the poster loses 10 standing, whoever asked. Starting the
+        task clears the request. Asking again answers 200 as it is; while the
+        other side's request is pending, accept theirs instead (409).
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "poster", "cancel_request": {"requested_by": "poster", "requested_at": "2026-11-05T07:00:00Z"}, "no_start_cancel_at": "2026-11-07T05:00:00Z"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "Only an assigned task the worker has not started can be cancelled by agreement.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}'
+        headers: []
+        description: 'Not assigned'
+      -
+        custom: []
+        status: 409
+        content: '{"message": "The other side already asked to cancel; accept their request instead.", "code": "CANCEL_REQUEST_PENDING", "errors": {"requested_by": "worker"}}'
+        headers: []
+        description: 'The other side asked first'
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/tasks/{task_ulid}/cancel-request/accept'
+    metadata:
+      custom: []
+      groupName: Work
+      groupDescription: |-
+
+        Cancelling an assigned task by agreement (decision 0007 Q4).
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Accept a cancel request'
+      description: |-
+        The side that did not ask agrees: the task is cancelled (cancel_reason
+        mutual), every point goes back to the poster, the poster loses 10
+        standing, and the worker loses the exact location. Accepting your own
+        request, or with nothing pending, answers 409.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "cancelled", "my_role": "worker", "cancel_reason": "mutual", "cancelled_at": "2026-11-05T08:00:00Z", "cancel_request": null}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "There is no cancel request from the other side to accept.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - DELETE
+    uri: 'api/v1/tasks/{task_ulid}/cancel-request'
+    metadata:
+      custom: []
+      groupName: Work
+      groupDescription: |-
+
+        Cancelling an assigned task by agreement (decision 0007 Q4).
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Withdraw or decline a cancel request'
+      description: |-
+        The side that asked withdraws the request, or the other side declines
+        it; the task carries on. Nobody is notified; the chat shows a system
+        message. With nothing pending an assigned task is answered as it is;
+        any other status answers 409.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "worker", "cancel_request": null}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 409
+        content: '{"message": "There is no cancel request to withdraw or decline.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}'
         headers: []
         description: ''
       -
