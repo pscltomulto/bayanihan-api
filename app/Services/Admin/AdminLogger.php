@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Enums\AdminAction;
+use App\Models\AdminLog;
+use App\Models\AdminUser;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+
+/**
+ * The one writer of admin_logs (golden rule 10). It joins the caller's
+ * transaction so the log commits or rolls back with the change it records.
+ */
+class AdminLogger
+{
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    public function write(
+        AdminUser $staff,
+        AdminAction $action,
+        Model $subject,
+        string $reason,
+        array $before = [],
+        array $after = [],
+        ?int $amount = null,
+        ?AdminUser $approvedBy = null,
+    ): AdminLog {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('An admin log must be written inside the transaction of the change it records.');
+        }
+
+        $log = new AdminLog;
+        $log->forceFill([
+            'admin_user_id' => $staff->id,
+            'role' => $staff->role,
+            'action' => $action,
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'before' => $before === [] ? null : $before,
+            'after' => $after === [] ? null : $after,
+            'amount' => $amount,
+            'reason' => $reason,
+            'approved_by' => $approvedBy?->id,
+            'ip' => request()->ip() ?? 'cli',
+        ])->save();
+
+        return $log;
+    }
+}

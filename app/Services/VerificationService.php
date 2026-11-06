@@ -2,23 +2,29 @@
 
 namespace App\Services;
 
+use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
 use App\Enums\IdType;
+use App\Enums\NotificationKind;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Enums\VerificationRejectReason;
 use App\Enums\VerificationStatus;
+use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\AlreadyVerified;
 use App\Exceptions\Domain\TierTooLow;
 use App\Exceptions\Domain\VerificationNotPending;
 use App\Exceptions\Domain\VerificationPending;
-use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\Verification;
+use App\Notifications\AccountNotice;
+use App\Services\Admin\AdminGate;
+use App\Services\Admin\AdminLogger;
 use App\Support\JpegImage;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -34,6 +40,8 @@ use Throwable;
  */
 class VerificationService
 {
+    public function __construct(private readonly AdminGate $gate, private readonly AdminLogger $logger) {}
+
     public const DISK = 'private';
 
     public const MIN_AGE = 18;
@@ -84,15 +92,15 @@ class VerificationService
      * on the review date in Manila (underage) or the account is closed or
      * deleted (other).
      *
-     * @throws VerificationNotPending|InvalidArgumentException
+     * @throws AuthorizationException|AdminSelfAction|VerificationNotPending|InvalidArgumentException
      */
     public function approve(Verification $verification, AdminUser $admin, string $legalName, string $birthDate): Verification
     {
         $birth = self::parseBirthDate($birthDate);
 
-        return $this->review($verification, function (Verification $verification, User $user) use ($admin, $legalName, $birth): void {
+        return $this->review($verification, $admin, function (Verification $verification, User $user) use ($admin, $legalName, $birth): void {
             if ($user->trashed() || $user->status === UserStatus::Closed) {
-                $this->markRejected($verification, $admin, VerificationRejectReason::Other, 'account closed');
+                $this->markRejected($verification, $user, $admin, VerificationRejectReason::Other, 'account closed');
 
                 return;
             }
@@ -100,7 +108,7 @@ class VerificationService
             $today = CarbonImmutable::today((string) config('app.display_timezone'));
 
             if ($birth->addYears(self::MIN_AGE)->greaterThan($today)) {
-                $this->markRejected($verification, $admin, VerificationRejectReason::Underage);
+                $this->markRejected($verification, $user, $admin, VerificationRejectReason::Underage);
 
                 return;
             }
@@ -116,30 +124,33 @@ class VerificationService
             $user->forceFill(['legal_name' => $legalName, 'birth_date' => $birth->toDateString(), 'tier' => Tier::IdVerified])->save();
 
             $this->log($admin, AdminAction::VerifyApprove, $verification, 'ID approved', ['tier' => $tierBefore->value], ['tier' => Tier::IdVerified->value]);
+            $user->notify(new AccountNotice(NotificationKind::VerificationResult, 'ID verified', 'Your ID check was approved. You are now ID verified.'));
         });
     }
 
     /**
-     * @throws VerificationNotPending
+     * @throws AuthorizationException|AdminSelfAction|VerificationNotPending
      */
     public function reject(Verification $verification, AdminUser $admin, VerificationRejectReason $reason): Verification
     {
-        return $this->review($verification, function (Verification $verification) use ($admin, $reason): void {
-            $this->markRejected($verification, $admin, $reason);
+        return $this->review($verification, $admin, function (Verification $verification, User $user) use ($admin, $reason): void {
+            $this->markRejected($verification, $user, $admin, $reason);
         });
     }
 
     /**
-     * Lock the user and the verification, re-read the stored status and apply
-     * the review in one transaction.
+     * Check the reviewer, lock the user and the verification, re-read the
+     * stored status and apply the review in one transaction.
      *
      * @param  Closure(Verification, User): void  $apply
      */
-    private function review(Verification $verification, Closure $apply): Verification
+    private function review(Verification $verification, AdminUser $admin, Closure $apply): Verification
     {
-        return DB::transaction(function () use ($verification, $apply): Verification {
+        return DB::transaction(function () use ($verification, $admin, $apply): Verification {
+            $this->gate->authorize($admin, AdminAbility::VerificationsReview);
             $user = User::withTrashed()->whereKey($verification->user_id)->lockForUpdate()->firstOrFail();
             $verification = Verification::query()->whereKey($verification->id)->lockForUpdate()->firstOrFail();
+            $this->gate->assertNotSelf($admin, $verification);
 
             if ($verification->status !== VerificationStatus::Pending) {
                 throw new VerificationNotPending;
@@ -151,7 +162,7 @@ class VerificationService
         });
     }
 
-    private function markRejected(Verification $verification, AdminUser $admin, VerificationRejectReason $reason, ?string $note = null): void
+    private function markRejected(Verification $verification, User $user, AdminUser $admin, VerificationRejectReason $reason, ?string $note = null): void
     {
         $verification->forceFill([
             'status' => VerificationStatus::Rejected,
@@ -161,27 +172,39 @@ class VerificationService
         ])->save();
 
         $this->log($admin, AdminAction::VerifyReject, $verification, "ID rejected: {$reason->value}".($note === null ? '' : " ({$note})"));
+
+        if (! $user->trashed() && $user->status !== UserStatus::Closed) {
+            $user->notify(new AccountNotice(NotificationKind::VerificationResult, 'ID not approved', self::rejectionMessage($reason)));
+        }
+    }
+
+    private static function rejectionMessage(VerificationRejectReason $reason): string
+    {
+        $again = ' You can send a new ID check in the app.';
+
+        return match ($reason) {
+            VerificationRejectReason::Blurry => 'The photos were not clear enough to read.'.$again,
+            VerificationRejectReason::NameMismatch => 'The name on the ID does not match your profile.'.$again,
+            VerificationRejectReason::Expired => 'The ID has expired.'.$again,
+            VerificationRejectReason::Underage => 'You must be 18 or older to be ID verified.',
+            VerificationRejectReason::Other => 'Your ID check could not be approved.'.$again,
+        };
     }
 
     /**
-     * Golden rule 10: every admin action writes admin_logs in the same transaction.
-     *
      * @param  array<string, mixed>  $before
      * @param  array<string, mixed>  $after
      */
     private function log(AdminUser $admin, AdminAction $action, Verification $verification, string $reason, array $before = [], array $after = []): void
     {
-        (new AdminLog)->forceFill([
-            'admin_user_id' => $admin->id,
-            'role' => $admin->role,
-            'action' => $action,
-            'subject_type' => $verification->getMorphClass(),
-            'subject_id' => $verification->id,
-            'before' => ['status' => VerificationStatus::Pending->value] + $before,
-            'after' => ['status' => $verification->status->value] + $after,
-            'reason' => $reason,
-            'ip' => request()->ip() ?? '127.0.0.1',
-        ])->save();
+        $this->logger->write(
+            $admin,
+            $action,
+            $verification,
+            $reason,
+            ['status' => VerificationStatus::Pending->value] + $before,
+            ['status' => $verification->status->value] + $after,
+        );
     }
 
     /**

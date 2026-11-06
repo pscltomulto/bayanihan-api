@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\AdminExceptionRenderer;
 use App\Exceptions\ApiExceptionRenderer;
 use App\Exceptions\Domain\DomainException;
 use App\Http\Middleware\RejectClosedAccount;
@@ -34,4 +35,5 @@ return Application::configure(basePath: dirname(__DIR__))
         );
         $exceptions->dontReport(DomainException::class);
         $exceptions->render(new ApiExceptionRenderer);
+        $exceptions->render(new AdminExceptionRenderer);
     })->create();

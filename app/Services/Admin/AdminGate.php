@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Enums\AdminAbility;
+use App\Exceptions\Domain\AdminSelfAction;
+use App\Models\AdminUser;
+use App\Models\ChatMessage;
+use App\Models\Dispute;
+use App\Models\Rating;
+use App\Models\Report;
+use App\Models\Task;
+use App\Models\User;
+use App\Models\Verification;
+use Illuminate\Auth\Access\AuthorizationException;
+
+/**
+ * Who may do what in the console (decision 0008): the role matrix for an
+ * active staff member with confirmed 2FA, and the self-action guard that
+ * keeps every role, the owner included, off their linked account's things.
+ */
+class AdminGate
+{
+    public function allows(AdminUser $staff, AdminAbility $ability): bool
+    {
+        return $staff->active && $staff->hasConfirmedTwoFactor() && $staff->role->can($ability);
+    }
+
+    /**
+     * @throws AuthorizationException
+     */
+    public function authorize(AdminUser $staff, AdminAbility $ability): void
+    {
+        if (! $this->allows($staff, $ability)) {
+            throw new AuthorizationException;
+        }
+    }
+
+    public function isSelf(AdminUser $staff, User|Task|Dispute|Report|Verification $subject): bool
+    {
+        return $staff->linked_user_id !== null && in_array((int) $staff->linked_user_id, array_map('intval', $this->partiesOf($subject)), true);
+    }
+
+    /**
+     * @throws AdminSelfAction
+     */
+    public function assertNotSelf(AdminUser $staff, User|Task|Dispute|Report|Verification $subject): void
+    {
+        if ($this->isSelf($staff, $subject)) {
+            throw new AdminSelfAction;
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function partiesOf(User|Task|Dispute|Report|Verification $subject): array
+    {
+        return match (true) {
+            $subject instanceof User => [$subject->id],
+            $subject instanceof Task => array_values(array_filter([$subject->poster_id, $subject->worker_id])),
+            $subject instanceof Dispute => $this->taskParties($subject->task_id),
+            $subject instanceof Verification => [$subject->user_id],
+            $subject instanceof Report => [$subject->reported_user_id, ...$this->reportedTaskParties($subject)],
+        };
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function reportedTaskParties(Report $report): array
+    {
+        $taskId = match ($report->reportable_type) {
+            'task' => $report->reportable_id,
+            'chat_message' => ChatMessage::query()->whereKey($report->reportable_id)->value('task_id'),
+            'rating' => Rating::query()->whereKey($report->reportable_id)->value('task_id'),
+            default => null,
+        };
+
+        return $taskId === null ? [] : $this->taskParties((int) $taskId);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function taskParties(int $taskId): array
+    {
+        $task = Task::withTrashed()->find($taskId, ['id', 'poster_id', 'worker_id']);
+
+        return $task === null ? [] : $this->partiesOf($task);
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\OtpSender;
+use App\Enums\AdminAbility;
 use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\Application;
@@ -30,6 +31,7 @@ use App\Models\TaskPhoto;
 use App\Models\User;
 use App\Models\Verification;
 use App\Models\Wallet;
+use App\Services\Admin\AdminGate;
 use App\Services\Otp\FakeOtpSender;
 use App\Services\Otp\LogOtpSender;
 use App\Services\Push\FakePushSender;
@@ -46,6 +48,7 @@ use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -213,6 +216,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by('dispute-photos:'.($dispute instanceof Dispute ? $dispute->ulid : (string) $dispute).'|'.$request->ip());
         });
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
+
+        foreach (AdminAbility::cases() as $ability) {
+            Gate::define("admin.{$ability->value}", fn (mixed $staff) => $staff instanceof AdminUser && $this->app->make(AdminGate::class)->allows($staff, $ability));
+        }
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
