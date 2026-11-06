@@ -17,8 +17,9 @@ use Tests\Support\WorkFixtures as W;
 
 /*
 | Plan task 10 (0005 S2, Q2, Q3): the poster cancels an assigned task alone
-| once min(deadline, accepted_at + timers.no_start_hours (48)) has passed and
-| the worker has not started. Full refund, no standing change to either side,
+| once min(deadline, accepted_at + timers.no_start_hours (48)) has passed, but
+| never before accepted_at + timers.no_start_min_hours (2; owner rule of fix
+| round 1), and the worker has not started. Full refund, no standing change to either side,
 | the worker loses the pin at once and is told. Before that time the cancel
 | answers 409 CANCEL_NEEDS_AGREEMENT; in_progress problems go to a dispute.
 */
@@ -155,6 +156,41 @@ it('follows timers.no_start_hours', function () {
     $w = noStartWorld(12 + 1 / 60);
 
     T::cancel($w['poster'], $w['task'])->assertOk();
+});
+
+it('refuses a pick made 30 minutes before the deadline until 2 hours after the pick, then cancels', function () {
+    $this->freezeSecond();
+    $w = noStartWorld(1, now()->subMinutes(30));
+    $floor = $w['task']->accepted_at->copy()->addHours(2);
+    $before = WF::state();
+
+    $response = T::cancel($w['poster'], $w['task']);
+
+    assertErrorShape($response, 409, 'CANCEL_NEEDS_AGREEMENT');
+    expect($response->json('errors'))->toBe(['no_start_at' => $floor->copy()->utc()->toIso8601ZuluString()])
+        ->and(W::show($w['poster'], $w['task'])->json('data.no_start_cancel_at'))->toBe($floor->copy()->utc()->toIso8601ZuluString())
+        ->and(WF::state())->toBe($before)
+        ->and($w['task']->fresh()->status)->toBe(TaskStatus::Assigned);
+
+    $this->travelTo($floor->copy()->subSecond());
+    assertErrorShape(T::cancel($w['poster'], $w['task']), 409, 'CANCEL_NEEDS_AGREEMENT');
+
+    $this->travelTo($floor);
+    T::cancel($w['poster'], $w['task'])->assertOk();
+
+    expect($w['task']->fresh()->cancel_reason)->toBe(TaskCancelReason::NoStart)
+        ->and(T::ledgerGroups($w['task'], 'refund'))->toBe(1);
+});
+
+it('follows timers.no_start_min_hours', function () {
+    W::setSetting('timers', 'no_start_min_hours', 5);
+    $w = noStartWorld(4, now()->subHours(3));
+    $expected = $w['task']->accepted_at->copy()->addHours(5)->utc()->toIso8601ZuluString();
+
+    $response = T::cancel($w['poster'], $w['task']);
+
+    assertErrorShape($response, 409, 'CANCEL_NEEDS_AGREEMENT');
+    expect($response->json('errors'))->toBe(['no_start_at' => $expected]);
 });
 
 it('shows the poster no_start_cancel_at on an assigned task and nobody else', function () {

@@ -24,7 +24,6 @@ use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\PointsOverTierLimit;
 use App\Exceptions\Domain\TierTooLow;
-use App\Http\Resources\V1\TaskResource;
 use App\Models\Application;
 use App\Models\Category;
 use App\Models\Task;
@@ -250,13 +249,13 @@ class TaskService
 
     /**
      * The no-start cancel under the caller's poster and task locks (decision
-     * 0007 Q2, Q3): from min(deadline, accepted_at + timers.no_start_hours) the
-     * poster cancels alone with a full refund and no standing change to either
-     * side. The worker loses the pin at once; their application stays accepted.
+     * 0007 Q2, Q3): from Task::noStartCancelAt() the poster cancels alone
+     * with a full refund and no standing change to either side. The worker
+     * loses the pin at once; their application stays accepted.
      */
     private function cancelNotStarted(Task $task): Task
     {
-        $due = TaskResource::noStartCancelAt($task);
+        $due = $task->noStartCancelAt();
 
         if ($due === null || now()->lessThan($due)) {
             throw new CancelNeedsAgreement((string) $due?->toIso8601ZuluString());

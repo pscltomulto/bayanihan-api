@@ -620,7 +620,8 @@ endpoints:
         The poster cancels an open task (held included) and gets every locked
         point back. An assigned task the worker has not started can be
         cancelled alone from no_start_cancel_at (the deadline or 48 hours after
-        the pick, whichever comes first): every point comes back, nobody's
+        the pick, whichever comes first, but never sooner than 2 hours after
+        the pick): every point comes back, nobody's
         standing changes, and the worker is told and loses the exact location.
         Before that time the worker has to agree (409 CANCEL_NEEDS_AGREEMENT;
         see the cancel request). A started task can't be cancelled here (409);

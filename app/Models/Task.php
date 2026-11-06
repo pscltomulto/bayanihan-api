@@ -9,6 +9,7 @@ use App\Enums\TaskCancelReason;
 use App\Enums\TaskModeration;
 use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
+use App\Support\Settings;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -265,5 +266,24 @@ class Task extends Model
     public function ledgerEntries(): HasMany
     {
         return $this->hasMany(LedgerEntry::class);
+    }
+
+    /**
+     * When the poster may cancel an assigned task alone: the deadline or
+     * timers.no_start_hours after the pick, whichever comes first, but never
+     * before timers.no_start_min_hours after the pick (decision 0007 Q3, fix
+     * round 1).
+     */
+    public function noStartCancelAt(): ?Carbon
+    {
+        if ($this->status !== TaskStatus::Assigned || $this->accepted_at === null) {
+            return null;
+        }
+
+        $due = $this->accepted_at->copy()->addHours((int) Settings::get('timers.no_start_hours'));
+        $due = $this->deadline_at->lessThan($due) ? $this->deadline_at->copy() : $due;
+        $floor = $this->accepted_at->copy()->addHours((int) Settings::get('timers.no_start_min_hours'));
+
+        return ($due->lessThan($floor) ? $floor : $due)->utc();
     }
 }

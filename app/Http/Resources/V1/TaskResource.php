@@ -16,7 +16,6 @@ use App\Models\User;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 
@@ -107,24 +106,9 @@ class TaskResource extends JsonResource
             'dispute' => $isPoster || $isWorker ? $this->disputeBlock($task) : null,
             'rating' => $isPoster || $isWorker ? $this->ratingBlock($task, $viewer, $request) : null,
             'cancel_request' => $isPoster || $isWorker ? $this->cancelRequestBlock($task) : null,
-            'no_start_cancel_at' => $this->when($isPoster, fn () => $this->noStartCancelAt($task)?->toIso8601ZuluString()),
+            'no_start_cancel_at' => $this->when($isPoster, fn () => $task->noStartCancelAt()?->toIso8601ZuluString()),
             'created_at' => $task->created_at?->toIso8601ZuluString(),
         ];
-    }
-
-    /**
-     * When the poster may cancel an assigned task alone: the deadline or
-     * timers.no_start_hours after the pick, whichever comes first (decision 0007 Q3).
-     */
-    public static function noStartCancelAt(Task $task): ?Carbon
-    {
-        if ($task->status !== TaskStatus::Assigned || $task->accepted_at === null) {
-            return null;
-        }
-
-        $due = $task->accepted_at->copy()->addHours((int) Settings::get('timers.no_start_hours'));
-
-        return ($task->deadline_at->lessThan($due) ? $task->deadline_at->copy() : $due)->utc();
     }
 
     /**
