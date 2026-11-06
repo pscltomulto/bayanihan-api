@@ -42,6 +42,8 @@ The poster's `users` row (only on the cancel paths) → the task row → the tas
 - `DisputeService` locks the task row before the dispute row, the order `WalletService::splitDispute` already uses.
 - Rating and reveal: task → ratings → `user_stats` ascending → `user_category_stats`. The task lock serialises "both sides rate at once", so the second rating always sees the first and reveals both.
 - `reports` and `dispute_evidence` inserts, chat system messages and notification rows are not locked reads.
+- `acceptCancel` penalises the poster (`user_stats`) before the refund (wallets), like `cancel`, `releaseWorker` and `complete` (fix round 1).
+- Foreign-key checks on the dispute, report and rating inserts take shared locks on the referenced `users` rows after the task lock. Shared locks don't conflict with each other, but against a writer holding a `users` row in the opposite order InnoDB can report a deadlock; the transaction retries (3 attempts) and the next request goes through. Accepted in fix round 1.
 
 ## Invariants
 
@@ -64,8 +66,32 @@ To be applied to `docs/spec.md` and `docs/database.md` in task 14:
 
 ## Fix round 1 (code and security review, 2026-11-06)
 
+### Changes
+
+- **acceptCancel lock order.** The poster's standing penalty (`user_stats`) is written before `endAssigned`'s refund (wallets), so accepting a mutual cancel on one task and confirming or auto-releasing another task of the same poster can't deadlock. A race test covers it.
+- **acceptCancel replay.** Accepting again after the task was cancelled by agreement answers the task (200) and writes nothing, as for the other repeats; any other state still answers 409.
+
 ### Owner decisions
 
+- **Symfony advisories: update now.** `composer update "symfony/*" --with-dependencies` cleared the 7 advisories (`http-foundation`, `http-kernel`, `routing`, `yaml`); only Symfony packages moved. The host is pinned too: `bootstrap/app.php` trusts exactly the host of `APP_URL` (no subdomains), and `URL::forceRootUrl(APP_URL)` builds signed and absolute URLs on it whatever the request's Host header. Laravel skips the trusted-host check in `local` and in tests. Deploy note: a load-balancer health check on `/up` must send the `APP_URL` host, or it gets 400.
 - **Only ID-verified reports hide a task.** `ReportService` counts distinct reporters whose report on the task is still `open` and who are tier 2 (ID verified) with an active account; at `limits.report_hide_count` (3) the task is hidden. Reports from lower tiers are still stored and still count in `tasks.report_count` and `user_stats.reports_received`; they only never hide. A dismissed report no longer counts, so an admin restore in Phase 8 is not undone by the next report. The `reports` limiter adds 30 an hour per address next to the per-user 10 an hour and 30 a day.
 - **No-start grace floor.** `no_start_cancel_at` = max(min(`deadline_at`, `accepted_at` + `timers.no_start_hours`), `accepted_at` + `timers.no_start_min_hours`), with the new setting `timers.no_start_min_hours` = 2 (in `SettingSeeder`; the migration `2026_11_06_100001_add_no_start_min_hours_setting` adds it to an existing `timers` row, stored values kept). A worker picked at or past the deadline gets two hours before the poster can cancel alone. The computation moved from `TaskResource` to `Task::noStartCancelAt()`; `TaskService` and the resource both call the model, so the service no longer depends on a resource.
 - **Cancel-request cooldown.** After a side's pending cancel request is withdrawn by that side or declined by the other, that side can't ask again on the task for `timers.cancel_request_cooldown_hours` = 12 (seeder plus the migration `2026_11_06_100003_add_cancel_request_cooldown_hours_setting`); the other side still can. The refusal is 409 `CANCEL_REQUEST_COOLDOWN` with `errors.retry_at`, the same shape as the other Phase 7 time refusals (`CANCEL_NEEDS_AGREEMENT`, `RATING_CLOSED`, `DISPUTE_WINDOW_CLOSED`): an ISO time as the one errors key; 429 stays for the request limiters. Storage: two nullable columns, `tasks.poster_cancel_cooldown_until` and `worker_cancel_cooldown_until` (migration `2026_11_06_100002`). One column per side means one side's cooldown never overwrites the other's, which a single `until` + side pair would; deriving it from the chat system messages would make a rule depend on display rows. Both are cleared when the task reopens after a dropout, so a newly picked worker starts clean. Setting the cooldown never bumps `version`.
+
+### Accepted residuals
+
+- FK shared locks on `users` rows after the task lock (lock-order section above).
+- If something after the commit throws inside `DisputeService::open` or the evidence upload (an after-commit dispatch on the sync queue), the catch deletes the stored evidence files while their committed rows stay, the same shape as the Phase 6 start and proof photos; revisit in Phase 10.
+- The `rate_reminder` body says "to see it" even when the other side's rating was already revealed.
+- `TaskService::guardedUpdate` stays public (the dispute service uses it).
+- Q11: from day 7 to day 14 after completion the side that has not rated yet can read the other side's rating before giving its own (owner decision).
+- `RevealRatings` handles at most 1,000 tasks a run (10 batches of 100); the rest wait for the next hourly run.
+
+### For Phase 8
+
+- `DisputePolicy` checks the task's current `worker_id`. Phase 8 must not reassign a disputed task without revisiting it (or storing the worker on the dispute).
+- Report `details` are stored raw; the admin queue must render them escaped, never with `v-html`.
+- `admin_note` on a resolved dispute is shown to both parties; write it for them.
+- A dispute has no SLA job yet (response and decision due times are shown but nothing acts on them); it must ship before production.
+- The hide count's `open` status filter is done in this round, so a Phase 8 restore (dismissing the reports) is not undone by the next report.
+
