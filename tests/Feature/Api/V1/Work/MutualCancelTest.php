@@ -115,6 +115,28 @@ it('costs the poster 10 standing when the worker asked and the poster accepted (
         ->and(T::ledgerGroups($w['task'], 'refund'))->toBe(1);
 });
 
+it('answers a repeated accept with the cancelled task and writes nothing', function () {
+    $w = mutualWorld();
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+    R::acceptCancel($w['worker'], $w['task'])->assertOk();
+    $messages = DB::table('chat_messages')->where('task_id', $w['task']->id)->count();
+
+    $response = R::acceptCancel($w['worker'], $w['task']);
+
+    $response->assertOk();
+    expect($response->json('data.status'))->toBe('cancelled')
+        ->and($w['task']->fresh()->cancel_reason)->toBe(TaskCancelReason::Mutual)
+        ->and($w['task']->fresh()->version)->toBe($w['task']->version + 1)
+        ->and(T::ledgerGroups($w['task'], 'refund'))->toBe(1)
+        ->and(WF::wallet($w['poster'])->available)->toBe(1000)
+        ->and(A::standing($w['poster']))->toBe(90)
+        ->and(A::noticeCount($w['poster'], 'standing_lowered'))->toBe(1)
+        ->and(A::noticeCount($w['poster'], 'cancelled'))->toBe(1)
+        ->and(A::noticeCount($w['worker'], 'cancelled'))->toBe(0)
+        ->and(DB::table('chat_messages')->where('task_id', $w['task']->id)->count())->toBe($messages);
+    W::assertLedgerClean();
+});
+
 it('takes the pin from the worker at once on a mutual cancel', function () {
     $w = mutualWorld();
     R::requestCancel($w['poster'], $w['task'])->assertOk();

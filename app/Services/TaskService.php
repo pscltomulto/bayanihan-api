@@ -313,7 +313,8 @@ class TaskService
     /**
      * The other party agrees to the pending request: the task is cancelled
      * with a full refund and the poster loses standing whoever asked
-     * (decision 0007 Q2). Locks like cancel: the poster, then the task, then
+     * (decision 0007 Q2). A repeat after the mutual cancel answers the task
+     * and writes nothing. Locks like cancel: the poster, then the task, then
      * user_stats before wallets.
      */
     public function acceptCancel(User $user, Task $task): Task
@@ -321,6 +322,10 @@ class TaskService
         return DB::transaction(function () use ($user, $task): Task {
             User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            if ($task->status === TaskStatus::Cancelled && $task->cancel_reason === TaskCancelReason::Mutual) {
+                return $task;
+            }
 
             if ($task->status !== TaskStatus::Assigned || $task->cancel_requested_by === null || $task->cancel_requested_by === $user->id) {
                 throw new InvalidTransition($task->status->value, 'There is no cancel request from the other side to accept.');

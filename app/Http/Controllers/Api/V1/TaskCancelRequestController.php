@@ -51,7 +51,8 @@ class TaskCancelRequestController extends Controller
      *
      * The side that did not ask agrees: the task is cancelled (cancel_reason
      * mutual), every point goes back to the poster, the poster loses 10
-     * standing, and the worker loses the exact location. Accepting your own
+     * standing, and the worker loses the exact location. A repeat after the
+     * mutual cancel answers the task and changes nothing. Accepting your own
      * request, or with nothing pending, answers 409.
      *
      * @authenticated
