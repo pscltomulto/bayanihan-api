@@ -30,7 +30,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::authenticateUsing(function (Request $request): ?AdminUser {
             $staff = AdminUser::query()->where('email', (string) $request->input('email'))->first();
             // Hashing for an unknown email too keeps the answer time the same.
-            $valid = Hash::check((string) $request->input('password'), $staff?->password ?? Hash::make(Str::random(32)));
+            $valid = Hash::check((string) $request->input('password'), $staff->password ?? Hash::make(Str::random(32)));
 
             return $valid && $staff?->active ? $staff : null;
         });
