@@ -1,0 +1,112 @@
+<?php
+
+use App\Enums\ApplicationStatus;
+use App\Enums\TaskStatus;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\AdminFixtures as AF;
+use Tests\Support\ApplicationFixtures as A;
+use Tests\Support\TaskFixtures as T;
+use Tests\Support\TrustFixtures as R;
+
+/*
+| Plan task 6: Admin/Disputes/Index (prop disputes, sorted by
+| decision_due_at, oldest due first; ?status=awaiting|open|resolved, default
+| every unresolved one; each item {ulid, status, decision_due_at, overdue,
+| task_title}) and Admin/Disputes/Show (props dispute — with
+| statement_poster, statement_worker, evidence [{ulid, side, url}] —, task,
+| can_resolve, own_account). Opening Show writes one sensitive_view log;
+| evidence photos stream from /admin/disputes/{ulid}/photos/{evidenceUlid}.
+*/
+
+beforeEach(function () {
+    R::boot();
+    [$this->poster, $this->worker] = R::pair();
+    $this->task = T::assignedTask($this->poster, $this->worker, TaskStatus::ProofSubmitted);
+    A::application($this->task, $this->worker, ['status' => ApplicationStatus::Accepted]);
+    $this->dispute = R::disputeRow($this->task, ['status' => 'open', 'statement_worker' => 'Natapos ko po ang lahat ng hiniling.', 'decision_due_at' => now()->addHours(30)]);
+});
+
+it('lists unresolved disputes, the one due first on top, and marks overdue ones', function () {
+    $due = R::disputeRow(T::assignedTask($this->poster, A::worker()), ['decision_due_at' => now()->subHour()]);
+    R::resolvedDispute(T::assignedTask($this->poster, A::worker(), TaskStatus::Completed));
+
+    $response = AF::get(AF::staff('moderator'), '/admin/disputes');
+
+    AF::assertPage($response, 'Admin/Disputes/Index');
+    $items = AF::listOf(AF::props($response), 'disputes');
+    expect(array_column($items, 'ulid'))->toBe([$due->ulid, $this->dispute->ulid])
+        ->and(array_column($items, 'overdue'))->toBe([true, false])
+        ->and($items[1]['task_title'])->toBe(R::TITLE);
+});
+
+it('filters by status (:dataset)', function (string $status, string $expected) {
+    $awaiting = R::disputeRow(T::assignedTask($this->poster, A::worker()));
+    $resolved = R::resolvedDispute(T::assignedTask($this->poster, A::worker(), TaskStatus::Completed));
+    $ulids = ['awaiting' => $awaiting->ulid, 'open' => $this->dispute->ulid, 'resolved' => $resolved->ulid];
+
+    $items = AF::listOf(AF::props(AF::get(AF::staff('admin'), "/admin/disputes?status={$status}")), 'disputes');
+
+    expect(array_column($items, 'ulid'))->toBe([$ulids[$expected]]);
+})->with([['awaiting', 'awaiting'], ['open', 'open'], ['resolved', 'resolved']]);
+
+it('shows both statements and the evidence photos with console links', function () {
+    Storage::fake('proofs');
+    [$evidence] = R::evidenceRows($this->dispute, $this->poster, 1);
+
+    $response = AF::get(AF::staff('admin'), "/admin/disputes/{$this->dispute->ulid}");
+
+    AF::assertPage($response, 'Admin/Disputes/Show');
+    $props = AF::props($response);
+    expect($props['dispute']['statement_poster'])->toBe(R::STATEMENT)
+        ->and($props['dispute']['statement_worker'])->toBe('Natapos ko po ang lahat ng hiniling.')
+        ->and($props['dispute']['evidence'][0]['url'])->toBe("/admin/disputes/{$this->dispute->ulid}/photos/{$evidence->ulid}")
+        ->and($props['dispute']['evidence'][0]['side'])->toBe('poster')
+        ->and(AF::propsJson($response))->not->toContain($evidence->path);
+});
+
+it('lets owner and admin rule and shows a moderator the page without the ruling (:dataset)', function (string $role, bool $canResolve) {
+    $props = AF::props(AF::get(AF::staff($role), "/admin/disputes/{$this->dispute->ulid}"));
+
+    expect($props['can_resolve'])->toBe($canResolve)
+        ->and($props['own_account'])->toBeFalse();
+})->with([['owner', true], ['admin', true], ['moderator', false]]);
+
+it('greys out the ruling for staff linked to a party', function () {
+    $props = AF::props(AF::get(AF::staff('admin', linked: $this->worker), "/admin/disputes/{$this->dispute->ulid}"));
+
+    expect($props['own_account'])->toBeTrue()
+        ->and($props['can_resolve'])->toBeFalse();
+});
+
+it('writes one sensitive_view log per opening of the dispute page', function () {
+    $staff = AF::staff('moderator');
+
+    AF::get($staff, "/admin/disputes/{$this->dispute->ulid}")->assertOk();
+    AF::get($staff, "/admin/disputes/{$this->dispute->ulid}")->assertOk();
+
+    expect(AF::sensitiveViews($this->dispute))->toBe(2)
+        ->and(AF::logs()->count())->toBe(2);
+});
+
+it('streams an evidence photo to staff, never cached', function () {
+    Storage::fake('proofs');
+    [$evidence] = R::evidenceRows($this->dispute, $this->worker, 1);
+
+    $response = AF::get(AF::staff('moderator'), "/admin/disputes/{$this->dispute->ulid}/photos/{$evidence->ulid}");
+
+    $response->assertOk();
+    expect($response->streamedContent() ?: $response->getContent())->toBe(Storage::disk('proofs')->get($evidence->path))
+        ->and($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+});
+
+it('answers 404 for a photo of another dispute', function () {
+    Storage::fake('proofs');
+    $other = R::disputeRow(T::assignedTask($this->poster, A::worker()));
+    [$evidence] = R::evidenceRows($other, $this->poster, 1);
+
+    AF::get(AF::staff('admin'), "/admin/disputes/{$this->dispute->ulid}/photos/{$evidence->ulid}")->assertNotFound();
+});
+
+it('answers 404 for an unknown dispute', function () {
+    AF::get(AF::staff('admin'), '/admin/disputes/01JBF6Q2M8R4T6V8X0Z2B4D6F8')->assertNotFound();
+});
