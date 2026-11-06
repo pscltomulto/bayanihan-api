@@ -3,8 +3,8 @@
 use App\Providers\AppServiceProvider;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Middleware\TrustHosts;
-use Tests\Support\PushFixtures;
 use Tests\Support\ApplicationFixtures as A;
+use Tests\Support\PushFixtures;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WorkFixtures as W;
 
