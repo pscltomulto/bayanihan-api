@@ -21,7 +21,10 @@ function loginWith(string $email, string $password): TestResponse
 
 function emailError(): ?string
 {
-    return session('errors')?->first('email');
+    $errors = session('errors');
+
+    // The json session serializer leaves the bag as a plain array once the response is sent.
+    return is_array($errors) ? ($errors['default']['messages']['email'][0] ?? null) : $errors?->first('email');
 }
 
 it('signs in with the password, asks for the TOTP code, then opens the dashboard', function () {
