@@ -30,7 +30,7 @@ class EndIdleAdminSession
             $session->invalidate();
             $session->regenerateToken();
 
-            return redirect()->route('login');
+            return redirect()->route('admin.login');
         }
 
         $session->put(self::KEY, now()->getTimestamp());

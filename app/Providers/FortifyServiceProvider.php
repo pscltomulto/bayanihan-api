@@ -11,22 +11,16 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
-use Inertia\Inertia;
 use Laravel\Fortify\Fortify;
 
 /**
- * Console sign-in (decision 0008, Q2–Q4): Fortify on the admin guard with
- * Inertia pages. Inactive staff are refused with the same message as a
+ * Console sign-in (decision 0008, Q2–Q4): Fortify on the admin guard. Inactive staff are refused with the same message as a
  * wrong password, so the form never tells which accounts exist.
  */
 class FortifyServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        Fortify::loginView(fn () => Inertia::render('Admin/Auth/Login'));
-        Fortify::twoFactorChallengeView(fn () => Inertia::render('Admin/Auth/TwoFactorChallenge'));
-        Fortify::confirmPasswordView(fn () => Inertia::render('Admin/Auth/ConfirmPassword'));
-
         Fortify::authenticateUsing(function (Request $request): ?AdminUser {
             $staff = AdminUser::query()->where('email', (string) $request->input('email'))->first();
             // Hashing for an unknown email too keeps the answer time the same.

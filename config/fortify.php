@@ -8,7 +8,7 @@ use Laravel\Fortify\Features;
 /*
 | Fortify serves only the admin console (decision 0008, Q2): the admin guard
 | under /admin, two-factor authentication with confirmation, nothing else.
-| The pages it shows are Inertia pages registered in FortifyServiceProvider.
+| Its pages are Inertia pages served from routes/admin.php.
 */
 
 return [
@@ -18,7 +18,7 @@ return [
     'passwords' => 'admin_users',
     'username' => 'email',
     'email' => 'email',
-    'views' => true,
+    'views' => false,
     'home' => '/admin',
     'prefix' => 'admin',
     'domain' => null,

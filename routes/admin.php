@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\Auth\AuthPageController;
 use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\VerificationController;
@@ -11,10 +12,23 @@ use App\Http\Middleware\RequireTwoFactor;
 use Illuminate\Support\Facades\Route;
 
 /*
-| Sign-in, the 2FA challenge, sign-out and the 2FA endpoints are Fortify's
-| (config/fortify.php). Everything here needs a signed-in, active staff
-| member; everything but the setup page also a confirmed 2FA.
+| Fortify (config/fortify.php) takes the sign-in, challenge and password
+| form posts, sign-out and the 2FA endpoints. Two of the page routes keep
+| the names Fortify redirects to (two-factor.login, password.confirm).
+| Everything else needs a signed-in, active staff member; everything but
+| the setup page also a confirmed 2FA.
 */
+
+Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class])
+    ->prefix('admin')
+    ->group(function () {
+        Route::middleware('guest:admin')->group(function () {
+            Route::get('login', [AuthPageController::class, 'login'])->name('admin.login');
+            Route::get('two-factor-challenge', [AuthPageController::class, 'challenge'])->name('two-factor.login');
+        });
+
+        Route::get('user/confirm-password', [AuthPageController::class, 'confirmPassword'])->middleware('auth:admin')->name('password.confirm');
+    });
 
 Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'auth:admin'])
     ->prefix('admin')
