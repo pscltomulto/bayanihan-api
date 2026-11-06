@@ -1,0 +1,106 @@
+<?php
+
+use App\Models\AdminUser;
+use Database\Seeders\OwnerAdminSeeder;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminFixtures as AF;
+
+/*
+| Plan task 2: password sign-in on the admin guard (Fortify, prefix admin),
+| then the TOTP challenge. Every staff member must have confirmed 2FA before
+| any page but setup and sign-out (Q3). Login and challenge are each limited
+| to 5 attempts a minute (per email + address for the password).
+*/
+
+function loginWith(string $email, string $password): TestResponse
+{
+    app('auth')->forgetGuards();
+
+    return test()->from(AF::LOGIN_URL)->post(AF::LOGIN_URL, ['email' => $email, 'password' => $password]);
+}
+
+function emailError(): ?string
+{
+    return session('errors')?->first('email');
+}
+
+it('signs in with the password, asks for the TOTP code, then opens the dashboard', function () {
+    $staff = AF::staff('admin');
+
+    $password = loginWith($staff->email, AF::PASSWORD);
+    $password->assertRedirect('/admin/two-factor-challenge');
+    expect(AF::signedInId())->toBeNull();
+
+    AF::assertPage(AF::get(null, '/admin/two-factor-challenge'), 'Admin/Auth/TwoFactorChallenge');
+
+    app('auth')->forgetGuards();
+    $this->post('/admin/two-factor-challenge', ['code' => AF::totp($staff)])->assertRedirect('/admin');
+
+    expect(AF::signedInId())->toBe($staff->id)
+        ->and($staff->fresh()->last_login_at)->not->toBeNull();
+    AF::assertPage(AF::get(null, '/admin'), 'Admin/Dashboard');
+});
+
+it('refuses a wrong password, an unknown email and an inactive staff member with the same message', function () {
+    $staff = AF::staff('admin');
+    $inactive = AF::staff('admin', active: false);
+
+    loginWith($staff->email, 'not-the-password')->assertRedirect(AF::LOGIN_URL);
+    $wrong = emailError();
+    loginWith('nobody@bayanihan.test', AF::PASSWORD)->assertRedirect(AF::LOGIN_URL);
+    $unknown = emailError();
+    loginWith($inactive->email, AF::PASSWORD)->assertRedirect(AF::LOGIN_URL);
+    $deactivated = emailError();
+
+    expect($wrong)->toBeString()->not->toBe('')
+        ->and($unknown)->toBe($wrong)
+        ->and($deactivated)->toBe($wrong)
+        ->and(AF::signedInId())->toBeNull()
+        ->and(session('login.id'))->toBeNull()
+        ->and($inactive->fresh()->last_login_at)->toBeNull();
+});
+
+it('never sends an inactive staff member to the 2FA challenge', function () {
+    $inactive = AF::staff('owner', active: false);
+
+    $response = loginWith($inactive->email, AF::PASSWORD);
+
+    expect($response->headers->get('Location'))->not->toContain('two-factor-challenge');
+    AF::assertRedirectsToLogin(AF::get(null, '/admin/two-factor-challenge'));
+});
+
+it('answers 429 to the sixth sign-in attempt in a minute for the same email', function () {
+    $staff = AF::staff('admin');
+
+    foreach (range(1, 5) as $attempt) {
+        expect(loginWith($staff->email, 'wrong-'.$attempt)->status())->not->toBe(429, "attempt {$attempt}");
+    }
+
+    loginWith($staff->email, AF::PASSWORD)->assertStatus(429);
+    expect(AF::signedInId())->toBeNull();
+});
+
+it('keeps the sign-in limit per email: another staff member can still sign in', function () {
+    $staff = AF::staff('admin');
+    $other = AF::staff('admin');
+
+    foreach (range(1, 6) as $attempt) {
+        loginWith($staff->email, 'wrong-'.$attempt);
+    }
+
+    loginWith($other->email, AF::PASSWORD)->assertRedirect('/admin/two-factor-challenge');
+});
+
+it('lets the seeded owner sign in, sends them to 2FA setup, and opens the dashboard once 2FA is confirmed', function () {
+    config(['bayanihan.owner_admin' => ['name' => 'Ana Owner', 'email' => 'owner@bayanihan.test', 'password' => AF::PASSWORD]]);
+    (new OwnerAdminSeeder)->run();
+
+    loginWith('owner@bayanihan.test', AF::PASSWORD)->assertRedirect('/admin');
+    AF::assertRedirectsToSetup(AF::get(null, '/admin'));
+    AF::assertPage(AF::get(null, AF::SETUP_URL), 'Admin/Auth/TwoFactorSetup');
+
+    $owner = AdminUser::query()->where('email', 'owner@bayanihan.test')->sole();
+    AF::enableTwoFactor($owner);
+
+    AF::assertPage(AF::get(null, '/admin'), 'Admin/Dashboard');
+});
