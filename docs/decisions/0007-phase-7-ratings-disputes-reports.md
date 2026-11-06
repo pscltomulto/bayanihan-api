@@ -95,3 +95,16 @@ To be applied to `docs/spec.md` and `docs/database.md` in task 14:
 - A dispute has no SLA job yet (response and decision due times are shown but nothing acts on them); it must ship before production.
 - The hide count's `open` status filter is done in this round, so a Phase 8 restore (dismissing the reports) is not undone by the next report.
 
+## Fix round 2 (re-review, 2026-11-06)
+
+### Changes
+
+- **Production boot guards.** Next to the push check, production refuses to boot when `TRUSTED_PROXIES` is empty (behind a proxy every client would share the proxy's address, so the per-address limiters such as `reports-ip` become one global bucket) and when `APP_URL` has no parsable host (the trusted-host check would refuse every request). The deploy note under fix round 1 names both, and the admin and Reverb hostnames.
+- **https links in production.** `URL::forceScheme('https')` in production, so signed and absolute URLs are https even when TLS ends at the proxy and the request reads http.
+- **In-lock party check in `RatingService::rate`.** After locking the task the service checks the `rate` policy again for the caller (404 when the task can't be seen, no new error code), before the status check, so a caller that skips the controller can't rate a task it isn't party to.
+- **Comments.** The narration docblocks on `DisputeService::checkedStatement` and `withPhotos` are gone; the lock order (task, then dispute) is visible in the code.
+
+### Owner decisions
+
+- **Reports per address: 100 an hour.** The `reports` limiter's per-address limit goes from 30 to 100 an hour, because many mobile users share one carrier-grade NAT address; the per-user 10 an hour and 30 a day stay.
+- **Cooldown visible.** `TaskResource.cancel_request` (still the two parties only) gains `cooldown_until`: the viewer's own side's cooldown (`poster_cancel_cooldown_until` or `worker_cancel_cooldown_until`), ISO 8601 UTC, while it is in the future, else null; never the other side's. While the viewer's side waits, the block is shown even with nothing pending, with `requested_by` and `requested_at` null; with nothing pending and no own cooldown it stays null, as before. A cooldown that outlives the task's assignment (say the task completes within the 12 hours) still shows until it ends.

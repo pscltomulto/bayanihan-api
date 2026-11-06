@@ -103,7 +103,7 @@ Every transition runs in a database transaction that locks the task row and chec
 | Auto-release | Proof submitted | 24 hours | Points released to worker unless a dispute is open |
 | Task expiry | Task posted | Poster's deadline | Open task with no worker is cancelled and refunded |
 | No-start | Worker accepted | Deadline, or 48 hours if sooner (`timers.no_start_hours`), but never sooner than 2 hours after the pick (`timers.no_start_min_hours`) | Poster may cancel alone while the task is still assigned; full refund, no standing change to either side. The worker may still start until the poster cancels |
-| Mutual cancel | Either party asks (assigned only) | Until the other accepts or declines, the asker withdraws, or the worker starts | Accepted: full refund and −10 standing to the poster, whoever asked. Withdrawn or declined: the side that asked can't ask again on that task for 12 hours (`timers.cancel_request_cooldown_hours`); the other side can |
+| Mutual cancel | Either party asks (assigned only) | Until the other accepts or declines, the asker withdraws, or the worker starts | Accepted: full refund and −10 standing to the poster, whoever asked. Withdrawn or declined: the side that asked can't ask again on that task for 12 hours (`timers.cancel_request_cooldown_hours`) and the app shows it when it can; the other side can, and never sees that time |
 | Dispute response | Dispute opened | 24 hours (`timers.dispute_response_hours`) | The worker gives their side; a late statement is still taken until the ruling |
 | Dispute ruling | Dispute opened | 72 hours | Admin decides release, refund or split |
 

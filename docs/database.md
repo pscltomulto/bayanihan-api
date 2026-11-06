@@ -314,8 +314,8 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `accepted_at` / `started_at` / `proof_submitted_at` / `completed_at` / `cancelled_at` | TIMESTAMP | Yes | Lifecycle stamps |
 | `cancel_requested_by` | FK → users | Yes | The party (poster or worker) who asked to cancel an `assigned` task by agreement; restrict on delete. Cleared when the other side accepts or declines, the requester withdraws, the worker starts or drops out, or a dispute opens. Never bumps `version` |
 | `cancel_requested_at` | TIMESTAMP | Yes | When that request was made |
-| `poster_cancel_cooldown_until` | TIMESTAMP | Yes | Set to now + `timers.cancel_request_cooldown_hours` when the poster's cancel request is withdrawn or declined; the poster can't ask again on this task before it. Cleared when the task reopens after a dropout |
-| `worker_cancel_cooldown_until` | TIMESTAMP | Yes | The same for the worker's request |
+| `poster_cancel_cooldown_until` | TIMESTAMP | Yes | Set to now + `timers.cancel_request_cooldown_hours` when the poster's cancel request is withdrawn or declined; the poster can't ask again on this task before it. Shown to the poster only, as `cancel_request.cooldown_until` while in the future. Cleared when the task reopens after a dropout |
+| `worker_cancel_cooldown_until` | TIMESTAMP | Yes | The same for the worker's request, shown to the worker only |
 | `auto_release_at` | TIMESTAMP | Yes | Proof + 24 h; cleared when a dispute opens |
 | `pick_reminded_at` | TIMESTAMP | Yes | Set once by the atomic UPDATE that sends the reminder 24 h after the first applicant; never bumps `version`, a reopen does not clear it |
 | `deadline_reminded_at` | TIMESTAMP | Yes | Same, for the reminder `timers.deadline_reminder_hours` before the deadline |
