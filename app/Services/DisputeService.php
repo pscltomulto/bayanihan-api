@@ -164,9 +164,6 @@ class DisputeService
     }
 
     /**
-     * Store the photos, then run $change under the task and dispute locks on
-     * an unresolved dispute; the photos are deleted if anything fails.
-     *
      * @param  list<UploadedFile>  $photos
      * @param  Closure(Dispute, Task, list<string>): void  $change
      */
@@ -205,9 +202,6 @@ class DisputeService
         }
     }
 
-    /**
-     * Keyword-filtered and masked; only the masked text is stored.
-     */
     private function checkedStatement(string $statement): string
     {
         if ($this->moderation->check(['statement' => $statement])->action === ModerationResult::BLOCK) {
