@@ -47,6 +47,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 use Laravel\Sanctum\Sanctum;
@@ -140,6 +141,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction()) {
             $this->guardProductionPush();
         }
+
+        // Signed and absolute URLs take their host from APP_URL, never from the request's Host header.
+        URL::forceRootUrl((string) config('app.url'));
 
         // Read here rather than in bootstrap/app.php so it works with a cached config.
         if (($proxies = config('bayanihan.trusted_proxies')) !== []) {

@@ -1,0 +1,39 @@
+<?php
+
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Middleware\TrustHosts;
+use Tests\Support\ApplicationFixtures as A;
+use Tests\Support\TrustFixtures as R;
+use Tests\Support\WorkFixtures as W;
+
+/*
+| Fix round 1 (Symfony host advisories): the app trusts only APP_URL's host,
+| and signed URLs are built on APP_URL whatever Host header the request had.
+*/
+
+beforeEach(fn () => R::boot('disputes.show'));
+
+it('trusts exactly the APP_URL host, without subdomains', function () {
+    expect(app(Kernel::class)->hasMiddleware(TrustHosts::class))->toBeTrue();
+
+    $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+    $patterns = app(TrustHosts::class)->hosts();
+
+    expect($patterns)->toBe(['^'.preg_quote($host).'$'])
+        ->and(preg_match('{'.$patterns[0].'}i', $host))->toBe(1)
+        ->and(preg_match('{'.$patterns[0].'}i', 'evil.example'))->toBe(0)
+        ->and(preg_match('{'.$patterns[0].'}i', 'api.'.$host))->toBe(0);
+});
+
+it('builds signed evidence links on APP_URL even when the request names another host', function () {
+    [$poster, $worker] = R::pair();
+    $dispute = R::disputeRow(W::proofSubmitted($poster, $worker));
+    R::evidenceRows($dispute, $poster, 1);
+    $root = rtrim((string) config('app.url'), '/');
+
+    $url = A::call($poster, 'GET', 'http://evil.example/api/v1/disputes/'.$dispute->ulid)->assertOk()->json('data.evidence.poster.0.url');
+
+    expect($url)->toStartWith($root.'/')
+        ->and($url)->not->toContain('evil.example');
+    $this->get($url)->assertOk();
+});
