@@ -29,4 +29,5 @@ enum NotificationKind: string
     case NewSignIn = 'new_sign_in';
     case StandingLowered = 'standing_lowered';
     case CancelRequested = 'cancel_requested';
+    case AccountWarning = 'account_warning';
 }

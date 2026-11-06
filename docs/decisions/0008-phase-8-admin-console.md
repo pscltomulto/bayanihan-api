@@ -1,0 +1,100 @@
+# 0008 — Phase 8 admin console (Vue 3 + Inertia)
+
+- **Status:** accepted (owner, 2026-11-06: plan approved in `design/phase-8-plan.html` with every recommended default Q1–Q25; doc/code conflicts D1–D17 handled as the plan recommends)
+- **Context:** Phase 8 builds the staff console at `/admin`: sign-in with mandatory 2FA, the role matrix, the self-action guard, one audit-log writer, the dashboard, the trust queues (ID verification, disputes, reports and held tasks), users, task detail and the audit log (8a), then money pages, adjustments with a second approval, fraud flags, settings, reference data, staff accounts and the dispute SLA alert (8b). Where the decisions below differ from `docs/spec.md` or `docs/database.md`, the code follows this record until the spec doc is updated (tasks 10 and 18).
+
+Words: "staff" is anyone with an `admin_users` row; their **role** is `owner`, `admin` or `moderator`. A staff member's **linked account** is `admin_users.linked_user_id`. A **queue** is a list sorted oldest-due first with a count on the dashboard.
+
+## Owner decisions (Q1–Q25, recommended defaults accepted)
+
+1. **Q1 Split.** Phase 8 runs as **8a** (tasks 1–10: foundation and the trust queues) then **8b** (tasks 11–18: money, fraud, reference data, staff), each with its own owner review, verify, code + security review and fix loop, both on `team/phase-8`.
+2. **Q2 2FA package.** `laravel/fortify`, headless (Inertia pages), on the `admin` guard under the `/admin` prefix, with only the two-factor feature (`confirm` and `confirmPassword`). It brings `pragmarx/google2fa` and `bacon/bacon-qr-code` (QR as inline SVG, no external service). No registration, profile or self-service password reset.
+3. **Q3 Session.** 2FA is mandatory for every role before any console page except setup and sign-out; no "remember this device"; 8 one-time recovery codes; the console session ends after 30 minutes without a request.
+4. **Q4 Passwords.** No "forgot password" e-mail in V1. The owner resets a staff password (temporary, changed at the next sign-in) and 2FA; the owner's own lost 2FA is recovered with a recovery code or a server-side artisan command.
+5. **Q5 Role matrix.** As in the table below.
+6. **Q6 Self-action scope.** The spec's wider rule applies to every role including the owner (see "Self-action guard").
+7. **Q7 Dispute outcome side effects.** Release and split → task `completed` (`completed_by = admin`) with the normal completion effects; refund → `cancelled` (`dispute_refund`), no standing change, no ratings. `disputes_lost` +1 to the poster on release, to the worker on refund, none on split. No standing penalty from a dispute.
+8. **Q8 When a dispute can be ruled.** Once `open`, or while `awaiting_response` after `response_due_at`. Before that → 409 `DISPUTE_NOT_READY` with `errors.response_due_at`.
+9. **Q9 Hide vs remove.** Hide = out of the feed, escrow untouched. Remove (owner/admin) = cancel an `open` task with a full refund (`admin_removed`); assigned and later go through a dispute. Photos of hidden tasks are kept.
+10. **Q10 Warn user.** Push + in-app notice of the new kind `account_warning` with the staff message (≤ 300 characters, plain text), logged `user_warn`; no standing change.
+11. **Q11 Suspend effects.** Suspension cancels and refunds the user's `open` tasks (`admin_removed`) and withdraws their pending applications; tasks already `assigned` or later stay and are listed for the staff member.
+12. **Q12 Reset tier.** Only 2 → 1; the old approved verification row is kept; the user submits a new ID.
+13. **Q13 Internal notes.** `admin_logs` rows with action `user_note`, shown on the user page, never to the user.
+14. **Q14 Sensitive views.** Opening an ID review, a chat transcript or dispute evidence writes one `sensitive_view` log per screen open. Staff read a task's chat only while a dispute or report on it is open, or within 30 days after a ruling.
+15. **Q15 Flagged chat messages.** No separate queue in V1; highlighted in admin chat views and counted on the user page.
+16. **Q16 Report outcomes.** Hide, warn and suspend from a report mark that target's open reports `actioned` with `action_taken`; dismiss marks them `dismissed`; reporters are never told.
+17. **Q17 Second approval.** |amount| > `limits.adjustment_approval_over` (1000) needs a second approver when at least one other eligible approver exists (active owner/admin with confirmed 2FA, not the requester, not linked to the target). Pending requests expire after `timers.adjustment_request_hours` (72). New table `adjustment_requests` (8b).
+18. **Q18 Payments pages before Phase 9.** Cash-ins, cash-outs and failed payouts are read-only lists (empty until Phase 9); payout retry and the settlement comparison ship with Phase 9.
+19. **Q19 Fraud flags.** New `fraud_flags` table and a daily job with the pair-trading rule (3 tasks between the same two users in 30 days); the fast cash-in → cash-out rule ships with Phase 9.
+20. **Q20 Dispute SLA.** 8a: overdue disputes are red on the dashboard and first in the queue. 8b: an hourly e-mail digest to owner/admins once per overdue dispute. Nothing is ruled automatically.
+21. **Q21 Editable settings.** The owner edits `fees`, `limits`, `timers`, `app`; `location.*` stays read-only. Fee changes apply to new tasks only.
+22. **Q22 Reference data deletes.** Categories and barangays are only deactivated; moderation words can be deleted.
+23. **Q23 Staff accounts.** The owner creates staff with a temporary password shown once; first sign-in forces a new password and 2FA enrolment; the last active owner can't be demoted or deactivated (409 `LAST_OWNER`); an owner can't change their own role.
+24. **Q24 Console language and time.** English only; times shown in Asia/Manila with the UTC value on hover.
+25. **Q25 Doc fixes.** database.md, spec §5.10 and BUILD_PLAN are updated at the end of each sub-phase (tasks 10 and 18), including D1 (`fees.rate_percent`) and D2 (`barangays.municipality = dumaguete`).
+
+## Role matrix (Q5)
+
+`App\Enums\AdminAbility` has one case per row; `AdminRole::can()` answers the table. Controllers and menus use `Gate::define('admin.<ability>')`; every service re-checks through `AdminGate::authorize`.
+
+| Ability | Owner | Admin | Moderator |
+|---|---|---|---|
+| `dashboard` | ✓ | ✓ | ✓ |
+| `verifications.review` | ✓ | ✓ | ✓ |
+| `disputes.view` | ✓ | ✓ | ✓ |
+| `disputes.resolve` | ✓ | ✓ | — |
+| `reports.moderate` (reports, held tasks, hide / restore / approve) | ✓ | ✓ | ✓ |
+| `users.view` (moderators see no wallet block) | ✓ | ✓ | ✓ |
+| `users.warn` | ✓ | ✓ | ✓ |
+| `users.suspend` (and reinstate) | ✓ | ✓ | — |
+| `users.reset_tier` | ✓ | ✓ | — |
+| `users.note` | ✓ | ✓ | ✓ |
+| `tasks.remove` | ✓ | ✓ | — |
+| `money.view` (ledger, cash-ins, cash-outs, escrow) | ✓ | ✓ | — |
+| `adjustments.request` | ✓ | ✓ | — |
+| `adjustments.approve` | ✓ | ✓ | — |
+| `fraud.manage` | ✓ | ✓ | — |
+| `settings.view` | ✓ | ✓ | — |
+| `settings.edit` | ✓ | — | — |
+| `moderation_words.edit` | ✓ | ✓ | ✓ |
+| `reference_data.edit` (categories, barangays) | ✓ | ✓ | — |
+| `staff.manage` | ✓ | — | — |
+| `logs.view` | ✓ | ✓ | ✓ (own rows) |
+| `logs.view_all` | ✓ | ✓ | — |
+
+## Self-action guard (Q6)
+
+On top of the matrix, for every role including the owner, `AdminGate::assertNotSelf` refuses with 403 `ADMIN_SELF_ACTION`: any action on the linked account; on a task whose poster or current worker is the linked account (a soft-deleted task included), or on its dispute, reports or chat; the ID verification of the linked account; an adjustment to the linked account; approving one's own adjustment request or one targeting the linked account; a report action where the reported user or the reported task's party is the linked account. A staff member without a linked account is never refused by this rule. The console shows such rows greyed with "Your own account — another staff member must act". D14: `VerificationService::approve` / `reject` apply the guard (and the role check) inside their transaction from 8a task 3 on.
+
+## Console conventions
+
+- Every admin write is one service method in one `DB::transaction()` that re-checks the ability and the self-action guard, locks and re-reads its rows, checks the current state, writes, and writes exactly one `admin_logs` row through `App\Services\Admin\AdminLogger` (which refuses to write outside a transaction; role at the time; the request address, or `cli`).
+- A domain refusal in the console redirects back with `flash.error = {code, message}`; a success redirects back with `flash.success`. A role refusal renders the `Admin/Error` page with 403 `FORBIDDEN`; a self-action refusal the same page with `ADMIN_SELF_ACTION`. The console never answers JSON.
+- Staff without confirmed 2FA reach only the setup page, Fortify's 2FA endpoints under `/admin/user/...` and sign-out. A deactivated staff member is signed out on the next request.
+- No `v-html` or `innerHTML` anywhere under `resources/js`; user text is shown with `{{ }}`.
+- ID reviews are addressed by the user's ulid (verifications have no ulid); ID images are streamed by the console with `Cache-Control: no-store, private`, never through a signed URL.
+
+## Lock order (extends decision 0007)
+
+The staff member's own `admin_users` row is never locked. Users row → task row → `task_locations` → applications (ascending id) → disputes → ratings → reports (ascending id) → verifications → `user_stats` (ascending `user_id`) → `adjustment_requests` / `fraud_flags` → wallets (only inside `WalletService`, ascending `user_id`). Every method takes a subsequence and never goes back.
+
+## Invariants
+
+- Every committed admin write has exactly one `admin_logs` row written in the same transaction; a rolled-back write leaves none.
+- `status = disputed` ⇔ exactly one unresolved dispute; a resolved dispute ⇒ exactly one settle group `settle:task:{id}` and the task `completed` or `cancelled`. Every ledger group sums to 0.
+- No `admin_logs` row has an `admin_user_id` whose linked account is the subject user, a party of the subject task, or the target of the adjustment.
+- An `adjustment` group with |amount| > 1,000 has an `admin_logs` row with `approved_by` ≠ `admin_user_id`, unless only one eligible approver existed (Q17).
+- `tasks.moderation = hidden` ⇒ enough counted open reports, or a `task_hide` log after the last `task_restore`.
+
+## Schema, enums and settings
+
+- 8a: `admin_users.two_factor_confirmed_at` and `admin_users.password_changed_at` (TIMESTAMP NULL).
+- New `admin_logs.action` values (VARCHAR(32), no migration): `task_approve`, `task_remove`, `user_tier_reset`, `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `sensitive_view`.
+- New notification kind `account_warning`.
+- New domain exceptions: `AdminSelfAction` (403 `ADMIN_SELF_ACTION`), `DisputeNotReady` (409 `DISPUTE_NOT_READY`, `errors.response_due_at`), `InvalidSplit` (422 `INVALID_SPLIT`), `ReportNotOpen` (409 `REPORT_NOT_OPEN`), `TaskNotModeratable` (409 `TASK_NOT_MODERATABLE`), `LastOwner` (409 `LAST_OWNER`).
+- Settings `limits.adjustment_approval_over` 1000 and `timers.adjustment_request_hours` 72, in `SettingSeeder` and added to stored rows by the `add_phase_8_settings` migration (stored values kept). `fraud.pair_tasks` / `fraud.pair_days` come with 8b.
+- 8b: `adjustment_requests`, `fraud_flags`, `disputes.sla_alerted_at`.
+
+## Spec and doc updates (Q25)
+
+8a (task 10): database.md `admin_users` (two new columns), `admin_logs` (new actions), notification kinds (`account_warning`), settings (new keys); spec §5.10 (sign-in, 2FA, 30-minute idle, recovery codes, the matrix, the self-action rule, `sensitive_view`, `account_warning`, `admin_removed`). 8b (task 18): new tables and columns, D1 and D2, second-approval wording, the fraud rule split, BUILD_PLAN's note on the split.

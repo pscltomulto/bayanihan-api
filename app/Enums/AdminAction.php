@@ -20,4 +20,19 @@ enum AdminAction: string
     case CashOutFreeze = 'cash_out_freeze';
     case SettingChange = 'setting_change';
     case RoleChange = 'role_change';
+    case TaskApprove = 'task_approve';
+    case TaskRemove = 'task_remove';
+    case UserTierReset = 'user_tier_reset';
+    case CashOutUnfreeze = 'cash_out_unfreeze';
+    case AdjustmentRequest = 'adjustment_request';
+    case AdjustmentApprove = 'adjustment_approve';
+    case AdjustmentReject = 'adjustment_reject';
+    case FraudClear = 'fraud_clear';
+    case ModerationWordChange = 'moderation_word_change';
+    case CategoryChange = 'category_change';
+    case BarangayChange = 'barangay_change';
+    case StaffCreate = 'staff_create';
+    case StaffDeactivate = 'staff_deactivate';
+    case StaffTwoFactorReset = 'staff_two_factor_reset';
+    case SensitiveView = 'sensitive_view';
 }
