@@ -1,0 +1,103 @@
+<?php
+
+use App\Enums\TaskModeration;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\AdminFixtures as AF;
+use Tests\Support\TaskFixtures as T;
+use Tests\Support\TrustFixtures as R;
+use Tests\Support\WorkFixtures as W;
+
+/*
+| Plan task 7: Admin/Reports/Index (?tab=task|user|chat_message|rating|held,
+| default task; prop items — one per target with open reports, oldest open
+| report first, {type, target_ulid, count, reasons, oldest_at}; the held tab
+| lists held tasks oldest first with target_ulid) and Admin/Reports/Show at
+| /admin/reports/{type}/{targetUlid} (props target, reports [{reason,
+| reporter_tier, details, status, created_at}], own_account). details reach
+| the page as the plain string that was stored.
+*/
+
+beforeEach(function () {
+    R::boot();
+    [$this->poster, $this->worker] = R::pair();
+    $this->staff = AF::staff('moderator');
+});
+
+it('groups open task reports by target, oldest open report first', function () {
+    $newer = T::task($this->poster);
+    $older = T::task($this->poster);
+    R::reportRow(T::poster(0, 2), 'task', $newer->id, $this->poster->id);
+    R::reportRow(T::poster(0, 2), 'task', $newer->id, $this->poster->id);
+    $old = R::reportRow(T::poster(0, 2), 'task', $older->id, $this->poster->id);
+    DB::table('reports')->where('id', $old)->update(['created_at' => now()->subHours(30)]);
+    R::reportRow(T::poster(0, 2), 'task', T::task($this->poster)->id, $this->poster->id, 'dismissed');
+
+    $response = AF::get($this->staff, '/admin/reports?tab=task');
+
+    AF::assertPage($response, 'Admin/Reports/Index');
+    $items = AF::listOf(AF::props($response), 'items');
+    expect(array_column($items, 'target_ulid'))->toBe([$older->ulid, $newer->ulid])
+        ->and(array_column($items, 'count'))->toBe([1, 2])
+        ->and($items[1]['reasons'])->toContain('scam');
+});
+
+it('lists user reports on the users tab only', function () {
+    $target = T::poster(0);
+    R::reportRow(T::poster(0, 2), 'user', $target->id, $target->id);
+    R::reportRow(T::poster(0, 2), 'task', T::task($this->poster)->id, $this->poster->id);
+
+    $items = AF::listOf(AF::props(AF::get($this->staff, '/admin/reports?tab=user')), 'items');
+
+    expect(array_column($items, 'target_ulid'))->toBe([$target->ulid]);
+});
+
+it('lists held tasks on the held tab', function () {
+    $held = T::task($this->poster, ['moderation' => TaskModeration::Held]);
+    T::task($this->poster);
+
+    $items = AF::listOf(AF::props(AF::get($this->staff, '/admin/reports?tab=held')), 'items');
+
+    expect(array_column($items, 'target_ulid'))->toBe([$held->ulid]);
+});
+
+it('passes report details to the page as the plain string that was stored', function (string $details) {
+    $target = T::poster(0);
+    $id = R::reportRow(T::poster(0, 2), 'user', $target->id, $target->id);
+    DB::table('reports')->where('id', $id)->update(['details' => $details]);
+
+    $response = AF::get($this->staff, "/admin/reports/user/{$target->ulid}");
+
+    AF::assertPage($response, 'Admin/Reports/Show');
+    $reports = AF::props($response)['reports'];
+    expect($reports)->toHaveCount(1)
+        ->and($reports[0]['details'])->toBe($details)
+        ->and($reports[0]['reporter_tier'])->toBe(2)
+        ->and($reports[0]['reason'])->toBe('scam');
+})->with([
+    'script tag' => ['<script>alert(1)</script>'],
+    'image onerror' => ['<img src=x onerror=alert(1)>'],
+]);
+
+it('shows the reported chat message with the messages around it', function () {
+    $task = W::assigned($this->poster, $this->worker);
+    foreach (range(1, 3) as $i) {
+        W::chat($task, $this->poster, "Mensahe bago {$i}");
+    }
+    $message = W::chat($task, $this->worker, 'Ang reported na mensahe');
+    R::reportRow($this->poster, 'chat_message', $message->id, $this->worker->id);
+
+    $json = AF::propsJson(AF::get($this->staff, "/admin/reports/chat_message/{$message->ulid}"));
+
+    expect($json)->toContain('Ang reported na mensahe')->toContain('Mensahe bago 3');
+});
+
+it('greys out a target that is the staff member\'s own account', function () {
+    $staff = AF::staff('moderator', linked: $this->worker);
+    R::reportRow($this->poster, 'user', $this->worker->id, $this->worker->id);
+
+    expect(AF::props(AF::get($staff, "/admin/reports/user/{$this->worker->ulid}"))['own_account'])->toBeTrue();
+});
+
+it('answers 404 to an unknown report type', function () {
+    AF::get($this->staff, "/admin/reports/wallet/{$this->poster->ulid}")->assertNotFound();
+});
