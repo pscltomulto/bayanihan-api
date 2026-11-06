@@ -5,6 +5,8 @@ use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\TaskReleasedWorker;
 use App\Models\User;
+use App\Services\RatingService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -351,6 +353,26 @@ it('answers 404 to a stranger, a not-selected applicant and a released worker of
     assertErrorShape(R::rate($w['poster'], '01JBF6Q2M8R4T6V8X0Z2B4D6F8', 1), 404, 'NOT_FOUND');
     expect(DB::table('ratings')->count())->toBe(0);
 });
+
+it('refuses a stranger inside the service the way the policy does, before any status check, and writes nothing (:dataset)', function (TaskStatus $status) {
+    $w = rateWorld();
+    DB::table('tasks')->where('id', $w['task']->id)->update(['status' => $status->value]);
+    $stranger = A::worker();
+    $notifications = DB::table('notifications')->count();
+
+    try {
+        app(RatingService::class)->rate($stranger, $w['task']->fresh(), 5, 'Hindi ako kasali sa gawaing ito.');
+        $this->fail('A stranger was allowed to rate.');
+    } catch (AuthorizationException $e) {
+        expect($e->status())->toBe(404);
+    }
+
+    $task = DB::table('tasks')->where('id', $w['task']->id)->sole();
+    expect(DB::table('ratings')->count())->toBe(0)
+        ->and(DB::table('notifications')->count())->toBe($notifications)
+        ->and((bool) $task->poster_rated)->toBeFalse()
+        ->and((bool) $task->worker_rated)->toBeFalse();
+})->with([TaskStatus::Completed, TaskStatus::Cancelled]);
 
 it('refuses a suspended party with 403 ACCOUNT_SUSPENDED', function () {
     $w = rateWorld();

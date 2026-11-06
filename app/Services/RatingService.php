@@ -17,6 +17,7 @@ use App\Support\Settings;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Ratings after a completed task (decision 0007 Q11, Q12). A rating stays
@@ -42,6 +43,8 @@ class RatingService
     {
         return DB::transaction(function () use ($from, $task, $stars, $comment): Rating {
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+            // The controller checks the policy too; this repeats it on the locked row for callers that skip it.
+            Gate::forUser($from)->authorize('rate', $task);
 
             if ($task->status !== TaskStatus::Completed || $task->completed_at === null || $task->worker_id === null) {
                 throw new InvalidTransition($task->status->value, 'Only a completed task can be rated.');
