@@ -36,6 +36,15 @@
 |   php tests/Support/task-op.php cancel-request {sanctumToken} {taskUlid}
 |   php tests/Support/task-op.php cancel-accept {sanctumToken} {taskUlid}
 |   php tests/Support/task-op.php job-reveal-ratings - - [{now}]
+|   php tests/Support/task-op.php admin-resolve {adminUserId} {disputeId} {base64 JSON {outcome, worker_share, note}}
+|   php tests/Support/task-op.php admin-hide {adminUserId} {taskId}
+|   php tests/Support/task-op.php admin-restore {adminUserId} {taskId}
+|   php tests/Support/task-op.php admin-approve-verification {adminUserId} {verificationId}
+|
+| The admin ops call the Phase 8 console services directly as that staff
+| member, with no request (the console is a session app; its row locks are
+| in the services). A domain refusal prints its code and status like a
+| request would; an authorization refusal prints FORBIDDEN / 403.
 |
 | accept also takes an optional {now} as its fourth argument. {now} (any
 | date Carbon parses) freezes the clock of that process only, so two racers
@@ -65,13 +74,23 @@
 | Any other error prints {"ok":false,"code":"ERROR","message":"..."} and exits 2.
 */
 
+use App\Enums\DisputeOutcome;
 use App\Enums\StandingReason;
+use App\Exceptions\Domain\DomainException;
 use App\Jobs\AutoReleaseTasks;
 use App\Jobs\ExpireTasks;
 use App\Jobs\RevealRatings;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Jobs\SendPickReminders;
+use App\Models\AdminUser;
+use App\Models\Dispute;
+use App\Models\Task;
+use App\Models\Verification;
+use App\Services\Admin\ModerationService;
+use App\Services\DisputeService;
 use App\Services\StandingService;
+use App\Services\VerificationService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Events\QueryExecuted;
@@ -150,6 +169,7 @@ try {
         'report' => Request::create('/api/v1/reports', 'POST', [], [], [], $server, (string) base64_decode((string) $arg)),
         'cancel-request' => Request::create("/api/v1/tasks/{$arg}/cancel-request", 'POST', [], [], [], $server),
         'cancel-accept' => Request::create("/api/v1/tasks/{$arg}/cancel-request/accept", 'POST', [], [], [], $server),
+        'admin-resolve', 'admin-hide', 'admin-restore', 'admin-approve-verification',
         'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
     };
@@ -164,6 +184,28 @@ try {
         $app->call([new $jobs[$op], 'handle']);
         $body = [];
         $status = 200;
+    } elseif ($request === null && str_starts_with((string) $op, 'admin-')) {
+        $staff = AdminUser::query()->findOrFail((int) $token);
+        $body = [];
+        $status = 200;
+
+        try {
+            match ($op) {
+                'admin-resolve' => (function () use ($app, $staff, $arg, $key): void {
+                    $input = json_decode((string) base64_decode((string) $key), true);
+                    $app->make(DisputeService::class)->resolve(
+                        $staff, Dispute::query()->findOrFail((int) $arg), DisputeOutcome::from($input['outcome']), $input['worker_share'] ?? null, $input['note'],
+                    );
+                })(),
+                'admin-hide' => $app->make(ModerationService::class)->hideTask($staff, Task::query()->findOrFail((int) $arg), 'Race test hide'),
+                'admin-restore' => $app->make(ModerationService::class)->restoreTask($staff, Task::query()->findOrFail((int) $arg), 'Race test restore'),
+                'admin-approve-verification' => $app->make(VerificationService::class)->approve(Verification::query()->findOrFail((int) $arg), $staff, 'Rosa Maria Dumaguete', '1994-03-15'),
+            };
+        } catch (DomainException $e) {
+            [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];
+        } catch (AuthorizationException) {
+            [$status, $body] = [403, ['code' => 'FORBIDDEN']];
+        }
     } elseif ($request === null) {
         $standing = $app->make(StandingService::class);
         $value = DB::transaction(fn () => $op === 'standing-penalise'
