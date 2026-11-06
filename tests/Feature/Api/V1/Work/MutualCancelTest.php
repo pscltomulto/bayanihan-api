@@ -42,7 +42,7 @@ it('records the poster\'s request without a version bump and shows it to both pa
 
     $response->assertOk();
     $fresh = $w['task']->fresh();
-    expect($response->json('data.cancel_request'))->toBe(['requested_by' => 'poster', 'requested_at' => now()->utc()->toIso8601ZuluString()])
+    expect($response->json('data.cancel_request'))->toBe(['requested_by' => 'poster', 'requested_at' => now()->utc()->toIso8601ZuluString(), 'cooldown_until' => null])
         ->and($fresh->status)->toBe(TaskStatus::Assigned)
         ->and($fresh->version)->toBe($w['task']->version)
         ->and($fresh->cancel_requested_by)->toBe($w['poster']->id)
@@ -265,6 +265,69 @@ it('follows timers.cancel_request_cooldown_hours', function () {
     $this->travel(61)->minutes();
 
     R::requestCancel($w['poster'], $w['task'])->assertOk();
+});
+
+it('shows the asker its own cooldown_until after withdrawing, and the other party a null block', function () {
+    $w = mutualWorld();
+    $this->freezeSecond();
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+
+    $response = R::dropCancel($w['poster'], $w['task'])->assertOk();
+
+    $block = ['requested_by' => null, 'requested_at' => null, 'cooldown_until' => now()->addHours(12)->utc()->toIso8601ZuluString()];
+    expect($response->json('data.cancel_request'))->toBe($block)
+        ->and(W::show($w['poster'], $w['task'])->json('data.cancel_request'))->toBe($block)
+        ->and(W::show($w['worker'], $w['task'])->json('data.cancel_request'))->toBeNull();
+});
+
+it('shows the declined side its cooldown_until and never the other side\'s', function () {
+    $w = mutualWorld();
+    $this->freezeSecond();
+    R::requestCancel($w['worker'], $w['task'])->assertOk();
+    R::dropCancel($w['poster'], $w['task'])->assertOk();
+    $workerUntil = now()->addHours(12)->utc()->toIso8601ZuluString();
+
+    expect(W::show($w['worker'], $w['task'])->json('data.cancel_request'))->toBe(['requested_by' => null, 'requested_at' => null, 'cooldown_until' => $workerUntil])
+        ->and(W::show($w['poster'], $w['task'])->json('data.cancel_request'))->toBeNull();
+
+    $this->travel(1)->hours();
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+
+    expect(W::show($w['worker'], $w['task'])->json('data.cancel_request'))->toBe(['requested_by' => 'poster', 'requested_at' => now()->utc()->toIso8601ZuluString(), 'cooldown_until' => $workerUntil])
+        ->and(W::show($w['poster'], $w['task'])->json('data.cancel_request'))->toBe(['requested_by' => 'poster', 'requested_at' => now()->utc()->toIso8601ZuluString(), 'cooldown_until' => null]);
+});
+
+it('drops cooldown_until once the cooldown has passed', function () {
+    $w = mutualWorld();
+    $this->freezeSecond();
+    R::requestCancel($w['worker'], $w['task'])->assertOk();
+    R::dropCancel($w['worker'], $w['task'])->assertOk();
+
+    $this->travel(12 * 60 * 60 - 1)->seconds();
+    expect(W::show($w['worker'], $w['task'])->json('data.cancel_request.cooldown_until'))->toBe(now()->addSecond()->utc()->toIso8601ZuluString());
+
+    $this->travel(1)->seconds();
+    expect(W::show($w['worker'], $w['task'])->json('data.cancel_request'))->toBeNull()
+        ->and(W::show($w['poster'], $w['task'])->json('data.cancel_request'))->toBeNull();
+});
+
+it('gives non-parties a null cancel_request even while both sides have a cooldown', function () {
+    $this->freezeSecond();
+    $task = A::lockedTask(T::poster(1000));
+    $applicant = A::worker();
+    A::application($task, $applicant);
+    DB::table('tasks')->where('id', $task->id)->update([
+        'poster_cancel_cooldown_until' => now()->addHours(6),
+        'worker_cancel_cooldown_until' => now()->addHours(6),
+    ]);
+
+    foreach ([A::worker(), $applicant] as $viewer) {
+        $data = W::show($viewer, $task)->assertOk()->json('data');
+        expect($data)->toHaveKey('cancel_request')
+            ->and($data['cancel_request'])->toBeNull();
+    }
+
+    expect(W::show($task->poster, $task)->json('data.cancel_request.cooldown_until'))->toBe(now()->addHours(6)->utc()->toIso8601ZuluString());
 });
 
 it('clears both cooldowns when the worker drops out and the task reopens', function () {

@@ -47,8 +47,8 @@ final class TrustFixtures
 
     public const EVIDENCE_KEYS = ['ulid', 'url', 'created_at'];
 
-    /** requested_by: poster | worker */
-    public const CANCEL_REQUEST_KEYS = ['requested_by', 'requested_at'];
+    /** requested_by: poster | worker | null (nothing pending); cooldown_until: the viewer's own side only */
+    public const CANCEL_REQUEST_KEYS = ['requested_by', 'requested_at', 'cooldown_until'];
 
     public const REPORT_KEYS = ['type', 'target', 'reason', 'status', 'created_at'];
 

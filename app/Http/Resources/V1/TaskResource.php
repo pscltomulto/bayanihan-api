@@ -105,7 +105,7 @@ class TaskResource extends JsonResource
             ]),
             'dispute' => $isPoster || $isWorker ? $this->disputeBlock($task) : null,
             'rating' => $isPoster || $isWorker ? $this->ratingBlock($task, $viewer, $request) : null,
-            'cancel_request' => $isPoster || $isWorker ? $this->cancelRequestBlock($task) : null,
+            'cancel_request' => $isPoster || $isWorker ? $this->cancelRequestBlock($task, $isPoster) : null,
             'no_start_cancel_at' => $this->when($isPoster, fn () => $task->noStartCancelAt()?->toIso8601ZuluString()),
             'created_at' => $task->created_at?->toIso8601ZuluString(),
         ];
@@ -155,17 +155,25 @@ class TaskResource extends JsonResource
     }
 
     /**
-     * @return array{requested_by: string, requested_at: string}|null
+     * cooldown_until is the viewer's own side only, so the block also shows
+     * with nothing pending while the viewer's side waits to ask again.
+     *
+     * @return array{requested_by: string|null, requested_at: string|null, cooldown_until: string|null}|null
      */
-    private function cancelRequestBlock(Task $task): ?array
+    private function cancelRequestBlock(Task $task, bool $viewerIsPoster): ?array
     {
-        if ($task->cancel_requested_by === null || $task->cancel_requested_at === null) {
+        $cooldown = $viewerIsPoster ? $task->poster_cancel_cooldown_until : $task->worker_cancel_cooldown_until;
+        $cooldownUntil = $cooldown !== null && $cooldown->isFuture() ? $cooldown->utc()->toIso8601ZuluString() : null;
+        $pending = $task->cancel_requested_by !== null && $task->cancel_requested_at !== null;
+
+        if (! $pending && $cooldownUntil === null) {
             return null;
         }
 
         return [
-            'requested_by' => $task->cancel_requested_by === $task->poster_id ? 'poster' : 'worker',
-            'requested_at' => $task->cancel_requested_at->toIso8601ZuluString(),
+            'requested_by' => $pending ? ($task->cancel_requested_by === $task->poster_id ? 'poster' : 'worker') : null,
+            'requested_at' => $pending ? $task->cancel_requested_at?->toIso8601ZuluString() : null,
+            'cooldown_until' => $cooldownUntil,
         ];
     }
 

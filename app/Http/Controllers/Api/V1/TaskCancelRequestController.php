@@ -33,7 +33,7 @@ class TaskCancelRequestController extends Controller
      *
      * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
-     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "poster", "cancel_request": {"requested_by": "poster", "requested_at": "2026-11-05T07:00:00Z"}, "no_start_cancel_at": "2026-11-07T05:00:00Z"}}
+     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "poster", "cancel_request": {"requested_by": "poster", "requested_at": "2026-11-05T07:00:00Z", "cooldown_until": null}, "no_start_cancel_at": "2026-11-07T05:00:00Z"}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 scenario="Not assigned" {"message": "Only an assigned task the worker has not started can be cancelled by agreement.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
      * @response 409 scenario="The other side asked first" {"message": "The other side already asked to cancel; accept their request instead.", "code": "CANCEL_REQUEST_PENDING", "errors": {"requested_by": "worker"}}
@@ -82,13 +82,16 @@ class TaskCancelRequestController extends Controller
      * The side that asked withdraws the request, or the other side declines
      * it; the task carries on. Nobody is notified; the chat shows a system
      * message. With nothing pending an assigned task is answered as it is;
-     * any other status answers 409.
+     * any other status answers 409. The asker's side then shows
+     * cancel_request.cooldown_until, the earliest time it can ask again; the
+     * other side never sees it.
      *
      * @authenticated
      *
      * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
-     * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "worker", "cancel_request": null}}
+     * @response 200 scenario="Withdrawn by the asker" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "worker", "cancel_request": {"requested_by": null, "requested_at": null, "cooldown_until": "2026-11-05T19:00:00Z"}}}
+     * @response 200 scenario="Declined by the other side" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "poster", "cancel_request": null}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "There is no cancel request to withdraw or decline.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
