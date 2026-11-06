@@ -3,6 +3,7 @@
 use App\Enums\NotificationKind;
 use App\Exceptions\Domain\AlreadyRated;
 use App\Exceptions\Domain\CancelNeedsAgreement;
+use App\Exceptions\Domain\CancelRequestCooldown;
 use App\Exceptions\Domain\CancelRequestPending;
 use App\Exceptions\Domain\DisputeResolved;
 use App\Exceptions\Domain\DisputeWindowClosed;
@@ -33,6 +34,7 @@ it('renders each Phase 7 domain exception in the API envelope with its status, c
     'dispute resolved' => [fn () => new DisputeResolved, 'DISPUTE_RESOLVED', []],
     'cancel needs agreement' => [fn () => new CancelNeedsAgreement('2026-11-07T07:00:00Z'), 'CANCEL_NEEDS_AGREEMENT', ['no_start_at' => '2026-11-07T07:00:00Z']],
     'cancel request pending' => [fn () => new CancelRequestPending('worker'), 'CANCEL_REQUEST_PENDING', ['requested_by' => 'worker']],
+    'cancel request cooldown (fix round 1)' => [fn () => new CancelRequestCooldown('2026-11-06T19:00:00Z'), 'CANCEL_REQUEST_COOLDOWN', ['retry_at' => '2026-11-06T19:00:00Z']],
 ]);
 
 it('renders an empty errors object, not a list, for the exceptions without details', function (Closure $make, string $code) {
@@ -49,7 +51,7 @@ it('renders an empty errors object, not a list, for the exceptions without detai
 
 it('extends the domain exception base class', function (string $class) {
     expect(is_subclass_of($class, DomainException::class))->toBeTrue();
-})->with([AlreadyRated::class, RatingClosed::class, DisputeWindowClosed::class, StatementAlreadyGiven::class, DisputeResolved::class, CancelNeedsAgreement::class, CancelRequestPending::class]);
+})->with([AlreadyRated::class, RatingClosed::class, DisputeWindowClosed::class, StatementAlreadyGiven::class, DisputeResolved::class, CancelNeedsAgreement::class, CancelRequestPending::class, CancelRequestCooldown::class]);
 
 it('has the cancel_requested notification kind', function () {
     expect(NotificationKind::from('cancel_requested'))->toBe(NotificationKind::CancelRequested);

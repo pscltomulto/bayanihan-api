@@ -212,6 +212,76 @@ it('clears the request when the requester withdraws it', function () {
     assertErrorShape(R::acceptCancel($w['poster'], $w['task']), 409, 'INVALID_TRANSITION');
 });
 
+it('refuses the requester asking again for 12 hours after withdrawing, with 409 CANCEL_REQUEST_COOLDOWN and retry_at, writing nothing', function () {
+    $w = mutualWorld();
+    $this->freezeSecond();
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+    R::dropCancel($w['poster'], $w['task'])->assertOk();
+    $retryAt = now()->addHours(12)->utc()->toIso8601ZuluString();
+    $notices = A::noticeCount(null);
+    $messages = DB::table('chat_messages')->where('task_id', $w['task']->id)->count();
+
+    $response = R::requestCancel($w['poster'], $w['task']);
+
+    assertErrorShape($response, 409, 'CANCEL_REQUEST_COOLDOWN');
+    expect($response->json('errors'))->toBe(['retry_at' => $retryAt])
+        ->and($w['task']->fresh()->cancel_requested_by)->toBeNull()
+        ->and(A::noticeCount(null))->toBe($notices)
+        ->and(DB::table('chat_messages')->where('task_id', $w['task']->id)->count())->toBe($messages);
+});
+
+it('refuses the requester asking again after the other side declined, and lets the other side ask', function () {
+    $w = mutualWorld();
+    R::requestCancel($w['worker'], $w['task'])->assertOk();
+    R::dropCancel($w['poster'], $w['task'])->assertOk();
+
+    assertErrorShape(R::requestCancel($w['worker'], $w['task']), 409, 'CANCEL_REQUEST_COOLDOWN');
+
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+    expect($w['task']->fresh()->cancel_requested_by)->toBe($w['poster']->id);
+});
+
+it('lets the requester ask again once the 12 hours have passed', function () {
+    $w = mutualWorld();
+    $this->freezeSecond();
+    R::requestCancel($w['worker'], $w['task'])->assertOk();
+    R::dropCancel($w['worker'], $w['task'])->assertOk();
+
+    $this->travel(12 * 60 * 60 - 1)->seconds();
+    assertErrorShape(R::requestCancel($w['worker'], $w['task']), 409, 'CANCEL_REQUEST_COOLDOWN');
+
+    $this->travel(1)->seconds();
+    R::requestCancel($w['worker'], $w['task'])->assertOk();
+    expect($w['task']->fresh()->cancel_requested_by)->toBe($w['worker']->id)
+        ->and(A::noticeCount($w['poster'], 'cancel_requested'))->toBe(2);
+});
+
+it('follows timers.cancel_request_cooldown_hours', function () {
+    W::setSetting('timers', 'cancel_request_cooldown_hours', 1);
+    $w = mutualWorld();
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+    R::dropCancel($w['poster'], $w['task'])->assertOk();
+
+    $this->travel(61)->minutes();
+
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+});
+
+it('clears both cooldowns when the worker drops out and the task reopens', function () {
+    $w = mutualWorld();
+    R::requestCancel($w['worker'], $w['task'])->assertOk();
+    R::dropCancel($w['worker'], $w['task'])->assertOk();
+    R::requestCancel($w['poster'], $w['task'])->assertOk();
+    R::dropCancel($w['poster'], $w['task'])->assertOk();
+
+    A::dropout($w['worker'], $w['task'])->assertOk();
+
+    $fresh = $w['task']->fresh();
+    expect($fresh->status)->toBe(TaskStatus::Open)
+        ->and($fresh->poster_cancel_cooldown_until)->toBeNull()
+        ->and($fresh->worker_cancel_cooldown_until)->toBeNull();
+});
+
 it('clears a pending request when the worker starts, and the accept then answers 409', function () {
     $w = mutualWorld();
     R::requestCancel($w['poster'], $w['task'])->assertOk();

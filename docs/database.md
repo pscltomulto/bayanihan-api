@@ -263,7 +263,7 @@ Starting values:
 | --- | --- |
 | `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
 | `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3}` |
-| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
 
@@ -314,6 +314,8 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `accepted_at` / `started_at` / `proof_submitted_at` / `completed_at` / `cancelled_at` | TIMESTAMP | Yes | Lifecycle stamps |
 | `cancel_requested_by` | FK → users | Yes | The party (poster or worker) who asked to cancel an `assigned` task by agreement; restrict on delete. Cleared when the other side accepts or declines, the requester withdraws, the worker starts or drops out, or a dispute opens. Never bumps `version` |
 | `cancel_requested_at` | TIMESTAMP | Yes | When that request was made |
+| `poster_cancel_cooldown_until` | TIMESTAMP | Yes | Set to now + `timers.cancel_request_cooldown_hours` when the poster's cancel request is withdrawn or declined; the poster can't ask again on this task before it. Cleared when the task reopens after a dropout |
+| `worker_cancel_cooldown_until` | TIMESTAMP | Yes | The same for the worker's request |
 | `auto_release_at` | TIMESTAMP | Yes | Proof + 24 h; cleared when a dispute opens |
 | `pick_reminded_at` | TIMESTAMP | Yes | Set once by the atomic UPDATE that sends the reminder 24 h after the first applicant; never bumps `version`, a reopen does not clear it |
 | `deadline_reminded_at` | TIMESTAMP | Yes | Same, for the reminder `timers.deadline_reminder_hours` before the deadline |

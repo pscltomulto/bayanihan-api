@@ -25,7 +25,9 @@ class TaskCancelRequestController extends Controller
      * withdraw the request. If they accept, every point goes back to the
      * poster and the poster loses 10 standing, whoever asked. Starting the
      * task clears the request. Asking again answers 200 as it is; while the
-     * other side's request is pending, accept theirs instead (409).
+     * other side's request is pending, accept theirs instead (409). After
+     * your request is withdrawn or declined you can ask again only after 12
+     * hours (409 with retry_at).
      *
      * @authenticated
      *
@@ -35,6 +37,7 @@ class TaskCancelRequestController extends Controller
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 scenario="Not assigned" {"message": "Only an assigned task the worker has not started can be cancelled by agreement.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
      * @response 409 scenario="The other side asked first" {"message": "The other side already asked to cancel; accept their request instead.", "code": "CANCEL_REQUEST_PENDING", "errors": {"requested_by": "worker"}}
+     * @response 409 scenario="Asked again too soon" {"message": "Your last cancel request on this task was withdrawn or declined; you can ask again later.", "code": "CANCEL_REQUEST_COOLDOWN", "errors": {"retry_at": "2026-11-05T19:00:00Z"}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function store(Request $request, Task $task, TaskService $tasks): TaskResource

@@ -61,6 +61,8 @@ use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
  * @property Carbon|null $cancelled_at
  * @property int|null $cancel_requested_by
  * @property Carbon|null $cancel_requested_at
+ * @property Carbon|null $poster_cancel_cooldown_until
+ * @property Carbon|null $worker_cancel_cooldown_until
  * @property Carbon|null $auto_release_at
  * @property CompletedBy|null $completed_by
  * @property string|null $proof_note
@@ -134,6 +136,8 @@ class Task extends Model
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'cancel_requested_at' => 'datetime',
+            'poster_cancel_cooldown_until' => 'datetime',
+            'worker_cancel_cooldown_until' => 'datetime',
             'auto_release_at' => 'datetime',
             'completed_by' => CompletedBy::class,
             'proof_photos_required' => 'boolean',

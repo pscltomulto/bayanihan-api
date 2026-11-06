@@ -337,3 +337,48 @@ it('keeps an owner no_start_min_hours and adds no row on migrate', function () {
 
     expect(storedSetting('timers'))->toBe(['no_start_min_hours' => 6]);
 });
+
+// --- Phase 7 fix round 1 (F): cancel-request cooldown ------------------------------------
+
+const CANCEL_COOLDOWN_MIGRATION = 'database/migrations/2026_11_06_100003_add_cancel_request_cooldown_hours_setting.php';
+
+it('seeds a fresh database with cancel_request_cooldown_hours 12', function () {
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('timers')['cancel_request_cooldown_hours'] ?? null)->toBe(12)
+        ->and(Settings::get('timers.cancel_request_cooldown_hours'))->toBe(12);
+});
+
+it('adds cancel_request_cooldown_hours to a stored timers row through the seeder and keeps an owner value', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['no_start_hours' => 24]])->save();
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('timers')['cancel_request_cooldown_hours'] ?? null)->toBe(12)
+        ->and(storedSetting('timers')['no_start_hours'])->toBe(24);
+
+    Setting::query()->find('timers')->forceFill(['value' => ['cancel_request_cooldown_hours' => 6] + storedSetting('timers')])->save();
+    (new SettingSeeder)->run();
+
+    expect(storedSetting('timers')['cancel_request_cooldown_hours'])->toBe(6);
+});
+
+it('upgrades an existing timers row with cancel_request_cooldown_hours 12 on migrate, keeping every stored value', function () {
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['auto_release_hours' => 12, 'no_start_hours' => 24]])->save();
+    expect(Settings::get('timers.cancel_request_cooldown_hours'))->toBeNull();
+
+    (require base_path(CANCEL_COOLDOWN_MIGRATION))->up();
+
+    expect(storedSetting('timers'))->toEqual(['auto_release_hours' => 12, 'no_start_hours' => 24, 'cancel_request_cooldown_hours' => 12])
+        ->and(Settings::get('timers.cancel_request_cooldown_hours'))->toBe(12);
+});
+
+it('keeps an owner cancel_request_cooldown_hours and adds no row on migrate', function () {
+    (require base_path(CANCEL_COOLDOWN_MIGRATION))->up();
+    expect(DB::table('settings')->where('key', 'timers')->exists())->toBeFalse();
+
+    (new Setting)->forceFill(['key' => 'timers', 'value' => ['cancel_request_cooldown_hours' => 24]])->save();
+    (require base_path(CANCEL_COOLDOWN_MIGRATION))->up();
+    (require base_path(CANCEL_COOLDOWN_MIGRATION))->up();
+
+    expect(storedSetting('timers'))->toBe(['cancel_request_cooldown_hours' => 24]);
+});

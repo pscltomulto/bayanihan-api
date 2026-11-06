@@ -17,6 +17,7 @@ use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountClosed;
 use App\Exceptions\Domain\AccountSuspended;
 use App\Exceptions\Domain\CancelNeedsAgreement;
+use App\Exceptions\Domain\CancelRequestCooldown;
 use App\Exceptions\Domain\CancelRequestPending;
 use App\Exceptions\Domain\ContentBlocked;
 use App\Exceptions\Domain\IdempotencyConflict;
@@ -276,7 +277,9 @@ class TaskService
      * Either party of an assigned task asks to cancel it (decision 0007 Q4).
      * The request changes no version; the other party is told. A repeat by
      * the same side answers the task; a request while the other side's is
-     * pending is refused, since accepting theirs does the job.
+     * pending is refused, since accepting theirs does the job. After a side's
+     * request is withdrawn or declined, that side waits
+     * timers.cancel_request_cooldown_hours before asking again (fix round 1).
      */
     public function requestCancel(User $user, Task $task): Task
     {
@@ -293,6 +296,12 @@ class TaskService
 
             if ($task->cancel_requested_by !== null) {
                 throw new CancelRequestPending($task->cancel_requested_by === $task->poster_id ? 'poster' : 'worker');
+            }
+
+            $cooldown = $user->id === $task->poster_id ? $task->poster_cancel_cooldown_until : $task->worker_cancel_cooldown_until;
+
+            if ($cooldown !== null && now()->lessThan($cooldown)) {
+                throw new CancelRequestCooldown($cooldown->utc()->toIso8601ZuluString());
             }
 
             Task::query()->whereKey($task->id)->update(['cancel_requested_by' => $user->id, 'cancel_requested_at' => now(), 'updated_at' => now()]);
@@ -345,7 +354,8 @@ class TaskService
 
     /**
      * The requester withdraws a pending request, or the other side declines
-     * it. With nothing pending an assigned task is answered as it is.
+     * it; either way the requester's side starts its cooldown. With nothing
+     * pending an assigned task is answered as it is.
      */
     public function withdrawCancelRequest(User $user, Task $task): Task
     {
@@ -357,7 +367,13 @@ class TaskService
             }
 
             $withdrawn = $task->cancel_requested_by === $user->id;
-            Task::query()->whereKey($task->id)->update(['cancel_requested_by' => null, 'cancel_requested_at' => null, 'updated_at' => now()]);
+            $cooldown = $task->cancel_requested_by === $task->poster_id ? 'poster_cancel_cooldown_until' : 'worker_cancel_cooldown_until';
+            Task::query()->whereKey($task->id)->update([
+                'cancel_requested_by' => null,
+                'cancel_requested_at' => null,
+                $cooldown => now()->addHours((int) Settings::get('timers.cancel_request_cooldown_hours')),
+                'updated_at' => now(),
+            ]);
             $this->chat->system($task, $withdrawn ? "{$this->nameOf($user)} withdrew the cancel request." : "{$this->nameOf($user)} declined to cancel the task.");
 
             return $task->refresh();
@@ -497,6 +513,8 @@ class TaskService
                 'accepted_at' => null,
                 'cancel_requested_by' => null,
                 'cancel_requested_at' => null,
+                'poster_cancel_cooldown_until' => null,
+                'worker_cancel_cooldown_until' => null,
                 'reopen_count' => $task->reopen_count + 1,
                 'reopened_at' => $now,
                 'applicant_count' => $count,

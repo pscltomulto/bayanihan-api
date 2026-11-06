@@ -163,6 +163,7 @@ function expectedSchema(): array
             'worker_rated' => $bool, 'version' => $uint, 'create_key' => 'varchar(64)?', 'standing_band' => 'tinyint unsigned',
             'proof_photos_required' => $bool, 'pick_reminded_at' => $tsN, 'deadline_reminded_at' => $tsN, 'auto_release_warned_at' => $tsN,
             'cancel_requested_by' => $bigN, 'cancel_requested_at' => $tsN,
+            'poster_cancel_cooldown_until' => $tsN, 'worker_cancel_cooldown_until' => $tsN,
             ...$createdUpdatedDeletedN,
         ], unique: [['ulid'], ['poster_id', 'create_key']], index: [
             ['status', 'moderation', 'standing_band', 'created_at', 'ulid'],
