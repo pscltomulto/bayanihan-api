@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Carbon;
+use Laravel\Fortify\TwoFactorAuthenticatable;
 
 /**
  * Staff account for the admin console (separate `admin` guard, session + 2FA).
@@ -20,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property AdminRole $role
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
+ * @property Carbon|null $two_factor_confirmed_at
+ * @property Carbon|null $password_changed_at
  * @property int|null $linked_user_id
  * @property bool $active
  * @property Carbon|null $last_login_at
@@ -29,7 +32,7 @@ use Illuminate\Support\Carbon;
 class AdminUser extends Authenticatable
 {
     /** @use HasFactory<AdminUserFactory> */
-    use HasFactory;
+    use HasFactory, TwoFactorAuthenticatable;
 
     protected $table = 'admin_users';
 
@@ -54,7 +57,14 @@ class AdminUser extends Authenticatable
             'two_factor_recovery_codes' => 'encrypted',
             'active' => 'boolean',
             'last_login_at' => 'datetime',
+            'two_factor_confirmed_at' => 'datetime',
+            'password_changed_at' => 'datetime',
         ];
+    }
+
+    public function hasConfirmedTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null;
     }
 
     /**

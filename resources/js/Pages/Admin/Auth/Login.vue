@@ -1,36 +1,29 @@
 <script setup>
-import { Head } from '@inertiajs/vue3';
-import AdminLayout from '../../../Layouts/AdminLayout.vue';
+import { useForm } from '@inertiajs/vue3';
+import AuthLayout from '../../../Layouts/AuthLayout.vue';
+import TextField from '../../../Components/TextField.vue';
+
+const form = useForm({ email: '', password: '' });
+
+function submit() {
+    form.post('/admin/login', { onFinish: () => form.reset('password') });
+}
 </script>
 
 <template>
-    <Head title="Sign in" />
-    <AdminLayout title="Sign in">
-        <form class="space-y-4" @submit.prevent>
-            <label class="block text-sm font-medium">
-                Email
-                <input
-                    type="email"
-                    disabled
-                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-50"
-                />
-            </label>
-            <label class="block text-sm font-medium">
-                Password
-                <input
-                    type="password"
-                    disabled
-                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-50"
-                />
-            </label>
+    <AuthLayout title="Sign in">
+        <p class="mb-4 text-sm text-muted">Staff only. App accounts cannot sign in here.</p>
+        <form class="space-y-4" @submit.prevent="submit">
+            <TextField v-model="form.email" label="Email" type="email" autocomplete="username" required autofocus :error="form.errors.email" />
+            <TextField v-model="form.password" label="Password" type="password" autocomplete="current-password" required :error="form.errors.password" />
             <button
                 type="submit"
-                disabled
-                class="w-full rounded-md bg-green-800 px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="form.processing"
+                class="w-full rounded-md bg-brand px-4 py-2 font-semibold text-white hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
                 Sign in
             </button>
-            <p class="text-sm text-gray-500">Sign-in opens once admin accounts exist.</p>
+            <p class="text-xs text-muted">Five tries a minute. Signed out after 30 minutes without activity.</p>
         </form>
-    </AdminLayout>
+    </AuthLayout>
 </template>

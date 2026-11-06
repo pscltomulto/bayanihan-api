@@ -7,7 +7,7 @@
         @vite(['resources/js/admin.js'])
         @inertiaHead
     </head>
-    <body class="bg-gray-100 text-gray-800 antialiased">
+    <body class="bg-canvas text-ink antialiased">
         @inertia
     </body>
 </html>

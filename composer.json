@@ -10,6 +10,7 @@
         "ext-exif": "*",
         "ext-gd": "*",
         "inertiajs/inertia-laravel": "^3.5",
+        "laravel/fortify": "^1.41",
         "laravel/framework": "^13.17",
         "laravel/horizon": "^5.50",
         "laravel/reverb": "^1.12",

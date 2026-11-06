@@ -36,6 +36,9 @@ return [
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
+    // The admin console signs staff out after this many idle minutes (EndIdleAdminSession).
+    'admin_idle_minutes' => (int) env('ADMIN_SESSION_IDLE_MINUTES', 30),
+
     /*
     |--------------------------------------------------------------------------
     | Session Encryption

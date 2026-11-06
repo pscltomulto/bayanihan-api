@@ -2,3 +2,18 @@
 
 @source '../js';
 @source '../views';
+
+@theme {
+    --color-canvas: #f5f3ef;
+    --color-line: #e2ddd4;
+    --color-ink: #1f1b16;
+    --color-muted: #6f665a;
+    --color-brand: #1f5a3a;
+    --color-brand-soft: #e8f1eb;
+    --color-danger: #b3402f;
+    --color-danger-soft: #fbecea;
+    --color-caution: #9a6412;
+    --color-caution-soft: #fcf3e3;
+    --color-info: #2d5b8f;
+    --color-info-soft: #e9f0f8;
+}
