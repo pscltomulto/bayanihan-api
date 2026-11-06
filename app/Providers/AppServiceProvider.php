@@ -130,6 +130,24 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Behind a proxy with no trusted proxies every client shares the proxy's
+     * address, so the per-address limiters become one global bucket; with no
+     * APP_URL host the trusted-host check refuses every request.
+     */
+    private function guardProductionHosts(): void
+    {
+        if (config('bayanihan.trusted_proxies') === []) {
+            throw new RuntimeException('TRUSTED_PROXIES must be set in production.');
+        }
+
+        $host = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        if (! is_string($host) || $host === '') {
+            throw new RuntimeException('APP_URL must be an absolute URL with a host in production.');
+        }
+    }
+
+    /**
      * Bootstrap any application services.
      */
     public function boot(): void
@@ -140,6 +158,7 @@ class AppServiceProvider extends ServiceProvider
 
         if ($this->app->isProduction()) {
             $this->guardProductionPush();
+            $this->guardProductionHosts();
         }
 
         // Signed and absolute URLs take their host from APP_URL, never from the request's Host header.
