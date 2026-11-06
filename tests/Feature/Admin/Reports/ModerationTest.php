@@ -55,7 +55,7 @@ function moderate(AdminUser $staff, Task $task, string $action): TestResponse
     return AF::post($staff, "/admin/tasks/{$task->ulid}/{$action}", ['reason' => MOD_REASON]);
 }
 
-function feedUlids(User $viewer): array
+function moderationFeedUlids(User $viewer): array
 {
     return array_column(T::get($viewer, '/api/v1/tasks', ['lat' => T::SEARCH_LAT, 'lng' => T::SEARCH_LNG])->assertOk()->json('data'), 'ulid');
 }
@@ -142,12 +142,12 @@ it('restores a hidden task and dismisses its open reports', function () {
 it('approves a held task into the feed', function () {
     DB::table('tasks')->where('id', $this->task->id)->update(['moderation' => 'held']);
     $viewer = T::viewer();
-    expect(feedUlids($viewer))->not->toContain($this->task->ulid);
+    expect(moderationFeedUlids($viewer))->not->toContain($this->task->ulid);
 
     AF::assertFlashSuccess(moderate($this->staff, $this->task, 'approve'));
 
     expect($this->task->fresh()->moderation)->toBe(TaskModeration::Clean)
-        ->and(feedUlids($viewer))->toContain($this->task->ulid);
+        ->and(moderationFeedUlids($viewer))->toContain($this->task->ulid);
     AF::assertLogged($this->staff, 'task_approve', $this->task, ['moderation' => 'held'], ['moderation' => 'clean']);
 });
 
