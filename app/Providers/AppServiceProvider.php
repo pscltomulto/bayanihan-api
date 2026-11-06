@@ -159,6 +159,8 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction()) {
             $this->guardProductionPush();
             $this->guardProductionHosts();
+            // TLS ends at the proxy, so the request scheme can read http; links must still be https.
+            URL::forceScheme('https');
         }
 
         // Signed and absolute URLs take their host from APP_URL, never from the request's Host header.
