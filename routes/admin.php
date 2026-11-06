@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\VerificationController;
+use App\Http\Controllers\Admin\VerificationImageController;
 use App\Http\Middleware\EndIdleAdminSession;
 use App\Http\Middleware\EnsureAdminActive;
 use App\Http\Middleware\HandleAdminInertiaRequests;
@@ -22,5 +24,13 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
 
         Route::middleware(RequireTwoFactor::class)->group(function () {
             Route::get('/', DashboardController::class)->middleware('can:admin.dashboard')->name('dashboard');
+
+            Route::middleware('can:admin.verifications.review')->prefix('verifications')->name('verifications.')->group(function () {
+                Route::get('/', [VerificationController::class, 'index'])->name('index');
+                Route::get('{user}', [VerificationController::class, 'show'])->name('show');
+                Route::get('{user}/images/{kind}', VerificationImageController::class)->whereIn('kind', ['id', 'selfie'])->name('image');
+                Route::post('{user}/approve', [VerificationController::class, 'approve'])->name('approve');
+                Route::post('{user}/reject', [VerificationController::class, 'reject'])->name('reject');
+            });
         });
     });

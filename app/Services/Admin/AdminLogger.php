@@ -50,4 +50,12 @@ class AdminLogger
 
         return $log;
     }
+
+    /**
+     * One sensitive_view row per screen that shows private data (decision 0008, Q14).
+     */
+    public function view(AdminUser $staff, Model $subject, string $reason): AdminLog
+    {
+        return DB::transaction(fn () => $this->write($staff, AdminAction::SensitiveView, $subject, $reason));
+    }
 }
