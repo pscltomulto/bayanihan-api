@@ -3,13 +3,23 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Queries\Admin\DashboardStats;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(): Response
+    public function __invoke(DashboardStats $stats): Response
     {
-        return Inertia::render('Admin/Dashboard');
+        $data = $stats->get();
+
+        if (Gate::denies('admin.money.view')) {
+            $data['stats'] = Arr::except($data['stats'], ['escrow_points', 'cash_ins_today', 'cash_outs_today']);
+            $data['queues'] = Arr::except($data['queues'], ['failed_payouts']);
+        }
+
+        return Inertia::render('Admin/Dashboard', $data);
     }
 }

@@ -4,6 +4,8 @@ namespace App\Http\Middleware;
 
 use App\Enums\AdminAbility;
 use App\Models\AdminUser;
+use App\Queries\Admin\DashboardStats;
+use App\Services\Admin\AdminGate;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -31,10 +33,38 @@ class HandleAdminInertiaRequests extends Middleware
                     'abilities' => array_map(fn (AdminAbility $ability) => $ability->value, $staff->role->abilities()),
                 ] : null,
             ],
+            'queueCounts' => fn () => $staff instanceof AdminUser ? $this->queueCounts($staff) : null,
             'flash' => [
                 'success' => $request->session()->get('flash.success'),
                 'error' => $request->session()->get('flash.error'),
             ],
         ];
+    }
+
+    /**
+     * Menu badges, from the dashboard's one-minute cache.
+     *
+     * @return array<string, int>|null
+     */
+    private function queueCounts(AdminUser $staff): ?array
+    {
+        $gate = app(AdminGate::class);
+
+        if (! $gate->allows($staff, AdminAbility::Dashboard)) {
+            return null;
+        }
+
+        $queues = app(DashboardStats::class)->get()['queues'];
+        $menu = ['verifications' => AdminAbility::VerificationsReview, 'disputes' => AdminAbility::DisputesView, 'reports' => AdminAbility::ReportsModerate];
+
+        $counts = [];
+
+        foreach ($menu as $queue => $ability) {
+            if ($gate->allows($staff, $ability)) {
+                $counts[$queue] = $queues[$queue]['count'];
+            }
+        }
+
+        return $counts;
     }
 }

@@ -21,6 +21,6 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
         Route::get('two-factor/setup', TwoFactorSetupController::class)->name('two-factor.setup');
 
         Route::middleware(RequireTwoFactor::class)->group(function () {
-            Route::get('/', DashboardController::class)->name('dashboard');
+            Route::get('/', DashboardController::class)->middleware('can:admin.dashboard')->name('dashboard');
         });
     });
