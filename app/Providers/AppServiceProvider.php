@@ -204,7 +204,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('reports', fn (Request $request) => [
             Limit::perHour(10)->by('reports-hour:'.$request->user()?->getAuthIdentifier()),
             Limit::perDay(30)->by('reports-day:'.$request->user()?->getAuthIdentifier()),
-            Limit::perHour(30)->by('reports-ip:'.$request->ip()),
+            Limit::perHour(100)->by('reports-ip:'.$request->ip()),
         ]);
         // The signed evidence route has no user, so the limit is per dispute and address.
         RateLimiter::for('dispute-photos', function (Request $request) {
