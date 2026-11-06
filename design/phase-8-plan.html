@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 8 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; --blue:#8fb3e0;
+          --s-bg:#f5f3ef; --s-panel:#ffffff; --s-line:#e2ddd4; --s-text:#1f1b16; --s-muted:#6f665a; --s-brand:#1f5a3a; --s-brand2:#e8f1eb; --s-red:#b3402f; --s-redbg:#fbecea; --s-amber:#9a6412; --s-amberbg:#fcf3e3; --s-blue:#2d5b8f; --s-bluebg:#e9f0f8; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background:#2a251f; padding:1px 5px; border-radius:4px; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .b-a { border-color: var(--ok); color: var(--ok); } .b-b { border-color: var(--blue); color: var(--blue); } .b-9 { border-style:dashed; }
+  .q { border-left: 3px solid var(--warn); }
+  .rec { color: var(--ok); font-weight:600; }
+  .qlist > li { margin-bottom: 12px; }
+  .warn { color: var(--warn); } .neg { color: var(--neg); } .ok { color: var(--ok); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: var(--gold); }
+  .split { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+  .mx td, .mx th { text-align:center; } .mx td:first-child, .mx th:first-child { text-align:left; }
+  .y { color: var(--ok); font-weight:700; } .n { color: #6a5f50; } .p { color: var(--warn); font-size:12px; }
+
+  /* ---------- Mockup frame (light, like the real console) ---------- */
+  .mock { background:var(--s-bg); color:var(--s-text); border-radius:12px; border:1px solid #000; overflow:hidden; font-size:14px; }
+  .mock-top { display:flex; align-items:center; gap:12px; background:var(--s-brand); color:#fff; padding:10px 16px; flex-wrap:wrap; }
+  .mock-top .brand { font-weight:700; letter-spacing:.2px; }
+  .mock-top .sp { flex:1; }
+  .mock-top select { font:inherit; font-size:13px; padding:3px 6px; border-radius:6px; border:0; }
+  .mock-top .who { font-size:13px; opacity:.9; }
+  .mock-body { display:grid; grid-template-columns: 210px 1fr; min-height: 560px; }
+  @media (max-width: 760px) { .mock-body { grid-template-columns: 1fr; } .side { display:flex; flex-wrap:wrap; gap:4px; } .side .grp { display:none; } }
+  .side { background:#fff; border-right:1px solid var(--s-line); padding:10px 8px; }
+  .side .grp { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--s-muted); margin:12px 8px 4px; }
+  .side a { display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-radius:7px; color:var(--s-text); text-decoration:none; font-size:13.5px; cursor:pointer; }
+  .side a:hover { background:var(--s-brand2); }
+  .side a.on { background:var(--s-brand); color:#fff; }
+  .side a .ct { font-size:11px; background:var(--s-redbg); color:var(--s-red); border-radius:999px; padding:0 7px; font-weight:700; }
+  .side a.on .ct { background:#fff; }
+  .screen { padding:18px 20px; display:none; min-width:0; }
+  .screen.on { display:block; }
+  .screen h4 { margin:0 0 2px; font-size:19px; }
+  .screen .sub { color:var(--s-muted); margin:0 0 14px; font-size:13px; }
+  .s-card { background:var(--s-panel); border:1px solid var(--s-line); border-radius:10px; padding:14px; margin:0 0 12px; }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-bottom:12px; }
+  .kpi { background:#fff; border:1px solid var(--s-line); border-radius:10px; padding:12px; }
+  .kpi .v { font-size:24px; font-weight:700; } .kpi .l { color:var(--s-muted); font-size:12.5px; }
+  .kpi.alert { border-color: var(--s-red); } .kpi.alert .v { color: var(--s-red); }
+  .kpi.off { opacity:.55; }
+  .mock table { font-size:13.5px; }
+  .mock th, .mock td { border-bottom:1px solid var(--s-line); padding:8px 9px; }
+  .mock th { color:var(--s-muted); font-weight:600; background:#faf8f5; }
+  .mock tr.self td { color:#9b9285; background:#f7f5f1; }
+  .pill { display:inline-block; font-size:11.5px; border-radius:999px; padding:1px 8px; font-weight:600; white-space:nowrap; }
+  .p-red { background:var(--s-redbg); color:var(--s-red); } .p-amber { background:var(--s-amberbg); color:var(--s-amber); }
+  .p-green { background:var(--s-brand2); color:var(--s-brand); } .p-blue { background:var(--s-bluebg); color:var(--s-blue); } .p-grey { background:#eeeae4; color:#5d554a; }
+  .btn { display:inline-block; font:inherit; font-size:13px; font-weight:600; padding:6px 12px; border-radius:7px; border:1px solid var(--s-line); background:#fff; color:var(--s-text); cursor:pointer; margin:2px 4px 2px 0; }
+  .btn.pri { background:var(--s-brand); color:#fff; border-color:var(--s-brand); }
+  .btn.dan { background:var(--s-red); color:#fff; border-color:var(--s-red); }
+  .btn.amb { background:var(--s-amber); color:#fff; border-color:var(--s-amber); }
+  .btn[disabled] { opacity:.45; cursor:not-allowed; }
+  .fld { display:block; margin:8px 0; font-size:13px; color:var(--s-muted); }
+  .fld input, .fld select, .fld textarea { display:block; width:100%; margin-top:3px; font:inherit; font-size:14px; color:var(--s-text); padding:7px 9px; border:1px solid var(--s-line); border-radius:7px; background:#fff; }
+  .fld textarea { min-height:64px; resize:vertical; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; } .row > * { flex:1; min-width:200px; }
+  .ph { background:repeating-linear-gradient(45deg,#e9e5de,#e9e5de 8px,#f1eee8 8px,#f1eee8 16px); border:1px solid var(--s-line); border-radius:8px; display:flex; align-items:center; justify-content:center; color:#7d7468; font-size:12px; text-align:center; }
+  .note { font-size:12.5px; color:var(--s-muted); }
+  .flash { border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
+  .flash.err { background:var(--s-redbg); color:var(--s-red); } .flash.ok { background:var(--s-brand2); color:var(--s-brand); } .flash.info { background:var(--s-bluebg); color:var(--s-blue); }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--s-line); margin-bottom:12px; flex-wrap:wrap; }
+  .tabs span { padding:6px 12px; font-size:13px; border-radius:7px 7px 0 0; color:var(--s-muted); }
+  .tabs span.on { background:#fff; border:1px solid var(--s-line); border-bottom-color:#fff; color:var(--s-text); font-weight:600; margin-bottom:-1px; }
+  .chat { font-size:13px; } .chat div { margin:4px 0; padding:6px 9px; border-radius:8px; max-width:80%; }
+  .chat .po { background:#eef3ee; } .chat .wo { background:#f3efe8; margin-left:auto; } .chat .sy { background:none; color:var(--s-muted); font-style:italic; max-width:100%; text-align:center; }
+  .chat .fl { outline:2px solid var(--s-amber); }
+  .tl { list-style:none; padding:0; margin:0; font-size:13px; } .tl li { padding:3px 0 3px 14px; border-left:2px solid var(--s-line); }
+  .diff del { color:var(--s-red); } .diff ins { color:var(--s-brand); text-decoration:none; font-weight:600; }
+  .modal { border:2px solid var(--s-brand); border-radius:12px; background:#fff; padding:14px; max-width:520px; box-shadow:0 8px 30px rgba(0,0,0,.12); }
+  .auth { max-width:380px; margin:30px auto; background:#fff; border:1px solid var(--s-line); border-radius:12px; padding:22px; }
+  .qr { width:150px; height:150px; background:
+      linear-gradient(90deg,#1f1b16 10px,transparent 10px) 0 0/20px 20px,
+      linear-gradient(#1f1b16 10px,transparent 10px) 0 0/20px 20px; border:8px solid #fff; outline:1px solid var(--s-line); margin:8px auto; }
+  .codes { display:grid; grid-template-columns: 1fr 1fr; gap:4px 16px; font-family: ui-monospace, monospace; font-size:13px; background:#faf8f5; padding:10px; border-radius:8px; }
+  [data-min] { }
+  .hidden-by-role { display:none !important; }
+  .roletag { font-size:11px; color:var(--s-muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bayanihan — Phase 8: Admin console</h1>
+  <p class="muted">Run <code>phase-8</code> · branch <code>team/phase-8</code> (from <code>team/phase-7</code> <code>4f389f3</code>) · the web console at <code>/admin</code> where staff approve IDs, rule on disputes, review reports, look after users, watch the money and edit the reference data. Vue 3 + Inertia, same Laravel services as the app. Build plan: <code>.claude/state/phase-8/plan.md</code>.</p>
+
+  <div class="card">
+    <strong>Done when</strong> (BUILD_PLAN): <code>admin</code> guard, <code>admin_users</code>, 2FA, roles owner / admin / moderator enforced by policies · dashboard cards · queues for ID verification, disputes, reports / held tasks, failed payouts, fraud flags · pages for users, tasks, ledger (read-only), cash-ins / outs, settings (owner), moderation words, categories, barangays, admin logs (read-only) · every action calls a service and writes <code>admin_logs</code> · adjustments over ₱1,000 need a second admin's approval · staff cannot act on their linked app account.
+    <p class="muted" style="margin-bottom:0"><strong>Not in this phase (Phase 9):</strong> anything that talks to GCash / Maya — retrying a failed payout, the provider settlement comparison and the "cash-in then quick cash-out" fraud rule. The money pages are built read-only over the existing tables and stay empty until Phase 9.</p>
+  </div>
+
+  <h2>1. Recommendation: build it in two parts</h2>
+  <div class="split">
+    <div class="card" style="border-color:var(--ok)">
+      <span class="badge b-a">8a</span> <strong>Foundation and the trust queues</strong> · tasks 1–10
+      <ul style="margin-bottom:0">
+        <li>Sign-in with a required authenticator app code (2FA)</li>
+        <li>Roles, the "not your own account" guard, one audit-log writer</li>
+        <li>Layout, dashboard</li>
+        <li>ID verification queue</li>
+        <li><strong>Disputes: release / refund / split</strong> — unfreezes the points held since Phase 7</li>
+        <li>Reports and held tasks: dismiss, hide, restore, approve, warn, suspend</li>
+        <li>Users, task detail, audit log</li>
+      </ul>
+    </div>
+    <div class="card" style="border-color:var(--blue)">
+      <span class="badge b-b">8b</span> <strong>Money, fraud, reference data, staff</strong> · tasks 11–18
+      <ul style="margin-bottom:0">
+        <li>Ledger, cash-ins, cash-outs, failed payouts (read-only)</li>
+        <li>Balance adjustments with a second approval over ₱1,000</li>
+        <li>Fraud flags (pair-trading job) and cash-out freeze</li>
+        <li>Settings (owner), moderation words, categories, barangays</li>
+        <li>Staff accounts (owner) — this is what makes a second approver possible</li>
+        <li>Overdue-dispute e-mail alert</li>
+      </ul>
+    </div>
+  </div>
+  <p class="muted">Why: Phase 8 is about three times Phase 7 (17 screens, ~40 actions, a new sign-in stack, two new tables). Two parts mean two reviewable plans of mockups, two smaller code reviews and fix loops, and after 8a one person can already run the pilot's daily 30-minute routine. You approve 8a first; 8b starts only after 8a passes review. <span class="rec">Recommended (Q1).</span></p>
+
+  <h2>2. Build tasks (one commit each, tests first)</h2>
+  <div class="wrap"><table>
+    <tr><th>#</th><th>Part</th><th>Task</th><th>What you'll be able to do</th></tr>
+    <tr><td>1</td><td><span class="badge b-a">8a</span></td><td>Decision record 0008, roles and actions, error codes, settings</td><td>—</td></tr>
+    <tr><td>2</td><td><span class="badge b-a">8a</span></td><td>Sign-in + required 2FA (adds <code>laravel/fortify</code>)</td><td>Sign in, scan the QR code, save 8 recovery codes</td></tr>
+    <tr><td>3</td><td><span class="badge b-a">8a</span></td><td>Permissions, "not yourself" guard, audit-log writer, layout</td><td>See only the menu items your role allows</td></tr>
+    <tr><td>4</td><td><span class="badge b-a">8a</span></td><td>Dashboard</td><td>Today's numbers and every queue with its oldest item</td></tr>
+    <tr><td>5</td><td><span class="badge b-a">8a</span></td><td>ID verification queue</td><td>Approve or reject IDs with a reason</td></tr>
+    <tr><td>6</td><td><span class="badge b-a">8a</span></td><td>Disputes queue + ruling</td><td>Release, refund or split; the note goes to both parties</td></tr>
+    <tr><td>7</td><td><span class="badge b-a">8a</span></td><td>Reports and held tasks</td><td>Dismiss, hide, restore, approve a held post</td></tr>
+    <tr><td>8</td><td><span class="badge b-a">8a</span></td><td>Users list and detail</td><td>Search, warn, suspend, reinstate, reset tier, add notes</td></tr>
+    <tr><td>9</td><td><span class="badge b-a">8a</span></td><td>Task detail + remove task</td><td>See everything about a task; cancel an open one with a full refund</td></tr>
+    <tr><td>10</td><td><span class="badge b-a">8a</span></td><td>Audit log page, privacy and permission sweeps, races, end-to-end test, docs</td><td>Read who did what, when, before → after</td></tr>
+    <tr><td>11</td><td><span class="badge b-b">8b</span></td><td>Ledger, cash-ins, cash-outs, failed payouts (read-only)</td><td>Follow every point by user or task; daily totals</td></tr>
+    <tr><td>12</td><td><span class="badge b-b">8b</span></td><td>Adjustments with second approval</td><td>Correct a balance; over ₱1,000 another admin approves</td></tr>
+    <tr><td>13</td><td><span class="badge b-b">8b</span></td><td>Fraud flags + daily job</td><td>Clear a flag, freeze / unfreeze cash-out, suspend</td></tr>
+    <tr><td>14</td><td><span class="badge b-b">8b</span></td><td>Settings (owner)</td><td>Change fees, limits, timers; every change logged</td></tr>
+    <tr><td>15</td><td><span class="badge b-b">8b</span></td><td>Moderation words, categories, barangays</td><td>Edit the lists; changes apply at once</td></tr>
+    <tr><td>16</td><td><span class="badge b-b">8b</span></td><td>Staff accounts (owner)</td><td>Add an admin or moderator, change roles, reset 2FA</td></tr>
+    <tr><td>17</td><td><span class="badge b-b">8b</span></td><td>Overdue-dispute alert</td><td>An e-mail when a dispute passes its 72-hour target</td></tr>
+    <tr><td>18</td><td><span class="badge b-b">8b</span></td><td>8b sweeps, races, end-to-end test, docs</td><td>—</td></tr>
+  </table></div>
+  <details><summary>Rules every action follows (tested for each one)</summary>
+    <ul>
+      <li>It goes through a Laravel service, which re-checks your role and the "not yourself" guard itself, locks the rows, checks the current state, and writes <strong>one audit-log row in the same database transaction</strong>. If anything fails, neither the change nor the log row is kept.</li>
+      <li>Points move only through <code>WalletService</code> — including the cash-out freeze. The ledger pages have no buttons that write.</li>
+      <li>Without a confirmed 2FA code you can reach only the 2FA setup page. A deactivated staff member is signed out on their next click.</li>
+      <li>User-written text (report details, statements, chat, notes) is always shown as plain text. A test fails the build if any page uses raw HTML.</li>
+      <li>Opening ID photos, a chat transcript or dispute evidence writes a "viewed" row to the audit log (Q14).</li>
+    </ul>
+  </details>
+  <details><summary>Package added and why</summary>
+    <p><code>laravel/fortify</code> — Laravel's own sign-in backend: password check, authenticator-app 2FA with confirmation, recovery codes, password re-check before sensitive steps, and sign-in throttling. We use only its 2FA feature on the staff guard and draw our own pages. It brings the QR-code and TOTP libraries with it; the QR code is drawn on the server (no outside service). No new npm packages. Alternative in Q2.</p>
+  </details>
+
+  <h2>3. Who can do what (default — Q5, Q6)</h2>
+  <div class="card wrap"><table class="mx">
+    <tr><th>Action</th><th>Owner</th><th>Admin</th><th>Moderator</th></tr>
+    <tr><td>Sign in, dashboard</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>ID queue: view photos, approve, reject</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>Disputes: read statements, photos, chat</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>Disputes: rule (release / refund / split)</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Reports + held: dismiss, hide, restore, approve post</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>Warn user</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>Suspend / reinstate user</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Reset tier (ID verified → profile complete)</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Users and tasks: view (moderators see no wallet)</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>Internal note on a user</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>Remove an open task (full refund)</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Ledger, cash-ins, cash-outs, failed payouts: view</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Adjustment: request</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Adjustment over ₱1,000: approve (not your own)</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Retry failed payout</td><td class="p">Phase 9</td><td class="p">Phase 9</td><td class="n">—</td></tr>
+    <tr><td>Fraud flags: clear, freeze / unfreeze cash-out</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Settings: view</td><td class="y">✓</td><td class="y">✓ read-only</td><td class="n">—</td></tr>
+    <tr><td>Settings: edit fees, limits, timers</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td></tr>
+    <tr><td>Moderation words: edit</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+    <tr><td>Categories, barangays: edit</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td>Staff accounts</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td></tr>
+    <tr><td>Audit log</td><td class="y">✓ all</td><td class="y">✓ all</td><td class="y">own rows</td></tr>
+  </table>
+  <p class="muted" style="margin-bottom:0"><strong>"Not yourself" guard (every role, owner included):</strong> no action on your linked app account, on tasks you posted or worked (or their dispute, reports or chat), on your own ID check, no adjustment to yourself, and no approving your own adjustment request. Those rows show greyed with "Your own account — another staff member must act". The spec's rule is wider than BUILD_PLAN's; the plan follows the spec (Q6).</p>
+  </div>
+
+  <h2>4. Clickable mockups</h2>
+  <p class="muted">Low-fidelity, fake data. Use the left menu to move between screens and the <strong>Viewing as</strong> switch to see what each role gets (menu items and buttons disappear for roles that can't use them). You are signed in as the staff member shown; their linked app account is <em>Pia Ramos</em>, so her own rows are greyed.</p>
+
+  <div class="mock" id="mock">
+    <div class="mock-top">
+      <span class="brand">Bayanihan Admin</span>
+      <span class="sp"></span>
+      <label class="who">Viewing as
+        <select id="role">
+          <option value="3">Owner — Pia Ramos</option>
+          <option value="2">Admin — Carlo Dumdum</option>
+          <option value="1">Moderator — Jessa Remolino</option>
+        </select>
+      </label>
+      <a class="who" style="color:#fff" data-go="login">Sign out</a>
+    </div>
+    <div class="mock-body">
+      <nav class="side" id="side">
+        <a data-go="login">Sign-in + 2FA</a>
+        <div class="grp">Overview</div>
+        <a data-go="dash" class="on">Dashboard</a>
+        <div class="grp">Queues</div>
+        <a data-go="ids">ID verification <span class="ct">7</span></a>
+        <a data-go="disputes">Disputes <span class="ct">3</span></a>
+        <a data-go="reports">Reports &amp; held <span class="ct">5</span></a>
+        <a data-go="payouts" data-min="2">Failed payouts <span class="ct">0</span></a>
+        <a data-go="fraud" data-min="2">Fraud flags <span class="ct">2</span></a>
+        <div class="grp">Records</div>
+        <a data-go="users">Users</a>
+        <a data-go="task">Task detail</a>
+        <a data-go="ledger" data-min="2">Ledger</a>
+        <a data-go="cash" data-min="2">Cash-ins / outs</a>
+        <a data-go="adjust" data-min="2">Adjustments <span class="ct">1</span></a>
+        <div class="grp">Reference</div>
+        <a data-go="settings" data-min="2">Settings</a>
+        <a data-go="words">Moderation words</a>
+        <a data-go="cats" data-min="2">Categories</a>
+        <a data-go="brgy" data-min="2">Barangays</a>
+        <div class="grp">Staff</div>
+        <a data-go="staff" data-min="3">Staff accounts</a>
+        <a data-go="logs">Audit log</a>
+      </nav>
+
+      <div style="min-width:0">
+
+      <!-- LOGIN + 2FA -->
+      <section class="screen" id="s-login">
+        <h4>Sign-in, 2FA challenge, first-time 2FA setup</h4>
+        <p class="sub">Three steps shown side by side. Staff only — app accounts can never sign in here. 30 minutes idle signs you out (Q3).</p>
+        <div class="row">
+          <div class="auth" style="margin:0">
+            <strong>Sign in</strong>
+            <label class="fld">Email<input value="pia.ramos@bayanihan.example"></label>
+            <label class="fld">Password<input type="password" value="xxxxxxxxxxxx"></label>
+            <button class="btn pri" style="width:100%">Sign in</button>
+            <p class="note">5 tries a minute, then wait. Wrong email and wrong password show the same message.</p>
+          </div>
+          <div class="auth" style="margin:0">
+            <strong>Two-factor code</strong>
+            <p class="note">Open your authenticator app and enter the 6-digit code for Bayanihan Admin.</p>
+            <label class="fld">Code<input value="482 913"></label>
+            <button class="btn pri" style="width:100%">Verify</button>
+            <p class="note"><u>Use a recovery code instead</u></p>
+          </div>
+          <div class="auth" style="margin:0">
+            <strong>Set up two-factor (first sign-in)</strong>
+            <p class="note">Required before you can use the console.</p>
+            <div class="qr"></div>
+            <p class="note" style="text-align:center">Or type the key: <code style="background:#eee;color:#333">JBSW Y3DP EHPK 3PXP</code></p>
+            <label class="fld">Code from the app<input value=""></label>
+            <button class="btn pri" style="width:100%">Confirm</button>
+            <p class="note">Then save these recovery codes (shown once):</p>
+            <div class="codes"><span>7Kq2-Wm9p</span><span>Ld4x-8Rta</span><span>pZ3e-Hn6c</span><span>Qw8v-2Jsd</span><span>Mt5r-Yb1k</span><span>Xc9n-4Fpe</span><span>Gh2s-Vu7q</span><span>Rb6m-Ka3w</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DASHBOARD -->
+      <section class="screen on" id="s-dash">
+        <h4>Dashboard</h4>
+        <p class="sub">Friday, 6 Nov 2026 · Manila time · refreshes every minute</p>
+        <div class="kpis">
+          <div class="kpi"><div class="v">14</div><div class="l">Tasks posted today</div></div>
+          <div class="kpi"><div class="v">9</div><div class="l">Completed today</div></div>
+          <div class="kpi"><div class="v">1</div><div class="l">Disputed today</div></div>
+          <div class="kpi" data-min="2"><div class="v">₱18,450</div><div class="l">Points in escrow</div></div>
+          <div class="kpi off" data-min="2"><div class="v">₱0</div><div class="l">Cash-ins today · payments not live</div></div>
+          <div class="kpi off" data-min="2"><div class="v">₱0</div><div class="l">Cash-outs today · payments not live</div></div>
+        </div>
+        <div class="s-card">
+          <strong>Queues</strong>
+          <table>
+            <tr><th>Queue</th><th>Waiting</th><th>Oldest</th><th>Target</th><th></th></tr>
+            <tr><td>ID verification</td><td>7</td><td>19 h</td><td>24 h</td><td><a class="btn" data-go="ids">Open</a></td></tr>
+            <tr><td>Disputes</td><td>3 <span class="pill p-red">1 overdue</span></td><td>3 d 2 h</td><td>72 h</td><td><a class="btn" data-go="disputes">Open</a></td></tr>
+            <tr><td>Reports &amp; held tasks</td><td>5</td><td>6 h</td><td>24 h</td><td><a class="btn" data-go="reports">Open</a></td></tr>
+            <tr data-min="2"><td>Failed payouts</td><td>0</td><td>—</td><td>same day</td><td><a class="btn" data-go="payouts">Open</a></td></tr>
+            <tr data-min="2"><td>Fraud flags</td><td>2</td><td>1 d</td><td>48 h</td><td><a class="btn" data-go="fraud">Open</a></td></tr>
+            <tr><td>Low standing (below 50)</td><td>4</td><td>—</td><td>review</td><td><a class="btn" data-go="users">Open</a></td></tr>
+          </table>
+        </div>
+      </section>
+
+      <!-- ID QUEUE -->
+      <section class="screen" id="s-ids">
+        <h4>ID verification</h4>
+        <p class="sub">Oldest first · target 24 hours · 7 waiting</p>
+        <div class="s-card" style="padding:0">
+          <table>
+            <tr><th>Submitted</th><th>Name on profile</th><th>Barangay</th><th>ID type</th><th>Account age</th><th></th></tr>
+            <tr><td><span class="pill p-amber">19 h ago</span></td><td>Rogelio Tan</td><td>Daro</td><td>Driver's license</td><td>3 weeks</td><td><a class="btn pri">Review</a></td></tr>
+            <tr><td>15 h ago</td><td>Analyn Cadeliña</td><td>Piapi</td><td>PhilSys</td><td>2 months</td><td><a class="btn">Review</a></td></tr>
+            <tr><td>9 h ago</td><td>Kervin Ybañez</td><td>Bantayan</td><td>UMID</td><td>5 days</td><td><a class="btn">Review</a></td></tr>
+            <tr class="self"><td>4 h ago</td><td>Pia Ramos <span class="roletag">(your account)</span></td><td>Calindagan</td><td>Passport</td><td>1 month</td><td><span class="note">Another staff member must review</span></td></tr>
+          </table>
+        </div>
+        <div class="s-card">
+          <strong>Review — Rogelio Tan</strong> <span class="note">· viewing is logged</span>
+          <div class="row" style="margin-top:8px">
+            <div class="ph" style="height:150px">ID photo (driver's license)</div>
+            <div class="ph" style="height:150px">Selfie</div>
+            <div>
+              <table>
+                <tr><td class="note">Phone</td><td>+63 917 000 4821</td></tr>
+                <tr><td class="note">Profile name</td><td>Rogelio Tan</td></tr>
+                <tr><td class="note">Barangay</td><td>Daro</td></tr>
+                <tr><td class="note">Joined</td><td>16 Oct 2026</td></tr>
+                <tr><td class="note">Earlier tries</td><td>1 · rejected: blurry</td></tr>
+              </table>
+            </div>
+          </div>
+          <div class="row">
+            <label class="fld">Legal name (as on the ID)<input value="Rogelio Dacalos Tan"></label>
+            <label class="fld">Birth date<input value="1991-04-17"></label>
+          </div>
+          <button class="btn pri">Approve → ID verified</button>
+          <span class="note">Reject:</span>
+          <button class="btn">Blurry</button><button class="btn">Name mismatch</button><button class="btn">Expired</button><button class="btn">Underage</button><button class="btn">Other</button>
+        </div>
+      </section>
+
+      <!-- DISPUTES -->
+      <section class="screen" id="s-disputes">
+        <h4>Disputes</h4>
+        <p class="sub">Sorted by decision due · target 72 hours from opening</p>
+        <div class="tabs"><span class="on">Waiting (3)</span><span>Resolved</span></div>
+        <div class="s-card" style="padding:0">
+          <table>
+            <tr><th>Decision due</th><th>Task</th><th>Points</th><th>Reason</th><th>Status</th><th></th></tr>
+            <tr><td><span class="pill p-red">overdue 2 h</span></td><td>Linis ng bakuran — Daro</td><td>₱500</td><td>Poor quality</td><td><span class="pill p-green">Both sides in</span></td><td><a class="btn pri">Open</a></td></tr>
+            <tr><td>in 20 h</td><td>Carry sacks of rice to 2nd floor — Piapi</td><td>₱200</td><td>No show</td><td><span class="pill p-amber">Waiting for worker · reply due in 2 h</span></td><td><a class="btn">Open</a></td></tr>
+            <tr class="self"><td>in 51 h</td><td>Paint gate — Calindagan <span class="roletag">(you posted)</span></td><td>₱800</td><td>Not done</td><td><span class="pill p-green">Both sides in</span></td><td><span class="note">Another staff member must rule</span></td></tr>
+          </table>
+        </div>
+        <div class="s-card">
+          <strong>Linis ng bakuran — Daro</strong> · ₱500 · poster <u>Liza Abellana</u> · worker <u>Jun Villarin</u>
+          <div class="row" style="margin-top:8px">
+            <div>
+              <p class="note" style="margin:0">Poster's statement (reason: poor quality)</p>
+              <div class="s-card" style="margin:4px 0 8px">Half lang sa bakuran ang nalinis, naa pa'y mga dahon sa likod. I asked him to come back but he said tapos na.</div>
+              <p class="note" style="margin:0">Worker's statement</p>
+              <div class="s-card" style="margin:4px 0 8px">I cleaned the front and side as written in the task. The back part was not in the description. Photos attached.</div>
+              <div class="row"><div class="ph" style="height:70px">Poster photo 1</div><div class="ph" style="height:70px">Worker photo 1</div><div class="ph" style="height:70px">Worker photo 2</div><div class="ph" style="height:70px">Proof "after" 1</div></div>
+            </div>
+            <div>
+              <p class="note" style="margin:0">Timeline (Manila)</p>
+              <ul class="tl">
+                <li>Nov 2, 8:10 AM · posted</li><li>Nov 2, 3:45 PM · Jun picked</li><li>Nov 3, 7:02 AM · started · check-in 40 m</li>
+                <li>Nov 3, 11:30 AM · proof · check-in 35 m</li><li>Nov 3, 6:15 PM · problem reported</li><li>Nov 4, 9:00 AM · worker answered</li>
+              </ul>
+              <p class="note" style="margin:8px 0 0">Chat (viewing is logged)</p>
+              <div class="chat">
+                <div class="po">Pwede ka ugma sayo? 7am?</div>
+                <div class="wo">Sige po, 7am.</div>
+                <div class="wo fl">Text na lang ko sa [number hidden]</div>
+                <div class="sy">Liza reported a problem. The points stay on hold until Bayanihan reviews it.</div>
+              </div>
+            </div>
+          </div>
+          <div class="modal" data-min="2" style="margin-top:10px">
+            <strong>Ruling</strong>
+            <div class="row">
+              <label class="fld"><input type="radio" name="o" style="display:inline;width:auto"> Release to worker</label>
+              <label class="fld"><input type="radio" name="o" style="display:inline;width:auto"> Refund poster</label>
+              <label class="fld"><input type="radio" name="o" checked style="display:inline;width:auto"> Split</label>
+            </div>
+            <label class="fld">Worker's share (1–499 points)<input value="300"></label>
+            <p class="note">Worker gets <strong>₱285</strong> (₱300 − ₱15 fee) · poster gets back <strong>₱200</strong> · platform fee ₱15</p>
+            <label class="fld">Note to both parties (10–1,000 characters, both will read it)<textarea>The task description covered the front and side only. Most of the work was done, so ₱300 goes to Jun and ₱200 back to Liza.</textarea></label>
+            <label class="fld">Internal reason (audit log only, optional)<input value="Description did not mention backyard."></label>
+            <button class="btn pri">Confirm split</button>
+          </div>
+          <p class="note" data-max="1">Moderators can read disputes but cannot rule.</p>
+        </div>
+      </section>
+
+      <!-- REPORTS -->
+      <section class="screen" id="s-reports">
+        <h4>Reports &amp; held tasks</h4>
+        <p class="sub">Grouped by what was reported · oldest open first · target 24 hours · reporters are never told</p>
+        <div class="tabs"><span class="on">Tasks (2)</span><span>Profiles (1)</span><span>Chat messages (1)</span><span>Reviews (0)</span><span>Held by keyword filter (1)</span></div>
+        <div class="s-card" style="padding:0">
+          <table>
+            <tr><th>Target</th><th>Reports</th><th>Reasons</th><th>State</th><th>Oldest</th><th></th></tr>
+            <tr><td>Task "Buy and deliver 2 cases beer" — Poblacion</td><td>3 (3 ID-verified)</td><td>Prohibited ×2, Unsafe</td><td><span class="pill p-red">Hidden by reports</span></td><td>6 h</td><td><a class="btn pri">Review</a></td></tr>
+            <tr><td>Task "Tutor for thesis chapter 3" — Bantayan</td><td>1</td><td>Prohibited</td><td><span class="pill p-green">In feed</span></td><td>2 h</td><td><a class="btn">Review</a></td></tr>
+            <tr><td>Task "Pa-alaga ug manok" — Piapi</td><td>—</td><td>Review word</td><td><span class="pill p-amber">Held</span></td><td>1 h</td><td><a class="btn">Review</a></td></tr>
+          </table>
+        </div>
+        <div class="s-card">
+          <strong>Buy and deliver 2 cases beer — Poblacion</strong> · posted by Marites Alcala · ₱150 · open
+          <table style="margin-top:6px">
+            <tr><th>Reporter</th><th>Tier</th><th>Reason</th><th>Details (shown as plain text)</th><th>When</th></tr>
+            <tr><td>Grace Uy</td><td>ID verified</td><td>Prohibited</td><td>Alcohol delivery, poster profile says she is 17</td><td>6 h ago</td></tr>
+            <tr><td>Nonoy Pinili</td><td>ID verified</td><td>Prohibited</td><td>&lt;script&gt;alert(1)&lt;/script&gt; bawal ni</td><td>4 h ago</td></tr>
+            <tr><td>Dodong Sagarino</td><td>ID verified</td><td>Unsafe</td><td>—</td><td>3 h ago</td></tr>
+          </table>
+          <div style="margin-top:10px">
+            <button class="btn dan">Keep hidden (action reports)</button>
+            <button class="btn">Restore to feed (dismiss reports)</button>
+            <button class="btn">Dismiss reports</button>
+            <button class="btn amb">Warn poster</button>
+            <button class="btn dan" data-min="2">Suspend poster</button>
+            <button class="btn" data-min="2">Remove task (refund ₱150)</button>
+          </div>
+          <p class="note">Each button opens a confirm box with a required reason. Restoring dismisses these 3 reports, so the task is hidden again only if 3 <em>new</em> ID-verified people report it.</p>
+        </div>
+      </section>
+
+      <!-- FAILED PAYOUTS -->
+      <section class="screen" id="s-payouts">
+        <h4>Failed payouts</h4>
+        <p class="sub">Target: same day · read-only until Phase 9 connects GCash / Maya</p>
+        <div class="flash info">Payments are not live yet. Cash-outs will appear here once Phase 9 is built; "Retry" arrives with it.</div>
+        <div class="s-card" style="padding:0">
+          <table>
+            <tr><th>Requested</th><th>User</th><th>Channel</th><th>Amount</th><th>Failure</th><th>Retries</th><th></th></tr>
+            <tr><td colspan="7" class="note" style="text-align:center;padding:20px">No failed payouts. (Example of a future row: Nov 6, 10:12 AM · Jun Villarin · GCash •••• 4567 · ₱985 net · "Account name mismatch" · 1 · <button class="btn" disabled>Retry — Phase 9</button>)</td></tr>
+          </table>
+        </div>
+      </section>
+
+      <!-- FRAUD -->
+      <section class="screen" id="s-fraud">
+        <h4>Fraud flags</h4>
+        <p class="sub">From the daily job (02:00 Manila) · target 48 hours · pair trading now; "cash-in then quick cash-out" with Phase 9</p>
+        <div class="s-card" style="padding:0">
+          <table>
+            <tr><th>Raised</th><th>Kind</th><th>Users</th><th>Evidence</th><th>Cash-out</th><th></th></tr>
+            <tr><td>1 d ago</td><td><span class="pill p-amber">Pair trading</span></td><td>Kervin Ybañez ↔ Joy Monteclaro</td><td>4 tasks with each other in 30 days (₱3,200 total)</td><td><span class="pill p-green">allowed</span></td><td><button class="btn">Clear</button><button class="btn dan">Freeze cash-out</button><button class="btn dan">Suspend…</button></td></tr>
+            <tr><td>1 d ago</td><td><span class="pill p-amber">Pair trading</span></td><td>Ramon Bacalso ↔ Ellen Sy</td><td>3 tasks in 30 days (₱1,050)</td><td><span class="pill p-red">frozen</span></td><td><button class="btn">Clear</button><button class="btn">Unfreeze</button></td></tr>
+          </table>
+        </div>
+      </section>
+
+      <!-- USERS -->
+      <section class="screen" id="s-users">
+        <h4>Users</h4>
+        <p class="sub">Search by name, phone (+63… or 09…) or id</p>
+        <div class="row" style="margin-bottom:10px">
+          <label class="fld">Search<input value="09170004"></label>
+          <label class="fld">Status<select><option>Any</option><option>Active</option><option>Suspended</option></select></label>
+          <label class="fld">Tier<select><option>Any</option><option>0</option><option>1</option><option>2</option></select></label>
+          <label class="fld">Standing<select><option>Any</option><option>Low (below 50)</option></select></label>
+        </div>
+        <div class="s-card" style="padding:0">
+          <table>
+            <tr><th>Name</th><th>Phone</th><th>Barangay</th><th>Tier</th><th>Standing</th><th>Rating</th><th>Status</th></tr>
+            <tr><td><u>Jun Villarin</u></td><td>+63 917 000 4417</td><td>Bantayan</td><td>2</td><td>92</td><td>4.6 (21)</td><td><span class="pill p-green">active</span></td></tr>
+            <tr><td><u>Marites Alcala</u></td><td>+63 917 000 4890</td><td>Poblacion</td><td>1</td><td><span class="pill p-red">40</span></td><td>3.1 (5)</td><td><span class="pill p-green">active</span></td></tr>
+            <tr><td><u>Ramon Bacalso</u></td><td>+63 917 000 4102</td><td>Daro</td><td>2</td><td>78</td><td>4.2 (9)</td><td><span class="pill p-red">suspended</span></td></tr>
+            <tr class="self"><td>Pia Ramos <span class="roletag">(your account)</span></td><td>+63 917 000 4555</td><td>Calindagan</td><td>1</td><td>100</td><td>5.0 (2)</td><td><span class="pill p-green">active</span></td></tr>
+          </table>
+        </div>
+        <div class="s-card">
+          <strong>Marites Alcala</strong> <span class="pill p-green">active</span> <span class="pill p-grey">tier 1</span> <span class="pill p-red">standing 40 · low</span>
+          <div class="row" style="margin-top:8px">
+            <table>
+              <tr><td class="note">Phone</td><td>+63 917 000 4890</td></tr>
+              <tr><td class="note">Legal name / birth date</td><td>— (not ID verified)</td></tr>
+              <tr><td class="note">Barangay</td><td>Poblacion</td></tr>
+              <tr><td class="note">Joined</td><td>2 Sep 2026 · last active 1 h ago</td></tr>
+              <tr><td class="note">Rating</td><td>3.1 from 5</td></tr>
+              <tr><td class="note">Tasks</td><td>posted 11 · worked 2 · dropouts 3</td></tr>
+              <tr><td class="note">Reports</td><td>received 4 · made 0 · flagged chat lines 2</td></tr>
+            </table>
+            <table data-min="2">
+              <tr><td class="note">Available</td><td>₱320</td></tr>
+              <tr><td class="note">Locked (escrow)</td><td>₱150</td></tr>
+              <tr><td class="note">Pending cash-out</td><td>₱0</td></tr>
+              <tr><td class="note">Cash-out</td><td>allowed</td></tr>
+              <tr><td colspan="2"><a class="btn" data-go="ledger">Ledger</a> <a class="btn" data-go="adjust">Adjust…</a></td></tr>
+            </table>
+          </div>
+          <div style="margin:8px 0">
+            <button class="btn amb">Warn</button>
+            <button class="btn dan" data-min="2">Suspend…</button>
+            <button class="btn" data-min="2" disabled>Reset tier (only from ID verified)</button>
+            <button class="btn">Add note</button>
+          </div>
+          <div class="modal" data-min="2">
+            <strong>Suspend Marites Alcala?</strong>
+            <p class="note" style="margin:4px 0">This will: cancel and refund her 1 open task (₱150, "Buy and deliver 2 cases beer"), withdraw her 0 pending applications. These stay as they are and need your attention: <u>1 task assigned to her as worker</u>.</p>
+            <label class="fld">Reason shown to the user<input value="Posting tasks that break the rules on alcohol delivery."></label>
+            <button class="btn dan">Suspend</button> <button class="btn">Cancel</button>
+          </div>
+          <p class="note" style="margin-top:10px"><strong>Internal notes</strong> (staff only)</p>
+          <ul class="tl"><li>Nov 5 · Jessa Remolino · Called her about the beer task, she says it's for her father. Watch.</li><li>Oct 30 · Carlo Dumdum · Third dropout this month.</li></ul>
+        </div>
+      </section>
+
+      <!-- TASK DETAIL -->
+      <section class="screen" id="s-task">
+        <h4>Task — Carry sacks of rice to 2nd floor</h4>
+        <p class="sub">Piapi · ₱200 · fee ₱10 · <span class="pill p-blue">assigned</span> <span class="pill p-green">clean</span> · version 3</p>
+        <div class="row">
+          <div class="s-card">
+            <table>
+              <tr><td class="note">Poster</td><td><u>Analyn Cadeliña</u> · tier 2 · standing 96</td></tr>
+              <tr><td class="note">Worker</td><td><u>Kervin Ybañez</u> · tier 1 · standing 84</td></tr>
+              <tr><td class="note">Exact pin (staff only)</td><td>9.3021, 123.3047 · "beside the green sari-sari store"</td></tr>
+              <tr><td class="note">Deadline</td><td>Nov 7, 5:00 PM</td></tr>
+              <tr><td class="note">Applications</td><td>4 (1 accepted, 3 not selected)</td></tr>
+              <tr><td class="note">Reports</td><td>0</td></tr>
+            </table>
+            <div class="row" style="margin-top:8px"><div class="ph" style="height:70px">Task photo</div><div class="ph" style="height:70px">No start photos yet</div></div>
+          </div>
+          <div class="s-card">
+            <strong>Timeline</strong>
+            <ul class="tl"><li>Nov 5, 9:12 AM · posted (₱200 locked)</li><li>Nov 5, 2:40 PM · first applicant</li><li>Nov 5, 6:05 PM · Kervin picked</li><li>no-start cancel possible from Nov 7, 6:05 PM</li></ul>
+            <p class="note" style="margin-top:8px">Chat: available only while a dispute or report is open on this task.</p>
+            <div data-min="2" style="margin-top:8px">
+              <strong>Ledger for this task</strong>
+              <table><tr><td>Nov 5 9:12</td><td>escrow_lock</td><td>Analyn · available −200 / locked +200</td></tr></table>
+            </div>
+          </div>
+        </div>
+        <div>
+          <button class="btn">Hide from feed</button>
+          <button class="btn" data-min="2" disabled>Remove task — only while open</button>
+        </div>
+      </section>
+
+      <!-- LEDGER -->
+      <section class="screen" id="s-ledger">
+        <h4>Ledger</h4>
+        <p class="sub">Read-only · every group sums to zero · by user or task</p>
+        <div class="row" style="margin-bottom:10px">
+          <label class="fld">User or task<input value="Jun Villarin"></label>
+          <label class="fld">From<input value="2026-11-01"></label>
+          <label class="fld">To<input value="2026-11-06"></label>
+        </div>
+        <div class="s-card" style="padding:0">
+          <table>
+            <tr><th>When</th><th>Group</th><th>Type</th><th>Wallet</th><th>Bucket</th><th style="text-align:right">Amount</th><th style="text-align:right">Balance after</th></tr>
+            <tr><td>Nov 4, 9:00 PM</td><td>01JC…8KQ</td><td>escrow_release</td><td>Liza Abellana</td><td>locked</td><td style="text-align:right">−500</td><td style="text-align:right">0</td></tr>
+            <tr><td></td><td></td><td>task_payout</td><td>Jun Villarin</td><td>available</td><td style="text-align:right">+285</td><td style="text-align:right">1,240</td></tr>
+            <tr><td></td><td></td><td>platform_fee</td><td>Platform</td><td>available</td><td style="text-align:right">+15</td><td style="text-align:right">2,915</td></tr>
+            <tr><td></td><td></td><td>refund</td><td>Liza Abellana</td><td>available</td><td style="text-align:right">+200</td><td style="text-align:right">610</td></tr>
+            <tr><td colspan="5" class="note">Group sum</td><td style="text-align:right"><strong>0</strong></td><td></td></tr>
+            <tr><td>Nov 2, 11:20 AM</td><td>01JB…2VX</td><td>adjustment</td><td>Jun Villarin</td><td>available</td><td style="text-align:right">+50</td><td style="text-align:right">955</td></tr>
+            <tr><td></td><td></td><td>adjustment</td><td>Platform</td><td>available</td><td style="text-align:right">−50</td><td style="text-align:right">2,900</td></tr>
+          </table>
+        </div>
+        <div class="s-card"><strong>Daily totals (Nov 6)</strong> · escrow_lock ₱2,950 · task_payout ₱1,710 · platform_fee ₱90 · refund ₱300 · adjustment ₱0 · cash_in ₱0 · cash_out ₱0 <span class="note">· provider settlement comparison: Phase 9</span></div>
+      </section>
+
+      <!-- CASH -->
+      <section class="screen" id="s-cash">
+        <h4>Cash-ins / cash-outs</h4>
+        <p class="sub">Read-only · empty until Phase 9</p>
+        <div class="tabs"><span class="on">Cash-ins</span><span>Cash-outs</span><span>Failed</span></div>
+        <div class="flash info">Payments are not live yet (legal review and provider choice pending).</div>
+        <div class="s-card" style="padding:0"><table>
+          <tr><th>Created</th><th>User</th><th>Provider</th><th>Channel</th><th>Points</th><th>Charged</th><th>Status</th></tr>
+          <tr><td colspan="7" class="note" style="text-align:center;padding:20px">No cash-ins yet.</td></tr>
+        </table></div>
+      </section>
+
+      <!-- ADJUSTMENTS -->
+      <section class="screen" id="s-adjust">
+        <h4>Adjustments</h4>
+        <p class="sub">Correct a balance with a reason · over ₱1,000 another owner or admin must approve within 72 hours</p>
+        <div class="row">
+          <div class="s-card">
+            <strong>New adjustment</strong>
+            <label class="fld">User<input value="Jun Villarin (+63 917 000 4417)"></label>
+            <label class="fld">Amount (+ adds, − removes)<input value="+1,500"></label>
+            <label class="fld">Reason (shown in the ledger, ≤ 255)<textarea>Cash payment for task 01JA…X2 made outside the app during pilot week, moved into his wallet.</textarea></label>
+            <p class="note">New available balance: ₱1,240 → <strong>₱2,740</strong>. Over ₱1,000: this becomes a <strong>request</strong>; nothing moves until another admin approves.</p>
+            <button class="btn pri">Send for approval</button>
+          </div>
+          <div class="s-card">
+            <strong>Waiting for approval</strong>
+            <table>
+              <tr><th>Requested</th><th>By</th><th>User</th><th>Amount</th><th></th></tr>
+              <tr><td>2 h ago · expires in 70 h</td><td>Carlo Dumdum</td><td>Jun Villarin</td><td>+₱1,500</td><td><button class="btn pri" data-approve>Approve</button><button class="btn">Reject</button></td></tr>
+            </table>
+            <div class="modal" style="margin-top:10px">
+              <strong>Approve +₱1,500 to Jun Villarin?</strong>
+              <p class="note" style="margin:4px 0">Requested by Carlo Dumdum · reason: "Cash payment for task 01JA…X2 made outside the app during pilot week, moved into his wallet." · his balance now ₱1,240</p>
+              <p class="note">You can't approve a request you made, or one for your own account. If you are the only owner/admin, adjustments go through without a second approval and the log says so (Q17).</p>
+              <button class="btn pri">Approve and post to ledger</button> <button class="btn">Back</button>
+            </div>
+          </div>
+        </div>
+        <div class="s-card"><strong>Done</strong> · Nov 2 · +₱50 · Jun Villarin · by Pia Ramos · "Fee refund, wrong category minimum" · no approval needed (≤ ₱1,000)</div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="screen" id="s-settings">
+        <h4>Settings</h4>
+        <p class="sub"><span data-min="3">Owner can edit. Every change needs a reason and is logged.</span><span data-max="2">Read-only for admins.</span> Changes apply to new tasks; existing tasks keep their fee.</p>
+        <div class="row">
+          <div class="s-card">
+            <strong>Fees</strong>
+            <label class="fld">Platform fee (% of task)<input value="5"></label>
+            <label class="fld">Minimum fee (₱)<input value="10"></label>
+            <label class="fld">Cash-out fee (₱)<input value="15"></label>
+            <label class="fld">Cash-out minimum (₱)<input value="100"></label>
+            <label class="fld">Cash-in minimum (₱)<input value="50"></label>
+            <p class="note">Last change: Oct 23 by Pia Ramos (seed)</p>
+          </div>
+          <div class="s-card">
+            <strong>Limits</strong>
+            <label class="fld">Tier 1 max per task (₱)<input value="1000"></label>
+            <label class="fld">Tier 2 max per task (₱)<input value="5000"></label>
+            <label class="fld">Reports that hide a task<input value="3"></label>
+            <label class="fld">Adjustment needs approval over (₱)<input value="1000"></label>
+            <p class="note">+ 9 more…</p>
+          </div>
+          <div class="s-card">
+            <strong>Timers</strong>
+            <label class="fld">Auto-release after proof (hours)<input value="24"></label>
+            <label class="fld">Dispute decision target (hours)<input value="72"></label>
+            <label class="fld">No-start cancel after (hours)<input value="48"></label>
+            <p class="note">+ 11 more…</p>
+            <strong>Location</strong> <span class="pill p-grey">read-only</span>
+            <p class="note">Approximate circle 100–300 m. Locked: shrinking it would break the circles on existing tasks (Q21).</p>
+          </div>
+        </div>
+        <div data-min="3"><label class="fld" style="max-width:520px">Reason for this change<input value="Pilot: raise minimum fee to cover SMS cost"></label><button class="btn pri">Save fees</button></div>
+      </section>
+
+      <!-- WORDS -->
+      <section class="screen" id="s-words">
+        <h4>Moderation words</h4>
+        <p class="sub">Block = the post is refused · Review = the post is held for staff · changes apply immediately</p>
+        <div class="row" style="margin-bottom:8px">
+          <label class="fld">Word or phrase<input value="shabu"></label>
+          <label class="fld">Language<select><option>Cebuano</option><option>Filipino</option><option>English</option></select></label>
+          <label class="fld">Action<select><option>Block</option><option>Review</option></select></label>
+          <div style="align-self:end"><button class="btn pri">Add</button></div>
+        </div>
+        <div class="s-card" style="padding:0"><table>
+          <tr><th>Word</th><th>Language</th><th>Action</th><th>Added</th><th></th></tr>
+          <tr><td>tuba delivery</td><td>Cebuano</td><td><span class="pill p-amber">review</span></td><td>Nov 5 · Jessa</td><td><button class="btn">Change</button><button class="btn">Delete</button></td></tr>
+          <tr><td>thesis writing</td><td>English</td><td><span class="pill p-amber">review</span></td><td>Nov 4 · Carlo</td><td><button class="btn">Change</button><button class="btn">Delete</button></td></tr>
+          <tr><td>(blocked word)</td><td>Filipino</td><td><span class="pill p-red">block</span></td><td>Nov 1 · Pia</td><td><button class="btn">Change</button><button class="btn">Delete</button></td></tr>
+        </table></div>
+      </section>
+
+      <!-- CATEGORIES -->
+      <section class="screen" id="s-cats">
+        <h4>Categories</h4>
+        <p class="sub">Never deleted — deactivate instead; old tasks keep their category</p>
+        <div class="s-card" style="padding:0"><table>
+          <tr><th>Sort</th><th>Key</th><th>English</th><th>Filipino</th><th>Icon</th><th>Active</th><th></th></tr>
+          <tr><td>1</td><td>car_wash</td><td>Car wash</td><td>Paglaba ng sasakyan</td><td>car</td><td><span class="pill p-green">yes</span></td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>2</td><td>gardening</td><td>Gardening</td><td>Paghahalaman</td><td>leaf</td><td><span class="pill p-green">yes</span></td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>3</td><td>cleaning</td><td>Cleaning</td><td>Paglilinis</td><td>broom</td><td><span class="pill p-green">yes</span></td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>4</td><td>tutoring</td><td>Tutoring</td><td>Pagtuturo</td><td>book</td><td><span class="pill p-green">yes</span></td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>9</td><td>laundry</td><td>Laundry</td><td>Paglalaba</td><td>shirt</td><td><span class="pill p-grey">no</span></td><td><button class="btn">Edit</button></td></tr>
+        </table></div>
+        <button class="btn pri">Add category</button>
+      </section>
+
+      <!-- BARANGAYS -->
+      <section class="screen" id="s-brgy">
+        <h4>Barangays — Dumaguete City</h4>
+        <p class="sub">Only active barangays accept new tasks · the nearest center fills in a task's barangay · never deleted</p>
+        <div class="s-card" style="padding:0"><table>
+          <tr><th>Name</th><th>Center (lat, lng)</th><th>Radius</th><th>Active</th><th>Open tasks</th><th></th></tr>
+          <tr><td>Bantayan</td><td>9.3172, 123.3005</td><td>900 m</td><td><span class="pill p-green">yes</span></td><td>12</td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>Calindagan</td><td>9.3050, 123.2938</td><td>1,100 m</td><td><span class="pill p-green">yes</span></td><td>8</td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>Daro</td><td>9.3245, 123.3020</td><td>1,000 m</td><td><span class="pill p-green">yes</span></td><td>15</td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>Piapi</td><td>9.3000, 123.3060</td><td>700 m</td><td><span class="pill p-green">yes</span></td><td>6</td><td><button class="btn">Edit</button></td></tr>
+          <tr><td>Poblacion 1</td><td>9.3068, 123.3083</td><td>500 m</td><td><span class="pill p-grey">no</span></td><td>0</td><td><button class="btn">Edit</button></td></tr>
+        </table></div>
+        <p class="note">Coordinates above are rough fake values for the mockup.</p>
+      </section>
+
+      <!-- STAFF -->
+      <section class="screen" id="s-staff">
+        <h4>Staff accounts</h4>
+        <p class="sub">Owner only · new staff get a one-time password and must set up 2FA at first sign-in</p>
+        <div class="s-card" style="padding:0"><table>
+          <tr><th>Name</th><th>Email</th><th>Role</th><th>2FA</th><th>Linked app account</th><th>Last sign-in</th><th></th></tr>
+          <tr><td>Pia Ramos</td><td>pia.ramos@bayanihan.example</td><td>owner</td><td><span class="pill p-green">on</span></td><td>Pia Ramos</td><td>today 8:02 AM</td><td><span class="note">Only owner — can't be demoted</span></td></tr>
+          <tr><td>Carlo Dumdum</td><td>carlo@bayanihan.example</td><td>admin</td><td><span class="pill p-green">on</span></td><td>—</td><td>yesterday</td><td><button class="btn">Role</button><button class="btn">Reset 2FA</button><button class="btn dan">Deactivate</button></td></tr>
+          <tr><td>Jessa Remolino</td><td>jessa@bayanihan.example</td><td>moderator</td><td><span class="pill p-amber">not set up</span></td><td>Jessa Remolino</td><td>never</td><td><button class="btn">Role</button><button class="btn dan">Deactivate</button></td></tr>
+        </table></div>
+        <button class="btn pri">Add staff</button>
+      </section>
+
+      <!-- LOGS -->
+      <section class="screen" id="s-logs">
+        <h4>Audit log</h4>
+        <p class="sub">Read-only · every staff action · who, what, when, before → after · <span data-max="1">moderators see their own rows</span></p>
+        <div class="row" style="margin-bottom:8px">
+          <label class="fld">Staff<select><option>Anyone</option><option>Pia Ramos</option><option>Carlo Dumdum</option><option>Jessa Remolino</option></select></label>
+          <label class="fld">Action<select><option>Any</option><option>dispute_resolve</option><option>adjustment</option><option>user_suspend</option></select></label>
+          <label class="fld">Subject id<input placeholder="ulid"></label>
+        </div>
+        <div class="s-card" style="padding:0"><table>
+          <tr><th>When</th><th>Staff (role)</th><th>Action</th><th>Subject</th><th>Change</th><th>Amount</th><th>Reason</th></tr>
+          <tr><td>Nov 6, 10:41 AM</td><td>Carlo (admin)</td><td>dispute_resolve</td><td>dispute 01JC…8KQ</td><td class="diff"><del>open</del> → <ins>resolved · split</ins></td><td>300</td><td>Description did not mention backyard.</td></tr>
+          <tr><td>Nov 6, 10:39 AM</td><td>Carlo (admin)</td><td>sensitive_view</td><td>task 01JB…P3 chat</td><td>—</td><td></td><td>Opened chat transcript</td></tr>
+          <tr><td>Nov 6, 9:15 AM</td><td>Jessa (moderator)</td><td>task_hide</td><td>task 01JC…7RM</td><td class="diff"><del>clean</del> → <ins>hidden</ins></td><td></td><td>Alcohol delivery</td></tr>
+          <tr><td>Nov 6, 8:30 AM</td><td>Pia (owner)</td><td>adjustment</td><td>user 01J9…4TV</td><td>—</td><td>+1,500</td><td>Pilot cash payment · approved by Pia, requested by Carlo</td></tr>
+          <tr><td>Nov 5, 4:02 PM</td><td>Jessa (moderator)</td><td>verify_approve</td><td>verification 01JB…QW</td><td class="diff">tier <del>1</del> → <ins>2</ins></td><td></td><td>ID approved</td></tr>
+          <tr><td>Nov 5, 3:10 PM</td><td>Pia (owner)</td><td>setting_change</td><td>setting fees</td><td class="diff">min <del>10</del> → <ins>15</ins></td><td></td><td>Pilot: raise minimum fee</td></tr>
+        </table></div>
+      </section>
+
+      </div>
+    </div>
+  </div>
+
+  <h2>5. Open questions — recommended defaults</h2>
+  <p class="muted">Reply "approve" to take every default, or name the ones you want changed.</p>
+  <ol class="qlist">
+    <li class="card q"><strong>Q1 Two parts.</strong> 8a (tasks 1–10), then 8b (11–18), each reviewed separately. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q2 2FA package.</strong> <code>laravel/fortify</code> (Laravel's own, headless, staff guard only) or the bare TOTP + QR libraries with our own four controllers (more code to review). <span class="rec">Default: Fortify.</span></li>
+    <li class="card q"><strong>Q3 Sign-in rules.</strong> 2FA required for every role before any page; no "remember this device"; 8 one-time recovery codes; signed out after 30 minutes idle. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q4 Lost password / 2FA.</strong> No "forgot password" e-mail in V1: the owner resets a staff member's password (temporary, changed at next sign-in) and 2FA; the owner's own lost 2FA uses a recovery code or a server command. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q5 Role matrix</strong> as in section 3: moderators read disputes but can't rule, can warn but not suspend, edit moderation words but not categories/barangays, see no money; admins see settings read-only; moderators see only their own audit rows. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q6 "Not yourself."</strong> Follow the spec's wider rule (your app account, tasks you posted or worked, their disputes/reports/chat, your own ID check, adjustments to you, approving your own request), for every role including the owner. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q7 What a ruling does.</strong> Release or split → task completed (by admin): normal completion counts, +2 standing to both, ratings open. Refund → task cancelled (dispute refund): no standing change, no ratings. "Disputes lost" +1 to the poster on release, to the worker on refund, nobody on split. No standing penalty from disputes. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q8 When you can rule.</strong> Once the worker has answered, or once their 24-hour reply time has passed without an answer. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q9 Hide vs remove.</strong> Hide = out of the feed, points stay locked (the deadline still refunds). Remove (owner/admin) = cancel an open task with a full refund — this is the spec's "manual refund". Task photos of hidden tasks are not deleted yet (Phase 10). <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q10 Warn.</strong> A push + in-app notice with your message (≤ 300 characters, plain text), logged; no standing change. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q11 Suspend.</strong> Cancels and refunds the user's open tasks and withdraws their pending applications; tasks already assigned or later stay as they are and are listed for you to handle. A suspended worker is still paid by auto-release for proof already sent. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q12 Reset tier.</strong> Only ID verified → profile complete; the user must send a new ID; the old check stays in history. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q13 Internal notes</strong> are audit-log rows (no new table), shown on the user page, never to the user. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q14 Viewing private data.</strong> Opening ID photos, a chat or dispute evidence writes a "viewed" audit row (Data Privacy Act trail). Staff read a task's chat only while a dispute or report on it is open, or up to 30 days after a ruling. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q15 Chat lines the filter flagged</strong> (phone numbers masked, review words): no separate queue; highlighted in chat views and counted on the user page. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q16 Report outcomes.</strong> Hide / warn / suspend from a report marks its open reports "actioned"; Dismiss marks them "dismissed"; reporters are never told. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q17 Second approval.</strong> Over ₱1,000 (setting, owner-editable). Needed only when another eligible approver exists — the spec says "once there are two admins", BUILD_PLAN doesn't. Approver: another active owner/admin with 2FA, not linked to the user. Requests expire after 72 hours. New table for pending requests. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q18 Money pages before Phase 9.</strong> Built read-only and empty; "Retry payout" and the settlement comparison arrive with Phase 9. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q19 Fraud flags.</strong> New table and a daily job for pair trading now (the same two users, 3 tasks with each other within 30 days); "cash-in then quick cash-out" with Phase 9. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q20 Overdue disputes.</strong> 8a: red on the dashboard and first in the queue. 8b: an hourly job e-mails owners/admins once per overdue dispute. Nothing is ruled automatically. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q21 Editable settings.</strong> Owner edits fees, limits, timers and app settings; location settings stay read-only. Fee changes apply to new tasks only. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q22 Deleting reference data.</strong> Categories and barangays are only deactivated; moderation words can be deleted. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q23 Staff accounts.</strong> One-time password shown once, forced new password + 2FA at first sign-in; the last owner can't be demoted or deactivated; nobody changes their own role. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q24 Language and time.</strong> Console in English; times in Manila time. <span class="rec">Default: yes.</span></li>
+    <li class="card q"><strong>Q25 Doc fixes</strong> at the end of 8a and 8b (database.md fee key and municipality, new tables and actions, spec §5.10 wording). <span class="rec">Default: yes.</span></li>
+  </ol>
+
+  <h2>6. Where the docs and the code disagree (flagged, not fixed silently)</h2>
+  <div class="card wrap"><table>
+    <tr><th>#</th><th>Docs say</th><th>Code / other doc says</th><th>Proposed</th></tr>
+    <tr><td>D1</td><td>database.md fees <code>"rate":0.05</code></td><td>code <code>rate_percent: 5</code> (decision 0001)</td><td>fix doc (Q25)</td></tr>
+    <tr><td>D2</td><td>database.md barangays "<code>bongao</code> in V1"</td><td>seeder uses <code>dumaguete</code></td><td>fix doc (Q25)</td></tr>
+    <tr><td>D3</td><td>BUILD_PLAN: over ₱1,000 needs a second admin</td><td>spec: "once there are two admins"</td><td>Q17</td></tr>
+    <tr><td>D4</td><td>BUILD_PLAN: not their linked app account</td><td>spec: also tasks they posted or worked</td><td>Q6</td></tr>
+    <tr><td>D5</td><td>spec: fraud flags queue + daily job</td><td>no table in database.md, no job in code</td><td>Q19</td></tr>
+    <tr><td>D6</td><td>second approval</td><td>database.md has only <code>admin_logs.approved_by</code>, no pending state</td><td>new table (Q17)</td></tr>
+    <tr><td>D7</td><td>spec screens: approve held post, remove task, reset tier, edit lists, staff, adjustment requests…</td><td>database.md <code>admin_logs.action</code> list lacks them</td><td>new action values</td></tr>
+    <tr><td>D8</td><td>database.md <code>admin_users</code></td><td>2FA confirmation needs <code>two_factor_confirmed_at</code></td><td>new column</td></tr>
+    <tr><td>D9</td><td>spec Money: settlement report, retry payout</td><td>no payment provider yet</td><td>Phase 9 (Q18)</td></tr>
+    <tr><td>D10</td><td>spec Settings row includes keyword lists and categories</td><td>BUILD_PLAN: settings (owner) separate; roles bar admins only from fees</td><td>Q5</td></tr>
+    <tr><td>D11</td><td>spec: moderators read chats in disputes</td><td>database.md: admins read chats while a dispute or report is open</td><td>Q5 / Q14</td></tr>
+    <tr><td>D12</td><td>database.md wallet <code>version</code> "+1 per change"</td><td>code bumps once per ledger group; the freeze writes no ledger row</td><td>freeze doesn't bump version</td></tr>
+    <tr><td>D13</td><td>spec §2: admins "issue manual refunds"</td><td>no path except a dispute refund</td><td>Q9</td></tr>
+    <tr><td>D14</td><td>"admins can't act on themselves"</td><td>Phase 3 ID approval has no such check</td><td>fixed in task 3</td></tr>
+    <tr><td>D15</td><td>spec: ID photos deleted after 90 days</td><td>the purge job is a Phase 10 item</td><td>review page handles purged photos; job stays Phase 10</td></tr>
+    <tr><td>D16</td><td>decision 0004: suspended poster's open tasks → Phase 8</td><td>—</td><td>Q11</td></tr>
+    <tr><td>D17</td><td>spec: "posts held by the keyword filter"</td><td>only tasks can be held; chat lines are only flagged</td><td>Q15</td></tr>
+  </table></div>
+</main>
+
+<script>
+(function () {
+  var side = document.getElementById('side');
+  var mock = document.getElementById('mock');
+  var roleSel = document.getElementById('role');
+  function go(name) {
+    mock.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === 's-' + name); });
+    side.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-go') === name); });
+  }
+  mock.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-go]');
+    if (t) { e.preventDefault(); go(t.getAttribute('data-go')); }
+  });
+  function applyRole() {
+    var r = parseInt(roleSel.value, 10);
+    mock.querySelectorAll('[data-min]').forEach(function (el) { el.classList.toggle('hidden-by-role', r < parseInt(el.getAttribute('data-min'), 10)); });
+    mock.querySelectorAll('[data-max]').forEach(function (el) { el.classList.toggle('hidden-by-role', r > parseInt(el.getAttribute('data-max'), 10)); });
+    var cur = side.querySelector('a.on');
+    if (cur && cur.classList.contains('hidden-by-role')) { go('dash'); }
+  }
+  roleSel.addEventListener('change', applyRole);
+  applyRole();
+})();
+</script>
+</body>
+</html>
