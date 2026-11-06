@@ -313,7 +313,8 @@ class TaskService
     /**
      * The other party agrees to the pending request: the task is cancelled
      * with a full refund and the poster loses standing whoever asked
-     * (decision 0007 Q2). Locks like cancel: the poster, then the task.
+     * (decision 0007 Q2). Locks like cancel: the poster, then the task, then
+     * user_stats before wallets.
      */
     public function acceptCancel(User $user, Task $task): Task
     {
@@ -326,8 +327,8 @@ class TaskService
             }
 
             $requester = $task->cancel_requested_by;
-            $this->endAssigned($task, TaskCancelReason::Mutual);
             $this->standing->penalise($task->poster_id, StandingReason::PosterCancelled, $task);
+            $this->endAssigned($task, TaskCancelReason::Mutual);
 
             $this->chat->system($task, "{$this->nameOf($user)} agreed to cancel the task.");
             User::withTrashed()->findOrFail($requester)->notify(new TaskNotice(

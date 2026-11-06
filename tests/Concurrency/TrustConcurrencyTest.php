@@ -438,6 +438,36 @@ it('refunds once when the poster accepts the worker\'s cancel request and cancel
     assertTrustRace($task);
 })->repeat(3);
 
+it('settles both when the same poster accepts a mutual cancel on one task and confirms another at once', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        [$poster, $worker] = R::pair(50);
+        $other = A::worker();
+        $cancelled = R::acceptedAgo($poster, $worker, 1);
+        DB::table('tasks')->where('id', $cancelled->id)->update(['cancel_requested_by' => $worker->id, 'cancel_requested_at' => now()]);
+        $confirmed = W::proofSubmitted($poster, $other);
+        quietUsers(now(), $poster, $worker, $other);
+        $token = AuthFixtures::token($poster);
+
+        return [[$cancelled->fresh(), $confirmed->fresh(), $poster, $other], [
+            ['cancel-accept', $token, $cancelled->ulid],
+            ['confirm', $token, $confirmed->ulid],
+        ]];
+    }, trustReset());
+
+    [$cancelled, $confirmed, $poster, $other] = $context;
+    expect(trustOutcomes($results))->toBe(['200' => 2])
+        ->and($cancelled->fresh()->status)->toBe(TaskStatus::Cancelled)
+        ->and($cancelled->fresh()->cancel_reason)->toBe(TaskCancelReason::Mutual)
+        ->and(T::ledgerGroups($cancelled->fresh(), 'refund'))->toBe(1)
+        ->and($confirmed->fresh()->status)->toBe(TaskStatus::Completed)
+        ->and(W::settleGroups($confirmed->fresh()))->toBe(1)
+        ->and(WF::wallet($other)->available)->toBe(285)
+        ->and(WF::wallet($poster)->locked)->toBe(0)
+        ->and(A::standing($poster))->toBe(42);
+    assertTrustRace($cancelled);
+    assertTrustRace($confirmed);
+})->repeat(3);
+
 it('lets exactly one of a dispute and a no-start cancel win, never refunding a disputed task', function () {
     [$context, $results] = TaskRace::overlapping(function () {
         [$poster, $worker] = R::pair();
