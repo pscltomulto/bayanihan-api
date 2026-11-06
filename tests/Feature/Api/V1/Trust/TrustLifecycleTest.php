@@ -150,7 +150,7 @@ it('lets Ana cancel alone 48 hours after the pick when Ben never started: refund
     W::assertLedgerClean();
 });
 
-it('hides Carla\'s new task from the feed after three neighbours report it as a scam, while Carla still sees it', function () {
+it('hides Carla\'s new task from the feed after three ID-verified neighbours report it as a scam, while Carla still sees it', function () {
     $carla = T::poster(1000);
     $carla->forceFill(['display_name' => 'Carla'])->save();
     $ulid = T::post($carla, T::payload(['title' => 'Bili ng load, bayad agad', 'points' => 100]))->assertCreated()->json('data.ulid');
@@ -158,7 +158,7 @@ it('hides Carla\'s new task from the feed after three neighbours report it as a 
     expect(array_column(T::get($viewer, '/api/v1/tasks')->assertOk()->json('data'), 'ulid'))->toContain($ulid);
 
     foreach (range(1, 3) as $i) {
-        R::report(A::worker(), 'task', $ulid, 'scam')->assertCreated();
+        R::report(A::worker(2), 'task', $ulid, 'scam')->assertCreated();
     }
 
     $task = Task::query()->where('ulid', $ulid)->sole();

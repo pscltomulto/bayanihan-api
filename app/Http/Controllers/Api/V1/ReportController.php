@@ -24,8 +24,8 @@ class ReportController extends Controller
      * Any other target, or one that does not exist, answers the same 422 on
      * target. Nobody is told, and the details are only for Bayanihan's
      * reviewers; the answer echoes the report without them. Reporting the
-     * same thing again answers 200 with your first report. A task reported
-     * by 3 different people with a complete profile leaves the feed until
+     * same thing again answers 200 with your first report. A task with open
+     * reports from 3 different ID-verified people leaves the feed until
      * Bayanihan reviews it.
      *
      * @authenticated

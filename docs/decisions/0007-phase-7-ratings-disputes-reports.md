@@ -23,7 +23,7 @@ Words: "standing" is the 0–100 behaviour score (decision 0005); "points" are w
 14. **Q14 Where ratings show.** Profile and applicant cards read `rating_avg` / `rating_count`; `GET /users/{ulid}/ratings` lists visible ratings, newest first, 20 per page, with the rater's public block and no task title or category; the task detail shows the parties their own and (once visible) the other's rating.
 15. **Q15 What can be reported.** A task (anyone who can see it, not its poster), a user (not yourself), a chat message (a party of that pairing, not your own, not a system message), a visible rating (not your own; needs `ratings.ulid`). Reasons stay the seven of database.md; a worker's complaint about a poster is a `user` or `task` report with details.
 16. **Q16 Reporting twice.** 200 with the original report; nothing counts twice.
-17. **Q17 "3 reports hide a task".** Hidden when `limits.report_hide_count` (3) different reporters with tier ≥ 1 and an active account have reported it; from `clean` or `held`; hidden = out of the feed, 404 for strangers, no new applications or picks; the parties carry on; nobody is notified; only an admin restores it (Phase 8). `report_count` counts every report.
+17. **Q17 "3 reports hide a task".** Hidden when `limits.report_hide_count` (3) different reporters with tier ≥ 1 and an active account have reported it (narrowed in fix round 1 below); from `clean` or `held`; hidden = out of the feed, 404 for strangers, no new applications or picks; the parties carry on; nobody is notified; only an admin restores it (Phase 8). `report_count` counts every report.
 18. **Q18 Standing.** No standing change from reports or disputes in Phase 7; `reports_received` and `disputes_opened` are counted for the admin.
 19. **Q19 Evidence retention.** The chat-image and application-photo purges skip a task while a report on the task or on one of its chat messages is open; reports on a party's profile do not block.
 20. **Q20 Rate limits.** `ratings` 20/h, `disputes` 20/h, `reports` 10/h and 30/day, `dispute-photos` 60/min per dispute and address; cancel requests share `task-work`.
@@ -61,3 +61,9 @@ To be applied to `docs/spec.md` and `docs/database.md` in task 14:
 - Spec §5.7: the 14-day window and the reveal rule as decided.
 - Spec §6: dispute statuses, statements and evidence; reports and the hide rule; §5.9: `rate_reminder`, `cancel_requested`.
 - database.md: the new columns and indexes, the six settings, the `cancel_requested` kind, how dispute statuses move, the meaning of `poster_rated` / `worker_rated`.
+
+## Fix round 1 (code and security review, 2026-11-06)
+
+### Owner decisions
+
+- **Only ID-verified reports hide a task.** `ReportService` counts distinct reporters whose report on the task is still `open` and who are tier 2 (ID verified) with an active account; at `limits.report_hide_count` (3) the task is hidden. Reports from lower tiers are still stored and still count in `tasks.report_count` and `user_stats.reports_received`; they only never hide. A dismissed report no longer counts, so an admin restore in Phase 8 is not undone by the next report. The `reports` limiter adds 30 an hour per address next to the per-user 10 an hour and 30 a day.

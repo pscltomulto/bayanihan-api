@@ -256,7 +256,7 @@ Bayanihan allows any legal everyday task; prohibited tasks are blocked at postin
 | Control | What it does | When |
 | --- | --- | --- |
 | Keyword filter | Blocks posts matching a banned-word list (English, Filipino, Cebuano); borderline words send the post to admin review | On post and edit |
-| Report button | On every task, profile, chat message and visible rating; nobody is told. A task reported by 3 different people (`limits.report_hide_count`) with a complete profile and an active account leaves the feed until an admin reviews it; the poster and the picked worker carry on | Anytime |
+| Report button | On every task, profile, chat message and visible rating; nobody is told. A task with open reports from 3 different ID-verified people (`limits.report_hide_count`) with an active account leaves the feed until an admin reviews it; reports from lower tiers go to the admin queue but never hide a task; the poster and the picked worker carry on | Anytime |
 | Photo proof | 1–4 "after" photos when the poster required them at posting (`proof_photos_required`), optional otherwise | Before payout |
 | Auto-release | Releases points 24 hours after proof if the poster is silent | After proof |
 | Disputes | The poster's "Report a Problem" freezes escrow and stops auto-release; each side gives one statement and up to 4 photos (`limits.max_dispute_photos`); admin reviews chat and photos and decides within 72 hours. Workers answer a dispute and report a problem poster with the Report button | After acceptance, until auto-release |

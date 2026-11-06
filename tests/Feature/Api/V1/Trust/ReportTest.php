@@ -17,9 +17,10 @@ use Tests\Support\WorkFixtures as W;
 | Plan task 8: POST /reports flags a task, a user, a chat message or a
 | rating for admin review (Phase 8). Nobody is told; the reporter gets only
 | an echo. A task is hidden when limits.report_hide_count (3) different
-| reporters with a complete profile (tier >= 1) and an active account have
-| reported it (Q17). Report targets the reporter may not use answer 422 on
-| target, the same as an unknown ulid.
+| ID-verified (tier 2), active reporters have open reports on it (Q17, owner
+| rule of fix round 1). Lower-tier reports are stored and counted but never
+| hide. Report targets the reporter may not use answer 422 on target, the
+| same as an unknown ulid.
 */
 
 beforeEach(fn () => R::boot('reports.store', 'users.show'));
@@ -211,11 +212,11 @@ it('answers a second report of the same target by the same reporter with 200 and
 
 // --- hiding a task --------------------------------------------------------------
 
-it('hides an open clean task on the third report by three tier-1 reporters', function () {
+it('hides an open clean task on the third report by three ID-verified reporters', function () {
     $task = reportableTask();
     $viewer = A::worker();
     expect(feedUlids($viewer))->toContain($task->ulid);
-    [$a, $b, $c] = [A::worker(), A::worker(), A::worker()];
+    [$a, $b, $c] = [A::worker(2), A::worker(2), A::worker(2)];
 
     R::report($a, 'task', $task->ulid, 'scam')->assertCreated();
     R::report($b, 'task', $task->ulid, 'scam')->assertCreated();
@@ -236,7 +237,7 @@ it('drops a hidden task from every feed filter and both sorts (:dataset)', funct
     $viewer = A::worker();
     expect(feedUlids($viewer, $query))->toContain($task->ulid);
 
-    foreach ([A::worker(), A::worker(), A::worker()] as $reporter) {
+    foreach ([A::worker(2), A::worker(2), A::worker(2)] as $reporter) {
         R::report($reporter, 'task', $task->ulid, 'scam')->assertCreated();
     }
 
@@ -246,7 +247,7 @@ it('drops a hidden task from every feed filter and both sorts (:dataset)', funct
 it('answers 404 to a stranger and to a new applicant of a hidden task, and lets its poster see it as hidden', function () {
     $task = reportableTask();
 
-    foreach ([A::worker(), A::worker(), A::worker()] as $reporter) {
+    foreach ([A::worker(2), A::worker(2), A::worker(2)] as $reporter) {
         R::report($reporter, 'task', $task->ulid, 'scam')->assertCreated();
     }
 
@@ -261,7 +262,7 @@ it('refuses the poster\'s pick of an existing applicant on a hidden task with 40
     $task = reportableTask();
     [[, $application]] = A::pendingApplicants($task, 1);
 
-    foreach ([A::worker(), A::worker(), A::worker()] as $reporter) {
+    foreach ([A::worker(2), A::worker(2), A::worker(2)] as $reporter) {
         R::report($reporter, 'task', $task->ulid, 'scam')->assertCreated();
     }
 
@@ -269,30 +270,61 @@ it('refuses the poster\'s pick of an existing applicant on a hidden task with 40
     expect($task->fresh()->status)->toBe(TaskStatus::Open);
 });
 
-it('counts only tier-1 reporters towards hiding: two tier-0 and two tier-1 reports keep it visible (Q17)', function () {
+it('counts only ID-verified reporters towards hiding: two tier-0 and two tier-1 reports keep it visible (Q17)', function () {
     $task = reportableTask();
 
-    foreach ([A::worker(0), A::worker(0), A::worker(), A::worker()] as $reporter) {
+    foreach ([A::worker(0), A::worker(0), A::worker(), A::worker(), A::worker(2), A::worker(2)] as $reporter) {
         R::report($reporter, 'task', $task->ulid, 'spam')->assertCreated();
     }
 
     expect($task->fresh()->moderation)->toBe(TaskModeration::Clean)
-        ->and((int) $task->fresh()->report_count)->toBe(4);
+        ->and((int) $task->fresh()->report_count)->toBe(6);
 
     R::report(A::worker(2), 'task', $task->ulid, 'spam')->assertCreated();
 
     expect($task->fresh()->moderation)->toBe(TaskModeration::Hidden)
-        ->and((int) $task->fresh()->report_count)->toBe(5);
+        ->and((int) $task->fresh()->report_count)->toBe(7);
+});
+
+it('stores and counts three profile-complete reports without hiding the task', function () {
+    $task = reportableTask();
+    $poster = $task->poster;
+
+    foreach ([A::worker(), A::worker(), A::worker()] as $reporter) {
+        R::report($reporter, 'task', $task->ulid, 'scam')->assertCreated();
+    }
+
+    expect($task->fresh()->moderation)->toBe(TaskModeration::Clean)
+        ->and((int) $task->fresh()->report_count)->toBe(3)
+        ->and(DB::table('reports')->where('reportable_id', $task->id)->count())->toBe(3)
+        ->and(R::reportsReceived($poster))->toBe(3)
+        ->and(feedUlids(A::worker()))->toContain($task->ulid);
+});
+
+it('does not count a dismissed report towards hiding', function () {
+    $task = reportableTask();
+    R::reportRow(A::worker(2), 'task', $task->id, $task->poster_id, 'dismissed');
+    R::reportRow(A::worker(2), 'task', $task->id, $task->poster_id);
+    DB::table('tasks')->where('id', $task->id)->update(['report_count' => 2]);
+
+    R::report(A::worker(2), 'task', $task->ulid, 'scam')->assertCreated();
+
+    expect($task->fresh()->moderation)->toBe(TaskModeration::Clean)
+        ->and((int) $task->fresh()->report_count)->toBe(3);
+
+    R::report(A::worker(2), 'task', $task->ulid, 'scam')->assertCreated();
+
+    expect($task->fresh()->moderation)->toBe(TaskModeration::Hidden);
 });
 
 it('does not count a reporter whose account was suspended since', function () {
     $task = reportableTask();
-    [$a, $b] = [A::worker(), A::worker()];
+    [$a, $b] = [A::worker(2), A::worker(2)];
     R::report($a, 'task', $task->ulid, 'scam')->assertCreated();
     R::report($b, 'task', $task->ulid, 'scam')->assertCreated();
     R::suspend($a);
 
-    R::report(A::worker(), 'task', $task->ulid, 'scam')->assertCreated();
+    R::report(A::worker(2), 'task', $task->ulid, 'scam')->assertCreated();
 
     expect($task->fresh()->moderation)->toBe(TaskModeration::Clean);
 });
@@ -301,8 +333,9 @@ it('hides a held task on the third report too', function () {
     [$poster, $worker] = R::pair();
     $task = W::assigned($poster, $worker);
     DB::table('tasks')->where('id', $task->id)->update(['moderation' => 'held', 'report_count' => 2]);
-    R::reportRow(A::worker(), 'task', $task->id, $poster->id);
-    R::reportRow(A::worker(), 'task', $task->id, $poster->id);
+    DB::table('users')->where('id', $worker->id)->update(['tier' => 2]);
+    R::reportRow(A::worker(2), 'task', $task->id, $poster->id);
+    R::reportRow(A::worker(2), 'task', $task->id, $poster->id);
 
     R::report($worker, 'task', $task->ulid, 'unsafe')->assertCreated();
 
@@ -314,8 +347,8 @@ it('follows limits.report_hide_count', function () {
     A::setLimit('report_hide_count', 2);
     $task = reportableTask();
 
-    R::report(A::worker(), 'task', $task->ulid, 'scam')->assertCreated();
-    R::report(A::worker(), 'task', $task->ulid, 'scam')->assertCreated();
+    R::report(A::worker(2), 'task', $task->ulid, 'scam')->assertCreated();
+    R::report(A::worker(2), 'task', $task->ulid, 'scam')->assertCreated();
 
     expect($task->fresh()->moderation)->toBe(TaskModeration::Hidden);
 });

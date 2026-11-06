@@ -12,8 +12,8 @@ use Tests\Support\WorkFixtures as W;
 
 /*
 | Plan task 14 and Q20: ratings 20 an hour, dispute writes 20 an hour,
-| reports 10 an hour and 30 a day, per user; signed evidence links 60 a
-| minute per dispute and address. Refused and replayed requests count; the
+| reports 10 an hour and 30 a day, per user, and 30 an hour per address
+| (fix round 1); signed evidence links 60 a minute per dispute and address. Refused and replayed requests count; the
 | next user keeps their own budget.
 */
 
@@ -33,13 +33,19 @@ it('registers the ratings, disputes and reports limiters per user with the docum
     expect(array_map(fn ($l) => [$l->maxAttempts, $l->decaySeconds], $limits))->toEqualCanonicalizing($expected);
 
     foreach ($limits as $i => $limit) {
+        if ($limit->key === 'reports-ip:'.$request->ip()) {
+            expect($otherLimits[$i]->key)->toBe($limit->key);
+
+            continue;
+        }
+
         expect($limit->key)->toContain('41')
             ->and($otherLimits[$i]->key)->not->toBe($limit->key);
     }
 })->with([
     'ratings' => ['ratings', [[20, 3600]]],
     'disputes' => ['disputes', [[20, 3600]]],
-    'reports' => ['reports', [[10, 3600], [30, 86400]]],
+    'reports' => ['reports', [[10, 3600], [30, 86400], [30, 3600]]],
 ]);
 
 it('throttles each Phase 7 write route with its limiter (:dataset)', function (string $route, string $limiter) {
@@ -132,6 +138,21 @@ it('allows 30 reports per user per day, then 429 even with hourly budget left', 
     AuthFixtures::assertThrottled(R::report($reporter, 'user', $target->ulid, 'spam'));
     $this->travel(21)->hours();
     expect(R::report($reporter, 'user', $target->ulid, 'spam')->getStatusCode())->toBe(200);
+});
+
+it('allows 30 reports per address per hour across users, then 429 for a fresh user from the same address', function () {
+    $target = A::worker();
+
+    foreach (range(1, 3) as $i) {
+        $reporter = A::worker();
+
+        foreach (range(1, 10) as $j) {
+            expect(R::report($reporter, 'user', $target->ulid, 'spam')->getStatusCode())->toBeIn([200, 201]);
+        }
+    }
+
+    AuthFixtures::assertThrottled(R::report(A::worker(), 'user', $target->ulid, 'spam'));
+    expect(DB::table('reports')->count())->toBe(3);
 });
 
 it('counts refused reports in the same budget', function () {

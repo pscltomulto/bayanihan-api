@@ -111,8 +111,8 @@ class ReportService
     private function countedReporters(Task $task): int
     {
         return (int) DB::table('reports')->join('users', 'users.id', '=', 'reports.reporter_id')
-            ->where('reports.reportable_type', 'task')->where('reports.reportable_id', $task->id)
-            ->where('users.tier', '>=', Tier::ProfileComplete->value)->where('users.status', UserStatus::Active->value)
+            ->where('reports.reportable_type', 'task')->where('reports.reportable_id', $task->id)->where('reports.status', ReportStatus::Open->value)
+            ->where('users.tier', '>=', Tier::IdVerified->value)->where('users.status', UserStatus::Active->value)
             ->distinct()->count('reports.reporter_id');
     }
 

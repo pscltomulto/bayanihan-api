@@ -279,17 +279,17 @@ it('counts each rating once when a rating and the reveal job race on a task due 
 
 // --- reports ----------------------------------------------------------------------
 
-it('hides a task with two counted reports when two more tier-1 reporters report at once', function () {
+it('hides a task with two counted reports when two more ID-verified reporters report at once', function () {
     [$context, $results] = TaskRace::overlapping(function () {
         $task = A::lockedTask(T::poster(1000));
-        R::reportRow(A::worker(), 'task', $task->id, $task->poster_id);
-        R::reportRow(A::worker(), 'task', $task->id, $task->poster_id);
+        R::reportRow(A::worker(2), 'task', $task->id, $task->poster_id);
+        R::reportRow(A::worker(2), 'task', $task->id, $task->poster_id);
         DB::table('tasks')->where('id', $task->id)->update(['report_count' => 2]);
         DB::table('user_stats')->where('user_id', $task->poster_id)->update(['reports_received' => 2]);
 
         return [$task->fresh(), [
-            ['report', AuthFixtures::token(A::worker()), trustBody(['type' => 'task', 'target' => $task->ulid, 'reason' => 'scam'])],
-            ['report', AuthFixtures::token(A::worker()), trustBody(['type' => 'task', 'target' => $task->ulid, 'reason' => 'scam'])],
+            ['report', AuthFixtures::token(A::worker(2)), trustBody(['type' => 'task', 'target' => $task->ulid, 'reason' => 'scam'])],
+            ['report', AuthFixtures::token(A::worker(2)), trustBody(['type' => 'task', 'target' => $task->ulid, 'reason' => 'scam'])],
         ]];
     }, trustReset());
 
@@ -308,9 +308,9 @@ it('hides a task on three first reports sent at once', function () {
         $body = trustBody(['type' => 'task', 'target' => $task->ulid, 'reason' => 'spam']);
 
         return [$task, [
-            ['report', AuthFixtures::token(A::worker()), $body],
-            ['report', AuthFixtures::token(A::worker()), $body],
-            ['report', AuthFixtures::token(A::worker()), $body],
+            ['report', AuthFixtures::token(A::worker(2)), $body],
+            ['report', AuthFixtures::token(A::worker(2)), $body],
+            ['report', AuthFixtures::token(A::worker(2)), $body],
         ]];
     }, trustReset());
 

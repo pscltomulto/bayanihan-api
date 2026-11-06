@@ -323,7 +323,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `proof_photos_required` | BOOLEAN | | NOT NULL, no default (every insert chooses; the API takes false when omitted). True: proof needs 1–4 `proof` photos; false: 0–4 |
 | `moderation` | VARCHAR(16) | | `clean`, `held`, `hidden` |
 | `standing_band` | TINYINT UNSIGNED | | The poster's standing band (2: 80–100, 1: 50–79, 0: 0–49), set on posting and refreshed by a queued job after each standing change; the feed sorts by it first. No default. Never in a response |
-| `report_count` | SMALLINT UNSIGNED | | Every report on the task. `moderation` becomes `hidden` once `limits.report_hide_count` (3) different reporters with tier ≥ 1 and an active account have reported it; never bumps `version` |
+| `report_count` | SMALLINT UNSIGNED | | Every report on the task. `moderation` becomes `hidden` once `limits.report_hide_count` (3) different reporters with tier 2 (ID verified) and an active account have an `open` report on it; lower-tier and dismissed reports never hide; never bumps `version` |
 | `poster_rated` / `worker_rated` | BOOLEAN | | True once that side has given its rating (set under the task lock, no `version` bump) |
 | `version` | INT UNSIGNED | | Optimistic lock: each status change runs `UPDATE … WHERE status = ? AND version = ?` |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
