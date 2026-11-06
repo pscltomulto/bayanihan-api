@@ -172,7 +172,7 @@ class TaskResource extends JsonResource
 
         return [
             'requested_by' => $pending ? ($task->cancel_requested_by === $task->poster_id ? 'poster' : 'worker') : null,
-            'requested_at' => $pending ? $task->cancel_requested_at?->toIso8601ZuluString() : null,
+            'requested_at' => $pending ? $task->cancel_requested_at->toIso8601ZuluString() : null,
             'cooldown_until' => $cooldownUntil,
         ];
     }
