@@ -1,0 +1,132 @@
+<?php
+
+use App\Enums\TaskStatus;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\AdminFixtures as AF;
+use Tests\Support\ApplicationFixtures as A;
+use Tests\Support\TaskFixtures as T;
+use Tests\Support\TrustFixtures as R;
+use Tests\Support\WorkFixtures as W;
+
+/*
+| Plan task 9, Q14: Admin/Tasks/Show (props task, location — the exact pin
+| and landmark, for every staff role —, poster, worker, applications,
+| dispute, ledger — owner and admin only, each group with its legs —,
+| can_remove, own_account) and Admin/Tasks/Chat at /admin/tasks/{ulid}/chat
+| (prop messages [{ulid, from, body, flagged, created_at}]). The chat is
+| readable only while a dispute or a report on the task or one of its
+| messages is open, or within 30 days after a ruling; each opening writes a
+| sensitive_view log. The staff member's own task is refused like any other
+| action on it.
+*/
+
+beforeEach(function () {
+    R::boot();
+    [$this->poster, $this->worker] = R::pair();
+    $this->task = W::assigned($this->poster, $this->worker);
+});
+
+function chatUrl($task): string
+{
+    return "/admin/tasks/{$task->ulid}/chat";
+}
+
+it('renders the task page in every status (:dataset)', function (TaskStatus $status) {
+    DB::table('tasks')->where('id', $this->task->id)->update(['status' => $status->value]);
+
+    $response = AF::get(AF::staff('moderator'), "/admin/tasks/{$this->task->ulid}");
+
+    AF::assertPage($response, 'Admin/Tasks/Show');
+    expect(AF::props($response)['task']['status'])->toBe($status->value);
+})->with(TaskStatus::cases());
+
+it('shows the exact pin and landmark to every staff role (:dataset)', function (string $role) {
+    $location = AF::props(AF::get(AF::staff($role), "/admin/tasks/{$this->task->ulid}"))['location'];
+
+    expect($location['lat'])->toEqualWithDelta(T::PIN_LAT, 0.000001)
+        ->and($location['lng'])->toEqualWithDelta(T::PIN_LNG, 0.000001)
+        ->and($location['landmark'])->toBe(T::LANDMARK);
+})->with(AF::ROLES);
+
+it('shows the task\'s ledger groups to owner and admin, each summing to zero', function (string $role) {
+    $ledger = AF::props(AF::get(AF::staff($role), "/admin/tasks/{$this->task->ulid}"))['ledger'];
+
+    expect($ledger)->not->toBeEmpty();
+
+    foreach ($ledger as $group) {
+        expect(array_sum(array_column($group['legs'], 'amount')))->toBe(0);
+    }
+})->with(['owner', 'admin']);
+
+it('sends a moderator no ledger', function () {
+    $response = AF::get(AF::staff('moderator'), "/admin/tasks/{$this->task->ulid}");
+
+    expect(array_key_exists('ledger', AF::props($response)))->toBeFalse();
+    AF::assertNoKeys($response, AF::MONEY_KEYS);
+});
+
+it('offers removal only to owner and admin on an open task', function (string $role, string $status, bool $can) {
+    $task = $status === 'open' ? A::lockedTask($this->poster, 100) : $this->task;
+
+    expect(AF::props(AF::get(AF::staff($role), "/admin/tasks/{$task->ulid}"))['can_remove'])->toBe($can);
+})->with([
+    ['owner', 'open', true], ['admin', 'open', true], ['moderator', 'open', false], ['admin', 'assigned', false],
+]);
+
+it('marks the staff member\'s own task', function () {
+    expect(AF::props(AF::get(AF::staff('admin', linked: $this->worker), "/admin/tasks/{$this->task->ulid}"))['own_account'])->toBeTrue();
+});
+
+// --- chat transcript -------------------------------------------------------------------
+
+it('opens the chat while a dispute on the task is open and logs the view', function () {
+    W::chat($this->task, $this->poster, 'Nasaan ka na po?');
+    W::chat($this->task, $this->worker, 'Papunta na po.', ['flagged' => true]);
+    R::disputeRow($this->task);
+    $staff = AF::staff('moderator');
+
+    $response = AF::get($staff, chatUrl($this->task));
+
+    AF::assertPage($response, 'Admin/Tasks/Chat');
+    $messages = AF::props($response)['messages'];
+    expect(array_column($messages, 'body'))->toContain('Nasaan ka na po?')->toContain('Papunta na po.')
+        ->and(collect($messages)->firstWhere('body', 'Papunta na po.')['flagged'])->toBeTrue()
+        ->and(AF::sensitiveViews($this->task))->toBe(1);
+});
+
+it('opens the chat while a report on the task or on one of its messages is open (:dataset)', function (string $on) {
+    $message = W::chat($this->task, $this->worker, 'Bastos na mensahe');
+    $on === 'task'
+        ? R::reportRow(T::poster(0, 2), 'task', $this->task->id, $this->poster->id)
+        : R::reportRow($this->poster, 'chat_message', $message->id, $this->worker->id);
+
+    AF::assertPage(AF::get(AF::staff('admin'), chatUrl($this->task)), 'Admin/Tasks/Chat');
+})->with(['task', 'message']);
+
+it('opens the chat up to 30 days after a ruling and refuses it after', function () {
+    $dispute = R::resolvedDispute($this->task);
+    $staff = AF::staff('admin');
+
+    DB::table('disputes')->where('id', $dispute->id)->update(['resolved_at' => now()->subDays(29)]);
+    AF::assertPage(AF::get($staff, chatUrl($this->task)), 'Admin/Tasks/Chat');
+
+    DB::table('disputes')->where('id', $dispute->id)->update(['resolved_at' => now()->subDays(31)]);
+    AF::assertForbidden(AF::get($staff, chatUrl($this->task)));
+});
+
+it('refuses the chat with no open dispute or report, and logs nothing', function () {
+    W::chat($this->task, $this->poster, 'Salamat po!');
+    R::reportRow(T::poster(0, 2), 'task', $this->task->id, $this->poster->id, 'dismissed');
+
+    AF::assertForbidden(AF::get(AF::staff('owner'), chatUrl($this->task)));
+
+    expect(AF::sensitiveViews())->toBe(0);
+});
+
+it('refuses staff the chat of their own task', function () {
+    R::disputeRow($this->task);
+
+    AF::assertSelfRefused(AF::get(AF::staff('owner', linked: $this->poster), chatUrl($this->task)));
+
+    expect(AF::sensitiveViews())->toBe(0);
+});
