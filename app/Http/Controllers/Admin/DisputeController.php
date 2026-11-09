@@ -35,9 +35,6 @@ class DisputeController extends Controller
 
     private const CHAT_LIMIT = 500;
 
-    /** Staff read a task's chat until 30 days after the ruling (decision 0008, Q14). */
-    private const CHAT_DAYS_AFTER_RULING = 30;
-
     private const FILTERS = [
         'awaiting' => [DisputeStatus::AwaitingResponse],
         'open' => [DisputeStatus::Open],
@@ -156,7 +153,7 @@ class DisputeController extends Controller
      */
     private function chat(Task $task, Dispute $dispute): ?array
     {
-        if ($dispute->resolved_at !== null && $dispute->resolved_at->lt(now()->subDays(self::CHAT_DAYS_AFTER_RULING))) {
+        if ($dispute->resolved_at !== null && $dispute->resolved_at->lt(now()->subDays(AdminGate::CHAT_DAYS_AFTER_RULING))) {
             return null;
         }
 
