@@ -114,6 +114,7 @@ Recorded during the 8a build (tasks 1–10); each refines the plan without chang
 13. **A review acts on the verification shown.** The review page sends the verification's id and the approve / reject forms post it back as `verification_id`; the console acts on that row (scoped to the user in the URL, else 404), so a decision from a stale page whose row was decided meanwhile is 409 `VERIFICATION_NOT_PENDING` instead of landing on a newer submission the reviewer never saw. Without the field the latest verification is used, as before (fix round 1).
 14. **Sign-in timing.** An unknown e-mail is checked against a dummy hash kept in the cache (made once, remade when the hashing cost changes), so a sign-in attempt costs exactly one hash check whether or not the account exists (fix round 1).
 15. **Apply racing a suspension.** `ApplicationService` locks and re-reads the worker's users row before the task row when inserting an application (users before task, as in the lock order) and refuses a suspended worker with 403 `ACCOUNT_SUSPENDED` (a closed or deleted one with `ACCOUNT_CLOSED`). An apply racing a suspension either lands first and is withdrawn by it, or waits and is refused, so a suspended worker never keeps a pending application (fix round 1; a Phase 5 behaviour touch).
+16. **ID image throttle.** `GET /admin/verifications/{ulid}/images/{kind}` is limited to 30 fetches a minute per staff member (`admin-id-images`), so a scripted bulk download is slowed (fix round 1).
 
 ## Spec and doc updates (Q25)
 

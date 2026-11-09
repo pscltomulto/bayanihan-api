@@ -124,6 +124,17 @@ it('streams the selfie on its own route', function () {
     expect($response->streamedContent() ?: $response->getContent())->toBe('selfie-bytes');
 });
 
+it('answers 429 to the 31st ID image fetch in a minute by one staff member, and not to another', function () {
+    $staff = AF::staff('moderator');
+
+    foreach (range(1, 30) as $fetch) {
+        expect(AF::get($staff, reviewUrl($this->user, $fetch % 2 === 0 ? '/images/id' : '/images/selfie'))->getStatusCode())->toBe(200, "fetch {$fetch}");
+    }
+
+    AF::get($staff, reviewUrl($this->user, '/images/id'))->assertStatus(429);
+    AF::get(AF::staff('moderator'), reviewUrl($this->user, '/images/id'))->assertOk();
+});
+
 it('answers 404 to an unknown image kind', function () {
     AF::get(AF::staff('admin'), reviewUrl($this->user, '/images/passport'))->assertNotFound();
 });

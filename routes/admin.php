@@ -51,7 +51,7 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
             Route::middleware('can:admin.verifications.review')->prefix('verifications')->name('verifications.')->group(function () {
                 Route::get('/', [VerificationController::class, 'index'])->name('index');
                 Route::get('{user}', [VerificationController::class, 'show'])->name('show');
-                Route::get('{user}/images/{kind}', VerificationImageController::class)->whereIn('kind', ['id', 'selfie'])->name('image');
+                Route::get('{user}/images/{kind}', VerificationImageController::class)->whereIn('kind', ['id', 'selfie'])->middleware('throttle:admin-id-images')->name('image');
                 Route::post('{user}/approve', [VerificationController::class, 'approve'])->name('approve');
                 Route::post('{user}/reject', [VerificationController::class, 'reject'])->name('reject');
             });

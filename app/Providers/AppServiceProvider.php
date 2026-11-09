@@ -215,6 +215,7 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(60)->by('dispute-photos:'.($dispute instanceof Dispute ? $dispute->ulid : (string) $dispute).'|'.$request->ip());
         });
+        RateLimiter::for('admin-id-images', fn (Request $request) => Limit::perMinute(30)->by('admin-id-images:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
         foreach (AdminAbility::cases() as $ability) {
