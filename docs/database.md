@@ -262,8 +262,8 @@ Starting values:
 | Key | Value |
 | --- | --- |
 | `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
-| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3}` |
-| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12}` |
+| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3,"adjustment_approval_over":1000}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12,"adjustment_request_hours":72}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
 
@@ -466,7 +466,7 @@ Laravel's built-in database notifications table (`php artisan make:notifications
 
 Indexes: `notifications_notifiable_created_index` (`notifiable_type`, `notifiable_id`, `created_at`, `id`) for the newest-first list; `notifications_notifiable_read_index` (`notifiable_type`, `notifiable_id`, `read_at`) for the unread count.
 
-Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`, `cancel_requested`, `new_sign_in` (data has no `task_ulid`), `standing_lowered` (data adds `reason` and `standing`).
+Values of `kind`: `new_applicant`, `applications_full`, `question_received`, `applicant_withdrew`, `pick_reminder`, `accepted`, `not_selected`, `task_started`, `proof_submitted`, `auto_release_soon`, `completed`, `cancelled`, `task_reopened`, `task_expired`, `new_message`, `dispute_opened`, `dispute_resolved`, `cash_in_paid`, `cash_out_paid`, `cash_out_failed`, `verification_result`, `rate_reminder`, `cancel_requested`, `new_sign_in` (data has no `task_ulid`), `standing_lowered` (data adds `reason` and `standing`), `account_warning` (a staff warning; data has no `task_ulid`, the body is the staff message).
 
 ## Trust
 
@@ -552,9 +552,11 @@ Admins sign in to the admin console (Vue 3 + Inertia) with email, password and t
 | `name` | VARCHAR(80) | | |
 | `email` | VARCHAR(191) UNIQUE | | |
 | `password` | VARCHAR(255) | | Hashed |
+| `password_changed_at` | TIMESTAMP | Yes | Null while the password is one the owner set; the forced change at the next sign-in comes with the staff pages (Phase 8b) |
 | `role` | VARCHAR(16) | | `owner`, `admin`, `moderator` |
-| `two_factor_secret` / `two_factor_recovery_codes` | TEXT | Yes | Encrypted |
-| `linked_user_id` | FK → users | Yes | Their own app account; blocks acting on themselves |
+| `two_factor_secret` / `two_factor_recovery_codes` | TEXT | Yes | Encrypted (Laravel Fortify); 8 one-time recovery codes |
+| `two_factor_confirmed_at` | TIMESTAMP | Yes | Set when the staff member confirms a code from their authenticator; until then only the 2FA setup page and sign-out are reachable |
+| `linked_user_id` | FK → users | Yes | Their own app account; blocks acting on it and on tasks it posted or works (403 `ADMIN_SELF_ACTION`) |
 | `active` | BOOLEAN | | |
 | `last_login_at` | TIMESTAMP | Yes | |
 | `created_at` / `updated_at` | TIMESTAMP | | |
@@ -568,16 +570,39 @@ Insert-only, like the ledger.
 | `id` | BIGINT UNSIGNED PK | | |
 | `admin_user_id` | FK → admin_users | | |
 | `role` | VARCHAR(16) | | Role at the time |
-| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change` |
+| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `sensitive_view` (staff opened an ID review, a dispute, a dispute or task photo, a task chat or a reported chat message) |
 | `subject_type` / `subject_id` | VARCHAR / BIGINT | | What was acted on |
 | `before` / `after` | JSON | Yes | Changed fields only |
 | `amount` | INT | Yes | Money actions |
 | `reason` | VARCHAR(500) | | Required |
 | `approved_by` | FK → admin_users | Yes | Second admin for adjustments over ₱1,000 |
-| `ip` | VARCHAR(45) | | |
+| `ip` | VARCHAR(45) | | Request address, or `cli`; never sent to the console pages |
 | `created_at` | TIMESTAMP | | |
 
 Index: (`subject_type`, `subject_id`, `created_at`).
+
+Written only by `App\Services\Admin\AdminLogger`, inside the transaction of the change it records (it refuses to write outside one). The audit log page shows owners and admins every row and a moderator only their own. A `user_note` row is an internal note on the user (no separate table). A verification's rows are found by its user's ulid.
+
+**Staff roles (decision 0008).**
+
+| Ability | Owner | Admin | Moderator |
+| --- | --- | --- | --- |
+| Dashboard | ✓ | ✓ | ✓ |
+| ID verification: view, approve, reject | ✓ | ✓ | ✓ |
+| Disputes: view | ✓ | ✓ | ✓ |
+| Disputes: resolve | ✓ | ✓ | — |
+| Reports and held tasks: dismiss, hide, restore, approve | ✓ | ✓ | ✓ |
+| Users and tasks: view (moderators get no wallet or ledger data) | ✓ | ✓ | ✓ |
+| Warn user, internal note | ✓ | ✓ | ✓ |
+| Suspend / reinstate user, reset tier | ✓ | ✓ | — |
+| Remove an open task | ✓ | ✓ | — |
+| Money pages, adjustments, fraud flags | ✓ | ✓ | — |
+| Settings: view | ✓ | ✓ | — |
+| Settings: edit | ✓ | — | — |
+| Moderation words | ✓ | ✓ | ✓ |
+| Categories, barangays | ✓ | ✓ | — |
+| Staff accounts | ✓ | — | — |
+| Audit log | ✓ (all) | ✓ (all) | own rows |
 
 ### Laravel system tables
 
@@ -597,7 +622,7 @@ The app never talks to MySQL directly: every read and write goes through the API
 | `task_locations` | Poster; accepted worker until `hidden_at`; admins | Server, from create, start and proof calls |
 | `applications`, `application_photos` | That worker and the task's poster | Worker applies and withdraws; poster stars and accepts |
 | `application_messages` | That worker and the task's poster | Both, max 3 each, until the task is assigned |
-| `chat_messages` | Poster and accepted worker; admins while a dispute or report is open | Same two, until the chat locks |
+| `chat_messages` | Poster and accepted worker; staff while a dispute or a report on the task or one of its messages is open, or within 30 days after a ruling | Same two, until the chat locks |
 | `ratings` | Any signed-in user once `visible`; author always | Author, once per task |
 | `disputes`, `dispute_evidence` | The two parties, admins | Parties add statements and photos; admins resolve |
 | `reports` | Admins | Any user creates |

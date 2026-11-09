@@ -200,9 +200,9 @@ A web console where the team approves IDs, settles disputes, handles reports and
 
 | Role | Can do | Cannot do |
 | --- | --- | --- |
-| Owner | Everything, including admin accounts and fee settings | — |
-| Admin | All queues, suspend users, resolve disputes, refunds, balance adjustments | Manage admins, change fees |
-| Moderator | ID review, reports, hide tasks, read chats in disputes | Any money action, suspend users |
+| Owner | Everything, including staff accounts and settings | — |
+| Admin | All queues, resolve disputes, suspend and reinstate users, reset tier, remove an open task with a refund, money pages, adjustments, fraud flags, categories and barangays; settings read-only | Manage staff, edit settings |
+| Moderator | ID review, read disputes (chat, statements, photos), reports and held tasks (dismiss, hide, restore, approve), warn users, internal notes, moderation words; their own audit-log rows | Resolve disputes, suspend or reset users, remove tasks, any money page or action, settings, categories, barangays, staff |
 
 **Screens**
 
@@ -211,19 +211,25 @@ A web console where the team approves IDs, settles disputes, handles reports and
 | Dashboard | Tasks posted, completed and disputed today; points in escrow; cash-ins and cash-outs; open queue counts | Jump to any queue | — |
 | ID verification queue | ID photo, selfie, profile name, phone, account age | Approve, reject with reason (blurry, name mismatch, expired ID) | 24 hours |
 | Dispute queue | Task, both sides' statements, chat log, proof photos, timeline | Release to worker, refund poster, split by amount; note required | 72 hours |
-| Reports and flagged tasks | Reported tasks, profiles and chats; posts held by the keyword filter | Dismiss, hide task, warn user, suspend user | 24 hours |
-| Users | Search by name or phone; profile, tier, rating, wallet, task and report history | Suspend or reinstate, reset tier, add internal note | — |
+| Reports and flagged tasks | Reported tasks, profiles, chat messages and ratings, grouped by target; tasks held by the keyword filter | Dismiss, hide task, restore a hidden task, approve a held task, warn user, suspend user | 24 hours |
+| Users | Search by name, phone or ulid; profile, tier, standing, rating, wallet (owner and admin), task, report and dispute history, notes | Warn, suspend or reinstate, reset tier, add internal note | — |
+| Task | Status, timeline, poster and worker, exact pin and landmark, applications, photos, ledger groups (owner and admin), dispute, reports, chat | Remove an open task with a full refund | — |
 | Money | Ledger by user or task; pending and failed payouts; daily totals versus the provider's settlement report | Retry failed payout, refund, adjustment with reason | Failed payouts same day |
 | Fraud flags | Pair-trading and fast cash-in-to-cash-out alerts from the daily job | Clear, freeze cash-out, suspend | 48 hours |
 | Settings | Keyword lists (English, Filipino, Cebuano), categories, tier limits, fee rates | Edit; every change logged | — |
-| Audit log | Every admin action: who, what, when, before and after | Read only | — |
+| Audit log | Every admin action: who, role at the time, what, on which subject, when, before and after; filters by staff, action, subject and Manila day | Read only; a moderator sees only their own rows | — |
 
 **Rules**
 
-- Admins sign in to the admin console (Vue 3 + Inertia) with email, password and two-factor authentication on a separate admin guard; app accounts can never reach it.
-- Every admin action goes through a Laravel service that checks the role with a policy and writes `admin_logs` in the same database transaction.
+- Staff sign in to the admin console (Vue 3 + Inertia) with email, password and two-factor authentication on a separate admin guard; app accounts and app tokens can never reach it. 2FA (an authenticator app, through Laravel Fortify) is mandatory for every role: until it is confirmed, only the setup page and sign-out work. Sign-in shows the same message for a wrong password and an unknown email and allows 5 attempts a minute. Each staff member gets 8 one-time recovery codes; a recovery code replaces a lost authenticator. There is no "remember this device" and no "forgot password" e-mail: the owner resets staff passwords. The console session ends after 30 minutes without a request, and a deactivated staff member is signed out on the next request.
+- Every admin action goes through a Laravel service that re-checks the role and the self-action rule, locks its rows and writes exactly one `admin_logs` row in the same database transaction. A refused action shows a message on the same page; a role refusal shows an access-denied page.
 - Adjustments over ₱1,000 need a second admin's approval once there are two admins.
-- Admins cannot act on their own account or on tasks they posted or worked.
+- Staff cannot act on their own linked app account or on tasks it posted or works, including that task's dispute, reports and chat, its ID review, or an adjustment to it. This applies to every role, the owner included, and is refused with `ADMIN_SELF_ACTION`; the item is shown greyed with "Your own account — another staff member must act".
+- Opening an ID review, a dispute, a dispute or task photo, a task chat or a reported chat message writes a `sensitive_view` row to the audit log (Data Privacy Act trail). Staff can read a task's chat only while a dispute or a report on the task or one of its messages is open, or within 30 days after a ruling.
+- Disputes can be ruled once the worker has answered or the response time has passed. Release and split complete the task (ratings open); refund cancels it. The ruling note (10–1,000 characters) is shown to both sides.
+- Hiding a task takes it out of the feed and leaves the escrow alone; restoring it clears its open reports, so it hides again only on new reports. Removing an open task (owner and admin) cancels it with a full refund (`admin_removed`) and tells its applicants.
+- Warning a user sends them a push and in-app notice of kind `account_warning` with the staff message (up to 300 characters). Suspending a user cancels and refunds their open tasks (`admin_removed`) and withdraws their pending applications; their tasks already assigned or later are listed for staff to handle. Resetting a tier takes an ID-verified user back to tier 1 so they submit a new ID.
+- Times are shown in Philippine time (Asia/Manila). Cash-in and cash-out cards and pages show zero with "Payments not live" until payments go live.
 - ID images are viewable only inside the review screen and are deleted 90 days after a decision; only the decision is kept.
 
 ### 5.11 Location and maps

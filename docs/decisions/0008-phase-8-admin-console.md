@@ -95,6 +95,22 @@ The staff member's own `admin_users` row is never locked. Users row → task row
 - Settings `limits.adjustment_approval_over` 1000 and `timers.adjustment_request_hours` 72, in `SettingSeeder` and added to stored rows by the `add_phase_8_settings` migration (stored values kept). `fraud.pair_tasks` / `fraud.pair_days` come with 8b.
 - 8b: `adjustment_requests`, `fraud_flags`, `disputes.sla_alerted_at`.
 
+## 8a build decisions
+
+Recorded during the 8a build (tasks 1–10); each refines the plan without changing an owner answer.
+
+1. **Payments not live.** `config('bayanihan.payments_live')` (`PAYMENTS_LIVE`, default `false`). While false, the dashboard's cash-in and cash-out cards show 0 and "Payments not live", whatever rows exist (Q18).
+2. **Dispute ruling lock order.** `DisputeService::resolve` locks the task, then the dispute, then writes `user_stats` (`disputes_lost`, the completion counters) before `WalletService` locks the wallets: stats before wallets, as in the lock order above.
+3. **Ruling replay.** A repeat ruling is answered as done (a replay, nothing written) only when the same staff member sends the same outcome and the same `worker_share`; anything else on a resolved dispute is 409 `DISPUTE_RESOLVED`.
+4. **Sensitive views per photo.** The dispute page writes one `sensitive_view` when opened, and each dispute photo and each task photo opened writes its own. The task page itself (which shows the exact pin to staff) writes none; the owner may still ask for one.
+5. **Tier reset and resubmission.** A reset keeps the old approved verification. `VerificationService` counts an approval only when it was reviewed after the user's latest `user_tier_reset` log row, so a reset user can submit a new ID (Q12).
+6. **Console refusals.** Only `ADMIN_SELF_ACTION` among the domain exceptions renders the `Admin/Error` page; every other domain refusal, including ones the API answers 403 (such as `ACCOUNT_CLOSED`), redirects back with `flash.error = {code, message}`. Role refusals stay a 403 `FORBIDDEN` page.
+7. **Task photo route.** Start and proof photos are streamed by `GET /admin/tasks/{ulid}/photos/{before|proof}-{sort}` (not in the plan's route list), with the same no-store headers as ID images.
+8. **Chat transcript.** The staff transcript covers every pairing's thread on the task (each message carries its worker's name) and shows the newest 1,000 messages.
+9. **Reports racing a restore.** `ReportService` refuses a task report when the reporter could not see the task when the request began **and** still can't once the task row is locked. A report racing a staff restore either waits and lands on the restored task, or locks first and is refused (422); a report on a task that was visible when it began still lands if the task is hidden meanwhile (decision 0007 behaviour). Refused reports on hidden tasks now take the task row lock briefly; the reports endpoint stays rate-limited.
+10. **Audit log page.** `GET /admin/logs` (read-only, 50 rows a page, newest first) filters by staff, action, subject type and ulid, and a Manila date range. Owners and admins pick any staff member (by their staff id); a moderator sees only their own rows whatever the filter. No address or e-mail is sent; before and after are shown as a plain-text field diff.
+11. **One chat window constant.** `AdminGate::CHAT_DAYS_AFTER_RULING` (30) is the only copy of the "30 days after a ruling" rule.
+
 ## Spec and doc updates (Q25)
 
-8a (task 10): database.md `admin_users` (two new columns), `admin_logs` (new actions), notification kinds (`account_warning`), settings (new keys); spec §5.10 (sign-in, 2FA, 30-minute idle, recovery codes, the matrix, the self-action rule, `sensitive_view`, `account_warning`, `admin_removed`). 8b (task 18): new tables and columns, D1 and D2, second-approval wording, the fraud rule split, BUILD_PLAN's note on the split.
+8a (task 10, done): database.md `admin_users` (two new columns), `admin_logs` (new actions), notification kinds (`account_warning`), settings (new keys); spec §5.10 (sign-in, 2FA, 30-minute idle, recovery codes, the matrix, the self-action rule, `sensitive_view`, `account_warning`, `admin_removed`). 8b (task 18): new tables and columns, D1 and D2, second-approval wording, the fraud rule split, BUILD_PLAN's note on the split.
