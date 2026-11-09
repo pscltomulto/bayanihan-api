@@ -471,14 +471,12 @@ class TaskService
     /**
      * Staff take an open task (held and hidden included) down: cancelled as
      * admin_removed with the whole escrow refunded and the applicants still
-     * waiting told; no standing change (decision 0008, Q9 and Q11). Runs in
-     * the caller's transaction, which writes the admin log, after its users
-     * row lock.
+     * waiting told; no standing change (decision 0008, Q9 and Q11). The
+     * caller passes the task row it has already locked and re-read in its
+     * own transaction, which also writes the admin log.
      */
     public function removeOpen(Task $task): Task
     {
-        $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
-
         if ($task->status !== TaskStatus::Open) {
             throw new InvalidTransition($task->status->value, 'Only an open task can be removed; an assigned one goes through a dispute.');
         }
