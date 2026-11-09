@@ -20,10 +20,10 @@ const sideClass = { poster: 'border-line bg-white', worker: 'border-line bg-bran
             <p v-if="messages.length === 0" class="rounded-lg border border-line bg-white p-4 text-sm text-muted">No messages.</p>
 
             <ol v-else class="space-y-2">
-                <li v-for="message in messages" :key="message.ulid" class="rounded-md border px-3 py-2 text-sm" :class="sideClass[message.from]">
+                <li v-for="message in messages" :key="message.ulid" class="rounded-md border px-3 py-2 text-sm" :class="sideClass[message.side]">
                     <p class="flex flex-wrap items-center gap-2 text-xs text-muted">
-                        <span class="font-semibold">{{ message.from }}</span>
-                        <span v-if="message.from === 'worker' && message.pairing">({{ message.pairing }})</span>
+                        <span class="font-semibold">{{ message.side }}</span>
+                        <span v-if="message.side === 'worker' && message.pairing">({{ message.pairing }})</span>
                         <ManilaTime :value="message.created_at" />
                         <Badge v-if="message.flagged" tone="amber">flagged</Badge>
                     </p>

@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\ChatMessageType;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Admin\ChatLineResource;
 use App\Models\AdminUser;
 use App\Models\ChatMessage;
 use App\Models\Task;
@@ -20,8 +20,6 @@ use Inertia\Response;
  */
 class TaskChatController extends Controller
 {
-    private const LIMIT = 1000;
-
     public function __invoke(Request $request, string $task, AdminGate $gate, AdminLogger $logger): Response
     {
         /** @var AdminUser $staff */
@@ -34,7 +32,7 @@ class TaskChatController extends Controller
         $messages = ChatMessage::query()
             ->where('task_id', $model->id)
             ->orderByDesc('id')
-            ->limit(self::LIMIT)
+            ->limit(ChatLineResource::TRANSCRIPT_LIMIT)
             ->get(['ulid', 'worker_id', 'sender_id', 'type', 'body', 'flagged', 'created_at'])
             ->reverse();
         $workers = User::withTrashed()->whereKey($messages->pluck('worker_id')->unique())->pluck('display_name', 'id');
@@ -43,18 +41,8 @@ class TaskChatController extends Controller
 
         return Inertia::render('Admin/Tasks/Chat', [
             'task' => ['ulid' => $model->ulid, 'title' => $model->title, 'status' => $model->status->value],
-            'messages' => $messages->map(fn (ChatMessage $message) => [
-                'ulid' => $message->ulid,
-                'from' => match (true) {
-                    $message->sender_id === null => 'system',
-                    $message->sender_id === $model->poster_id => 'poster',
-                    default => 'worker',
-                },
+            'messages' => $messages->map(fn (ChatMessage $message) => (new ChatLineResource($message, $model->poster_id))->resolve($request) + [
                 'pairing' => $workers->get($message->worker_id),
-                'body' => $message->type === ChatMessageType::Image ? null : $message->body,
-                'image' => $message->type === ChatMessageType::Image,
-                'flagged' => $message->flagged,
-                'created_at' => $message->created_at->toIso8601ZuluString(),
             ])->values()->all(),
         ]);
     }

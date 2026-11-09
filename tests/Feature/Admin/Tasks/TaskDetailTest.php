@@ -13,7 +13,7 @@ use Tests\Support\WorkFixtures as W;
 | and landmark, for every staff role —, poster, worker, applications,
 | dispute, ledger — owner and admin only, each group with its legs —,
 | can_remove, own_account) and Admin/Tasks/Chat at /admin/tasks/{ulid}/chat
-| (prop messages [{ulid, from, body, flagged, created_at}]). The chat is
+| (prop messages [{ulid, side, body, flagged, created_at}]). The chat is
 | readable only while a dispute or a report on the task or one of its
 | messages is open, or within 30 days after a ruling; each opening writes a
 | sensitive_view log. The staff member's own task is refused like any other

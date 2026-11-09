@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\ChatMessageType;
 use App\Enums\ReportStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ModerationReasonRequest;
+use App\Http\Resources\Admin\ChatLineResource;
 use App\Http\Resources\Admin\ReportResource;
 use App\Models\AdminUser;
 use App\Models\ChatMessage;
@@ -272,7 +272,7 @@ class ReportController extends Controller
             $target instanceof ChatMessage => [
                 'ulid' => $target->ulid,
                 'task' => $task($target->task),
-                'message' => $this->chatLine($target, $target->task),
+                'message' => (new ChatLineResource($target, $target->task->poster_id))->resolve(),
                 'context' => $showContext ? $this->chatContext($target) : null,
             ],
             $target instanceof Rating => [
@@ -303,27 +303,8 @@ class ReportController extends Controller
         $after = $thread()->where('id', '>', $message->id)->orderBy('id')->limit(self::CHAT_CONTEXT)->get();
 
         return $before->push($message)->concat($after)
-            ->map(fn (ChatMessage $line) => $this->chatLine($line, $message->task) + ['reported' => $line->id === $message->id])
+            ->map(fn (ChatMessage $line) => (new ChatLineResource($line, $message->task->poster_id))->resolve() + ['reported' => $line->id === $message->id])
             ->values()
             ->all();
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function chatLine(ChatMessage $message, Task $task): array
-    {
-        return [
-            'ulid' => $message->ulid,
-            'side' => match (true) {
-                $message->sender_id === null => 'system',
-                $message->sender_id === $task->poster_id => 'poster',
-                default => 'worker',
-            },
-            'body' => $message->type === ChatMessageType::Image ? null : $message->body,
-            'image' => $message->type === ChatMessageType::Image,
-            'flagged' => $message->flagged,
-            'created_at' => $message->created_at->toIso8601ZuluString(),
-        ];
     }
 }
