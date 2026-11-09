@@ -7,6 +7,7 @@ import Badge from '../../Components/Badge.vue';
 const props = defineProps({
     stats: { type: Object, required: true },
     queues: { type: Object, required: true },
+    paymentsLive: { type: Boolean, default: false },
 });
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
@@ -22,8 +23,8 @@ const cards = computed(() => {
     if ('escrow_points' in props.stats) {
         list.push(
             { label: 'Points in escrow', value: peso.format(props.stats.escrow_points) },
-            { label: 'Cash-ins today · payments not live', value: peso.format(props.stats.cash_ins_today), off: true },
-            { label: 'Cash-outs today · payments not live', value: peso.format(props.stats.cash_outs_today), off: true },
+            { label: props.paymentsLive ? 'Cash-ins today' : 'Cash-ins today · payments not live', value: peso.format(props.stats.cash_ins_today), off: !props.paymentsLive },
+            { label: props.paymentsLive ? 'Cash-outs today' : 'Cash-outs today · payments not live', value: peso.format(props.stats.cash_outs_today), off: !props.paymentsLive },
         );
     }
 

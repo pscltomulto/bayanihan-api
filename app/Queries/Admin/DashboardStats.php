@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * The dashboard numbers (plan task 4), cached for a minute. "Today" is the
  * Manila day. Money numbers are always computed; the controller drops them
- * for roles without money.view.
+ * for roles without money.view. Cash-ins and cash-outs stay 0 until
+ * payments are live (Phase 9).
  *
  * @phpstan-type Queue array{count: int, oldest_at: string|null, overdue: int, url: string}
  * @phpstan-type Stats array{
@@ -89,6 +90,7 @@ class DashboardStats
             [CashOutStatus::Paid->value, ...$day, CashOutStatus::Failed->value, CashOutStatus::Failed->value, CashOutStatus::Failed->value, $day[0]],
         )->first();
 
+        $paymentsLive = (bool) config('bayanihan.payments_live');
         $reportOldest = array_filter([$reportTargets->oldest_at ?? null, $held->oldest_at ?? null]);
 
         return [
@@ -97,8 +99,8 @@ class DashboardStats
                 'tasks_completed_today' => (int) ($tasks->completed ?? 0),
                 'tasks_disputed_today' => (int) ($disputes->opened_today ?? 0),
                 'escrow_points' => (int) DB::table('wallets')->sum('locked'),
-                'cash_ins_today' => (int) DB::table('cash_ins')->where('status', CashInStatus::Paid->value)->where('paid_at', '>=', $day[0])->where('paid_at', '<', $day[1])->sum('points'),
-                'cash_outs_today' => (int) ($cashOuts->paid_today ?? 0),
+                'cash_ins_today' => $paymentsLive ? (int) DB::table('cash_ins')->where('status', CashInStatus::Paid->value)->where('paid_at', '>=', $day[0])->where('paid_at', '<', $day[1])->sum('points') : 0,
+                'cash_outs_today' => $paymentsLive ? (int) ($cashOuts->paid_today ?? 0) : 0,
             ],
             'queues' => [
                 'verifications' => self::queue((int) ($verifications->waiting ?? 0), $verifications->oldest_at ?? null, (int) ($verifications->overdue ?? 0), '/admin/verifications'),

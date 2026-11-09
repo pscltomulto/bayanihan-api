@@ -20,6 +20,6 @@ class DashboardController extends Controller
             $data['queues'] = Arr::except($data['queues'], ['failed_payouts']);
         }
 
-        return Inertia::render('Admin/Dashboard', $data);
+        return Inertia::render('Admin/Dashboard', [...$data, 'paymentsLive' => (bool) config('bayanihan.payments_live')]);
     }
 }

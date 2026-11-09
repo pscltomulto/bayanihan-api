@@ -78,6 +78,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Payments live
+    |--------------------------------------------------------------------------
+    |
+    | False until a real payment provider is wired (Phase 9). While false the
+    | console shows today's cash-ins and cash-outs as 0, "Payments not live".
+    |
+    */
+
+    'payments_live' => (bool) env('PAYMENTS_LIVE', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Trusted proxies
     |--------------------------------------------------------------------------
     |
