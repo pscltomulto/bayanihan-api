@@ -5,12 +5,14 @@ use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DisputeController;
 use App\Http\Controllers\Admin\DisputePhotoController;
+use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\VerificationController;
 use App\Http\Controllers\Admin\VerificationImageController;
 use App\Http\Middleware\EndIdleAdminSession;
 use App\Http\Middleware\EnsureAdminActive;
 use App\Http\Middleware\HandleAdminInertiaRequests;
 use App\Http\Middleware\RequireTwoFactor;
+use App\Services\ReportService;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -54,6 +56,20 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
                 Route::get('{dispute}', [DisputeController::class, 'show'])->name('show');
                 Route::get('{dispute}/photos/{photo}', DisputePhotoController::class)->name('photo');
                 Route::post('{dispute}/resolve', [DisputeController::class, 'resolve'])->middleware('can:admin.disputes.resolve')->name('resolve');
+            });
+
+            Route::middleware('can:admin.reports.moderate')->group(function () {
+                Route::prefix('reports')->name('reports.')->group(function () {
+                    Route::get('/', [ReportController::class, 'index'])->name('index');
+                    Route::get('{type}/{target}', [ReportController::class, 'show'])->whereIn('type', ReportService::TYPES)->name('show');
+                    Route::post('{type}/{target}/dismiss', [ReportController::class, 'dismiss'])->whereIn('type', ReportService::TYPES)->name('dismiss');
+                });
+
+                Route::prefix('tasks')->name('tasks.')->group(function () {
+                    Route::post('{task}/hide', [ReportController::class, 'hide'])->name('hide');
+                    Route::post('{task}/restore', [ReportController::class, 'restore'])->name('restore');
+                    Route::post('{task}/approve', [ReportController::class, 'approve'])->name('approve');
+                });
             });
         });
     });
