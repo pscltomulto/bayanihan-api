@@ -110,6 +110,7 @@ Recorded during the 8a build (tasks 1–10); each refines the plan without chang
 9. **Reports racing a restore.** `ReportService` refuses a task report when the reporter could not see the task when the request began **and** still can't once the task row is locked. A report racing a staff restore either waits and lands on the restored task, or locks first and is refused (422); a report on a task that was visible when it began still lands if the task is hidden meanwhile (decision 0007 behaviour). Refused reports on hidden tasks now take the task row lock briefly; the reports endpoint stays rate-limited.
 10. **Audit log page.** `GET /admin/logs` (read-only, 50 rows a page, newest first) filters by staff, action, subject type and ulid, and a Manila date range. Owners and admins pick any staff member (by their staff id); a moderator sees only their own rows whatever the filter. No address or e-mail is sent; before and after are shown as a plain-text field diff.
 11. **One chat window constant.** `AdminGate::CHAT_DAYS_AFTER_RULING` (30) is the only copy of the "30 days after a ruling" rule.
+12. **No dismiss on a hidden task.** Dismissing the open reports on a task whose moderation is `hidden` is refused with 409 `TASK_NOT_MODERATABLE`, and the report page does not offer it: staff restore the task (which dismisses its open reports) or leave it hidden, so a hidden task always keeps its cause (fix round 1).
 
 ## Spec and doc updates (Q25)
 

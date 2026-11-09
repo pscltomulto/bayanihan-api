@@ -92,6 +92,30 @@ it('refuses to dismiss a target with no open report with REPORT_NOT_OPEN', funct
     expect(AF::state())->toBe($before);
 });
 
+it('refuses to dismiss the reports on a hidden task with TASK_NOT_MODERATABLE, so it never stays hidden with no cause', function () {
+    reportOn($this->task);
+    reportOn($this->task);
+    reportOn($this->task);
+    DB::table('tasks')->where('id', $this->task->id)->update(['report_count' => 3, 'moderation' => 'hidden']);
+    $before = AF::state();
+
+    AF::assertFlashError(AF::post($this->staff, "/admin/reports/task/{$this->task->ulid}/dismiss", ['reason' => MOD_REASON]), 'TASK_NOT_MODERATABLE');
+
+    expect(AF::state())->toBe($before)
+        ->and($this->task->fresh()->moderation)->toBe(TaskModeration::Hidden)
+        ->and(Report::query()->where('reportable_type', 'task')->where('reportable_id', $this->task->id)->where('status', 'open')->count())->toBe(3);
+});
+
+it('still dismisses the reports on a held task', function () {
+    DB::table('tasks')->where('id', $this->task->id)->update(['moderation' => 'held']);
+    $report = reportOn($this->task);
+
+    AF::assertFlashSuccess(AF::post($this->staff, "/admin/reports/task/{$this->task->ulid}/dismiss", ['reason' => MOD_REASON]));
+
+    expect($report->fresh()->status->value)->toBe('dismissed')
+        ->and($this->task->fresh()->moderation)->toBe(TaskModeration::Held);
+});
+
 it('needs a reason to dismiss', function () {
     $target = T::poster(0);
     reportOn($target);

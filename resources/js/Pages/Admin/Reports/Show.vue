@@ -53,7 +53,7 @@ const actions = computed(() => {
         }
     }
 
-    if (props.open_count > 0) {
+    if (props.open_count > 0 && !(props.type === 'task' && props.target.moderation === 'hidden')) {
         list.push({ key: 'dismiss', label: 'Dismiss reports', url: `/admin/reports/${props.type}/${props.target.ulid}/dismiss`, hint: 'Every open report on this item is closed with no action.' });
     }
 

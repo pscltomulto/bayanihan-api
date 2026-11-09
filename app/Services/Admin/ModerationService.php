@@ -42,6 +42,11 @@ class ModerationService
                 $this->gate->assertNotSelf($staff, $target);
             }
 
+            // Dismissing the reports that hid a task would leave it hidden with no cause.
+            if ($target instanceof Task && $target->moderation === TaskModeration::Hidden) {
+                throw new TaskNotModeratable;
+            }
+
             $reports = $this->openReports($type, (int) $target->getKey());
             $reports->each(fn (Report $report) => $this->gate->assertNotSelf($staff, $report));
 
