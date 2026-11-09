@@ -14,7 +14,7 @@ class SuspendUserRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:255'],
             'report_type' => ['nullable', 'string', Rule::in(ReportService::TYPES)],
             'report_target' => ['nullable', 'required_with:report_type', 'string', 'max:26'],
         ];

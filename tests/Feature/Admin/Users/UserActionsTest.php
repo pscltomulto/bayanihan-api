@@ -118,6 +118,18 @@ it('makes the suspended user\'s API writes answer 403 ACCOUNT_SUSPENDED', functi
     assertErrorShape(T::post($this->user, T::payload()), 403, 'ACCOUNT_SUSPENDED');
 });
 
+it('refuses a suspension reason longer than the 255-character column, and keeps one that fits', function () {
+    $before = AF::state();
+
+    AF::post($this->staff, userUrl($this->user, 'suspend'), ['reason' => str_repeat('a', 256)])->assertSessionHasErrors('reason');
+
+    expect(AF::state())->toBe($before);
+
+    AF::assertFlashSuccess(AF::post($this->staff, userUrl($this->user, 'suspend'), ['reason' => str_repeat('b', 255)]));
+
+    expect($this->user->fresh()->suspended_reason)->toBe(str_repeat('b', 255));
+});
+
 it('needs a reason to suspend', function () {
     AF::post($this->staff, userUrl($this->user, 'suspend'), [])->assertSessionHasErrors('reason');
 
