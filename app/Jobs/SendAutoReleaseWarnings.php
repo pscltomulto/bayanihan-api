@@ -7,7 +7,6 @@ use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskNotice;
-use App\Services\TaskService;
 use App\Support\Settings;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -62,7 +61,7 @@ class SendAutoReleaseWarnings implements ShouldQueue
 
             /** @var Carbon $releaseAt */
             $releaseAt = $task->auto_release_at;
-            $when = $releaseAt->copy()->setTimezone(TaskService::LOCAL_TIMEZONE)->format('M j, g:i A');
+            $when = $releaseAt->copy()->setTimezone((string) config('app.display_timezone'))->format('M j, g:i A');
 
             User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
                 NotificationKind::AutoReleaseSoon,

@@ -10,7 +10,6 @@ use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\Verification;
 use App\Services\Admin\AdminGate;
-use App\Services\TaskService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -104,7 +103,7 @@ class AdminLogController extends Controller
             return null;
         }
 
-        $day = Carbon::createFromFormat('!Y-m-d', $value, TaskService::LOCAL_TIMEZONE);
+        $day = Carbon::createFromFormat('!Y-m-d', $value, (string) config('app.display_timezone'));
 
         return $day instanceof Carbon && $day->toDateString() === $value ? $day : null;
     }

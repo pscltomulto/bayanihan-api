@@ -58,8 +58,6 @@ class ApplicationService
 
     public const PHOTO_MAX_SIDE = 1600;
 
-    public const LOCAL_TIMEZONE = 'Asia/Manila';
-
     public function __construct(
         private readonly ModerationFilter $moderation,
         private readonly ContactMasker $masker,
@@ -432,7 +430,7 @@ class ApplicationService
     {
         $start = Carbon::parse($value)->utc();
 
-        if ($start->lessThan($now->copy()->setTimezone(self::LOCAL_TIMEZONE)->startOfDay())) {
+        if ($start->lessThan($now->copy()->setTimezone((string) config('app.display_timezone'))->startOfDay())) {
             throw ValidationException::withMessages(['earliest_start_at' => 'The start time cannot be before today.']);
         }
 

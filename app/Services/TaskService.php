@@ -71,8 +71,6 @@ class TaskService
 
     public const WORK_DISK = 'proofs';
 
-    public const LOCAL_TIMEZONE = 'Asia/Manila';
-
     public const PROOF_NOTE_MAX = 300;
 
     public function __construct(
@@ -712,7 +710,7 @@ class TaskService
                 $this->insertWorkPhotos($task, TaskPhotoKind::Proof, $paths);
 
                 $name = $this->nameOf($worker);
-                $when = $releaseAt->copy()->setTimezone(self::LOCAL_TIMEZONE)->format('M j, g:i A');
+                $when = $releaseAt->copy()->setTimezone((string) config('app.display_timezone'))->format('M j, g:i A');
                 $this->chat->system($task, "{$name} reported the work done.");
                 User::withTrashed()->findOrFail($task->poster_id)->notify(new TaskNotice(
                     NotificationKind::ProofSubmitted, 'Work reported done', "{$name} says the work is done. Points release to {$name} on {$when} unless you confirm sooner.", $task->ulid,

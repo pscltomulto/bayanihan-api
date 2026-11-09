@@ -117,7 +117,7 @@ class DisputeService
                 DB::table('user_stats')->where('user_id', $poster->id)->update(['disputes_opened' => DB::raw('disputes_opened + 1'), 'updated_at' => $now]);
 
                 $name = $poster->display_name ?? 'Your neighbor';
-                $due = $dispute->response_due_at->copy()->setTimezone(TaskService::LOCAL_TIMEZONE)->format('M j, g:i A');
+                $due = $dispute->response_due_at->copy()->setTimezone((string) config('app.display_timezone'))->format('M j, g:i A');
                 $this->chat->system($task, "{$name} reported a problem. The points stay on hold until Bayanihan reviews it.");
                 /** @var int $workerId */
                 $workerId = $task->worker_id;
