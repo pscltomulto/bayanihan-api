@@ -300,6 +300,24 @@ it('rolls back the hide, the report changes and the log when the request fails a
     expect(AF::state())->toBe($before);
 });
 
+it('rolls back the dismissal, the restore or the approval and its log when the request fails after the log write (:dataset)', function (string $action) {
+    $target = T::poster(0);
+    match ($action) {
+        'dismiss' => reportOn($target),
+        'restore' => [reportOn($this->task), DB::table('tasks')->where('id', $this->task->id)->update(['moderation' => 'hidden'])],
+        'approve' => DB::table('tasks')->where('id', $this->task->id)->update(['moderation' => 'held']),
+    };
+    $before = AF::state();
+    AF::failAfterLog();
+
+    $response = $action === 'dismiss'
+        ? AF::post($this->staff, "/admin/reports/user/{$target->ulid}/dismiss", ['reason' => MOD_REASON])
+        : moderate($this->staff, $this->task, $action);
+
+    $response->assertStatus(500);
+    expect(AF::state())->toBe($before);
+})->with(['dismiss', 'restore', 'approve']);
+
 it('writes nothing for a staff member without 2FA or an inactive one', function () {
     $before = AF::state();
 

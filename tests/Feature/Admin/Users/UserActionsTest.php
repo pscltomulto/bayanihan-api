@@ -342,3 +342,21 @@ it('writes nothing for a staff member without 2FA or an inactive one', function 
 
     expect(AF::state())->toBe($before);
 });
+
+it('rolls back the warning, the note or the reinstatement and its log when the request fails after the log write (:dataset)', function (string $action, array $body) {
+    W::devices($this->user, 1);
+    if ($action === 'reinstate') {
+        $this->user->forceFill(['status' => UserStatus::Suspended, 'suspended_reason' => 'Scam'])->save();
+    }
+    $before = AF::state();
+    AF::failAfterLog();
+
+    AF::post($this->staff, userUrl($this->user, $action), $body)->assertStatus(500);
+
+    expect(AF::state())->toBe($before)
+        ->and(W::pushKinds($this->user))->toBe([]);
+})->with([
+    'warn' => ['warn', ['message' => WARNING]],
+    'note' => ['notes', ['note' => 'Called about the delay.']],
+    'reinstate' => ['reinstate', ['reason' => 'Appeal accepted']],
+]);
