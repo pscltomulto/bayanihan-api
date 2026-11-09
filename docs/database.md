@@ -121,6 +121,7 @@ Only needed if the API sends its own SMS codes instead of using Firebase Auth fo
 | `reviewed_by` | FK → admin_users | Yes | |
 | `reviewed_at` | TIMESTAMP | Yes | |
 | `images_purged_at` | TIMESTAMP | Yes | Reviewed + 90 days |
+| `revoked_at` | TIMESTAMP | Yes | Set on the approved row when staff reset the user's tier (2 → 1); the row stays `approved` for history but no longer counts, so the user can submit a new ID |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
 Indexes: (`status`, `created_at`) for the admin queue; `user_id`.

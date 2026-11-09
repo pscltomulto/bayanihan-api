@@ -91,7 +91,7 @@ function expectedSchema(): array
         'verifications' => $table([
             'id' => $big, 'user_id' => $big, 'id_type' => 'varchar(32)', 'id_image_path' => 'varchar(255)?',
             'selfie_path' => 'varchar(255)?', 'status' => 'varchar(32)', 'reject_reason' => 'varchar(32)?',
-            'reviewed_by' => $bigN, 'reviewed_at' => $tsN, 'images_purged_at' => $tsN,
+            'reviewed_by' => $bigN, 'reviewed_at' => $tsN, 'images_purged_at' => $tsN, 'revoked_at' => $tsN,
             ...$createdUpdated,
         ], index: [['status', 'created_at'], ['user_id']]),
 

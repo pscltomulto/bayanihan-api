@@ -10,6 +10,7 @@ use App\Enums\ReportAction;
 use App\Enums\TaskStatus;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
+use App\Enums\VerificationStatus;
 use App\Exceptions\Domain\AccountClosed;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Models\AdminUser;
@@ -18,6 +19,7 @@ use App\Models\ChatMessage;
 use App\Models\Rating;
 use App\Models\Task;
 use App\Models\User;
+use App\Models\Verification;
 use App\Notifications\AccountNotice;
 use App\Services\ApplicationService;
 use App\Services\ReportService;
@@ -137,6 +139,9 @@ class UserAdminService
             if ($user->tier !== Tier::IdVerified) {
                 throw new InvalidTransition((string) $user->tier->value, 'Only an ID-verified (tier 2) account can be reset to tier 1.');
             }
+
+            $approved = Verification::query()->where('user_id', $user->id)->where('status', VerificationStatus::Approved)->whereNull('revoked_at')->orderBy('id')->lockForUpdate()->pluck('id');
+            Verification::query()->whereKey($approved->all())->update(['revoked_at' => now(), 'updated_at' => now()]);
 
             $user->forceFill(['tier' => Tier::ProfileComplete])->save();
             $this->logger->write($staff, AdminAction::UserTierReset, $user, $reason, ['tier' => Tier::IdVerified->value], ['tier' => Tier::ProfileComplete->value]);

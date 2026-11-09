@@ -447,7 +447,7 @@ final class AdminFixtures
             'reports' => $rows('reports', ['id', 'status', 'action_taken', 'reviewed_by']),
             'users' => $rows('users', ['id', 'status', 'tier', 'suspended_reason', 'legal_name']),
             'stats' => DB::table('user_stats')->orderBy('user_id')->get()->map(fn (object $r) => (array) $r)->all(),
-            'verifications' => $rows('verifications', ['id', 'status', 'reject_reason', 'reviewed_by']),
+            'verifications' => $rows('verifications', ['id', 'status', 'reject_reason', 'reviewed_by', 'revoked_at']),
             'applications' => $rows('applications', ['id', 'status']),
         ];
     }

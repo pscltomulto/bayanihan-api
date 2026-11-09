@@ -15,7 +15,6 @@ use App\Exceptions\Domain\AlreadyVerified;
 use App\Exceptions\Domain\TierTooLow;
 use App\Exceptions\Domain\VerificationNotPending;
 use App\Exceptions\Domain\VerificationPending;
-use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\Verification;
@@ -230,7 +229,7 @@ class VerificationService
     {
         $statuses = $user->verifications()->pluck('status');
 
-        if ($user->tier === Tier::IdVerified || $this->hasApprovalSinceTierReset($user)) {
+        if ($user->tier === Tier::IdVerified || $this->hasCurrentApproval($user)) {
             throw new AlreadyVerified;
         }
 
@@ -245,20 +244,11 @@ class VerificationService
 
     /**
      * A tier reset keeps the old approved row for history (decision 0008,
-     * Q12), so only an approval reviewed after the latest reset still counts.
+     * Q12) and marks it revoked, so only an unrevoked approval still counts.
      */
-    private function hasApprovalSinceTierReset(User $user): bool
+    private function hasCurrentApproval(User $user): bool
     {
-        $resetAt = AdminLog::query()
-            ->where('subject_type', $user->getMorphClass())
-            ->where('subject_id', $user->id)
-            ->where('action', AdminAction::UserTierReset)
-            ->max('created_at');
-
-        return $user->verifications()
-            ->where('status', VerificationStatus::Approved)
-            ->when($resetAt !== null, fn ($query) => $query->where('reviewed_at', '>', $resetAt))
-            ->exists();
+        return $user->verifications()->where('status', VerificationStatus::Approved)->whereNull('revoked_at')->exists();
     }
 
     private function store(User $user, UploadedFile $image, string $field): string

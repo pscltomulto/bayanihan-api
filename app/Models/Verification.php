@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $reviewed_by
  * @property Carbon|null $reviewed_at
  * @property Carbon|null $images_purged_at
+ * @property Carbon|null $revoked_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -47,6 +48,7 @@ class Verification extends Model
             'reject_reason' => VerificationRejectReason::class,
             'reviewed_at' => 'datetime',
             'images_purged_at' => 'datetime',
+            'revoked_at' => 'datetime',
         ];
     }
 

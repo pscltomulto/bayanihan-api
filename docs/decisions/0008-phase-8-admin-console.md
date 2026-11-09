@@ -88,7 +88,7 @@ The staff member's own `admin_users` row is never locked. Users row → task row
 
 ## Schema, enums and settings
 
-- 8a: `admin_users.two_factor_confirmed_at` and `admin_users.password_changed_at` (TIMESTAMP NULL).
+- 8a: `admin_users.two_factor_confirmed_at` and `admin_users.password_changed_at` (TIMESTAMP NULL); `verifications.revoked_at` (TIMESTAMP NULL, fix round 1, build decision 5).
 - New `admin_logs.action` values (VARCHAR(32), no migration): `task_approve`, `task_remove`, `user_tier_reset`, `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `sensitive_view`.
 - New notification kind `account_warning`.
 - New domain exceptions: `AdminSelfAction` (403 `ADMIN_SELF_ACTION`), `DisputeNotReady` (409 `DISPUTE_NOT_READY`, `errors.response_due_at`), `InvalidSplit` (422 `INVALID_SPLIT`), `ReportNotOpen` (409 `REPORT_NOT_OPEN`), `TaskNotModeratable` (409 `TASK_NOT_MODERATABLE`), `LastOwner` (409 `LAST_OWNER`).
@@ -103,7 +103,7 @@ Recorded during the 8a build (tasks 1–10); each refines the plan without chang
 2. **Dispute ruling lock order.** `DisputeService::resolve` locks the task, then the dispute, then writes `user_stats` (`disputes_lost`, the completion counters) before `WalletService` locks the wallets: stats before wallets, as in the lock order above.
 3. **Ruling replay.** A repeat ruling is answered as done (a replay, nothing written) only when the same staff member sends the same outcome and the same `worker_share`; anything else on a resolved dispute is 409 `DISPUTE_RESOLVED`.
 4. **Sensitive views per photo.** The dispute page writes one `sensitive_view` when opened, and each dispute photo and each task photo opened writes its own. The task page itself (which shows the exact pin to staff) writes none; the owner may still ask for one.
-5. **Tier reset and resubmission.** A reset keeps the old approved verification. `VerificationService` counts an approval only when it was reviewed after the user's latest `user_tier_reset` log row, so a reset user can submit a new ID (Q12).
+5. **Tier reset and resubmission.** A reset keeps the old approved verification and sets its new `verifications.revoked_at` column in the same transaction (users row, then the verification rows). `VerificationService` counts only an approval with `revoked_at` null, so a reset user can submit a new ID (Q12). The audit log is not read for this (fix round 1: replaces the earlier `user_tier_reset` log lookup).
 6. **Console refusals.** Only `ADMIN_SELF_ACTION` among the domain exceptions renders the `Admin/Error` page; every other domain refusal, including ones the API answers 403 (such as `ACCOUNT_CLOSED`), redirects back with `flash.error = {code, message}`. Role refusals stay a 403 `FORBIDDEN` page.
 7. **Task photo route.** Start and proof photos are streamed by `GET /admin/tasks/{ulid}/photos/{before|proof}-{sort}` (not in the plan's route list), with the same no-store headers as ID images.
 8. **Chat transcript.** The staff transcript covers every pairing's thread on the task (each message carries its worker's name) and shows the newest 1,000 messages.

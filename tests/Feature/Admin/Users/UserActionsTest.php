@@ -197,6 +197,47 @@ it('resets tier 2 to 1, keeps the approved verification, and lets the user submi
     ])->assertCreated();
 });
 
+it('marks the approved verification revoked when resetting the tier, keeping it approved for history', function () {
+    $approved = Verification::factory()->for($this->user)->create(['status' => 'approved', 'reviewed_at' => now()->subMonth()]);
+    $rejected = Verification::factory()->for($this->user)->create(['status' => 'rejected', 'reject_reason' => 'blurry', 'reviewed_at' => now()->subMonths(2)]);
+
+    AF::assertFlashSuccess(AF::post($this->staff, userUrl($this->user, 'reset-tier'), ['reason' => 'ID photo was of someone else']));
+
+    $revokedAt = DB::table('verifications')->where('id', $approved->id)->value('revoked_at');
+    expect($revokedAt)->not->toBeNull()
+        ->and($approved->fresh()->status->value)->toBe('approved')
+        ->and(DB::table('verifications')->where('id', $rejected->id)->value('revoked_at'))->toBeNull();
+});
+
+it('counts an approval as current until a reset revokes it, whatever the audit log says', function () {
+    $approved = Verification::factory()->for($this->user)->create(['status' => 'approved', 'reviewed_at' => now()->subMonth()]);
+    $this->user->forceFill(['tier' => Tier::ProfileComplete])->save();
+    DB::table('admin_logs')->insert([
+        'admin_user_id' => $this->staff->id, 'role' => 'admin', 'action' => 'user_tier_reset', 'subject_type' => $this->user->getMorphClass(),
+        'subject_id' => $this->user->id, 'reason' => 'Written by hand', 'ip' => '127.0.0.1', 'created_at' => now(),
+    ]);
+    $submit = fn () => W::multipart($this->user, '/api/v1/me/verification', [
+        'id_type' => 'philsys', 'id_image' => ImageFixtures::fakeJpeg(400, 300, 'id.jpg'), 'selfie' => ImageFixtures::fakeJpeg(300, 300, 'selfie.jpg'),
+    ]);
+
+    $submit()->assertStatus(409)->assertJsonPath('code', 'ALREADY_VERIFIED');
+
+    DB::table('verifications')->where('id', $approved->id)->update(['revoked_at' => now()]);
+
+    $submit()->assertCreated();
+});
+
+it('rolls back the tier reset and the revocation when the request fails after the log write', function () {
+    $approved = Verification::factory()->for($this->user)->create(['status' => 'approved', 'reviewed_at' => now()->subMonth()]);
+    $before = AF::state();
+    AF::failAfterLog();
+
+    AF::post($this->staff, userUrl($this->user, 'reset-tier'), ['reason' => 'ID photo was of someone else'])->assertStatus(500);
+
+    expect(AF::state())->toBe($before)
+        ->and(DB::table('verifications')->where('id', $approved->id)->value('revoked_at'))->toBeNull();
+});
+
 it('refuses to reset a user who is not tier 2', function () {
     $tier1 = T::poster(0, 1);
     $before = AF::state();
