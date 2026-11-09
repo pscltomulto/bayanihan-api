@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DisputeController;
 use App\Http\Controllers\Admin\DisputePhotoController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VerificationController;
 use App\Http\Controllers\Admin\VerificationImageController;
 use App\Http\Middleware\EndIdleAdminSession;
@@ -70,6 +71,16 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
                     Route::post('{task}/restore', [ReportController::class, 'restore'])->name('restore');
                     Route::post('{task}/approve', [ReportController::class, 'approve'])->name('approve');
                 });
+            });
+
+            Route::middleware('can:admin.users.view')->prefix('users')->name('users.')->group(function () {
+                Route::get('/', [UserController::class, 'index'])->name('index');
+                Route::get('{user}', [UserController::class, 'show'])->name('show');
+                Route::post('{user}/warn', [UserController::class, 'warn'])->middleware('can:admin.users.warn')->name('warn');
+                Route::post('{user}/suspend', [UserController::class, 'suspend'])->middleware('can:admin.users.suspend')->name('suspend');
+                Route::post('{user}/reinstate', [UserController::class, 'reinstate'])->middleware('can:admin.users.suspend')->name('reinstate');
+                Route::post('{user}/reset-tier', [UserController::class, 'resetTier'])->middleware('can:admin.users.reset_tier')->name('reset-tier');
+                Route::post('{user}/notes', [UserController::class, 'note'])->middleware('can:admin.users.note')->name('notes');
             });
         });
     });

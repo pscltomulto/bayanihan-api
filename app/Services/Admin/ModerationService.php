@@ -92,6 +92,21 @@ class ModerationService
     }
 
     /**
+     * Mark the open reports on one target actioned, for a warn or suspend
+     * taken from the report page (Q16). Runs in the caller's transaction,
+     * after its users and task locks. Only reports naming $reportedUserId
+     * are closed, so acting on one user never closes reports about another.
+     */
+    public function closeReports(AdminUser $staff, string $type, int $targetId, int $reportedUserId, ReportAction $action): int
+    {
+        $reports = $this->openReports($type, $targetId)->where('reported_user_id', $reportedUserId)->values();
+        $reports->each(fn (Report $report) => $this->gate->assertNotSelf($staff, $report));
+        $this->close($staff, $reports, ReportStatus::Actioned, $action);
+
+        return $reports->count();
+    }
+
+    /**
      * @param  list<TaskModeration>  $from
      */
     private function hide(AdminUser $staff, Task $task, string $reason, array $from): Task

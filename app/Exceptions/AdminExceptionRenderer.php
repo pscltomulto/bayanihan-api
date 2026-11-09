@@ -2,6 +2,7 @@
 
 namespace App\Exceptions;
 
+use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\DomainException;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -11,8 +12,9 @@ use Throwable;
 
 /**
  * The console never answers JSON (decision 0008). A domain refusal goes back
- * to the page with flash.error = {code, message}; a 403 domain refusal
- * (ADMIN_SELF_ACTION) and the listed HTTP errors render the Admin/Error page.
+ * to the page with flash.error = {code, message} (ACCOUNT_CLOSED included,
+ * though the API answers it 403); ADMIN_SELF_ACTION and the listed HTTP
+ * errors render the Admin/Error page.
  * Validation, sign-in redirects and server errors keep Laravel's handling.
  */
 class AdminExceptionRenderer
@@ -31,7 +33,7 @@ class AdminExceptionRenderer
         }
 
         if ($e instanceof DomainException) {
-            if ($e->status() === 403) {
+            if ($e instanceof AdminSelfAction) {
                 return $this->errorPage($request, 403, $e->errorCode(), $e->getMessage());
             }
 

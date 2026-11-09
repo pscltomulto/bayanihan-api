@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import { Link, useForm, usePage } from '@inertiajs/vue3';
 import AdminLayout from '../../../Layouts/AdminLayout.vue';
 import Badge from '../../../Components/Badge.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
@@ -18,6 +18,8 @@ const props = defineProps({
 const titles = { task: 'Reported task', user: 'Reported user', chat_message: 'Reported chat message', rating: 'Reported rating' };
 const heldTask = computed(() => props.type === 'task' && props.target.moderation === 'held');
 const title = computed(() => (heldTask.value ? 'Held task' : titles[props.type]));
+
+const abilities = computed(() => usePage().props.auth?.staff?.abilities ?? []);
 
 const actions = computed(() => {
     if (props.own_account) {
@@ -39,6 +41,18 @@ const actions = computed(() => {
         }
     }
 
+    if (props.type === 'user' && props.target.status !== 'closed') {
+        const user = `/admin/users/${props.target.ulid}`;
+
+        if (abilities.value.includes('users.warn')) {
+            list.push({ key: 'warn', label: 'Warn user', url: `${user}/warn`, field: 'message', fieldLabel: 'Message to the user (up to 300 characters, plain text)', hint: 'The user gets an in-app notice and a push with your message. Open reports on this user are marked warned.' });
+        }
+
+        if (props.target.status === 'active' && abilities.value.includes('users.suspend')) {
+            list.push({ key: 'suspend', label: 'Suspend user', url: `${user}/suspend`, danger: true, hint: 'Their open tasks are removed and refunded and their pending applications withdrawn. Tasks already assigned stay as they are — check them on the user page. Open reports on this user are marked suspended.' });
+        }
+    }
+
     if (props.open_count > 0) {
         list.push({ key: 'dismiss', label: 'Dismiss reports', url: `/admin/reports/${props.type}/${props.target.ulid}/dismiss`, hint: 'Every open report on this item is closed with no action.' });
     }
@@ -46,12 +60,15 @@ const actions = computed(() => {
     return list;
 });
 
-const form = useForm({ reason: '' });
+const form = useForm({});
 const pending = ref(null);
+const pendingField = computed(() => pending.value?.field ?? 'reason');
 
-function run(reason) {
-    form.reason = reason;
-    form.post(pending.value.url, { preserveScroll: true, onFinish: () => (pending.value = null) });
+function run(text) {
+    const userAction = pending.value.key === 'warn' || pending.value.key === 'suspend';
+    const payload = { [pendingField.value]: text, ...(userAction ? { report_type: props.type, report_target: props.target.ulid } : {}) };
+
+    form.transform(() => payload).post(pending.value.url, { preserveScroll: true, onSuccess: () => (pending.value = null) });
 }
 
 const statusTone = { open: 'amber', dismissed: 'grey', actioned: 'green' };
@@ -109,6 +126,7 @@ const statusTone = { open: 'amber', dismissed: 'grey', actioned: 'green' };
                             <dt class="text-muted">Reports received</dt>
                             <dd>{{ target.reports_received ?? 0 }}</dd>
                         </dl>
+                        <Link :href="`/admin/users/${target.ulid}`" class="mt-3 inline-block text-sm font-semibold text-brand hover:underline">Open the user page</Link>
                     </template>
 
                     <template v-else-if="type === 'chat_message'">
@@ -181,10 +199,10 @@ const statusTone = { open: 'amber', dismissed: 'grey', actioned: 'green' };
             :title="pending ? `${pending.label}?` : ''"
             :confirm-label="pending?.label ?? 'Confirm'"
             :danger="pending?.danger ?? false"
-            reason-label="Reason (kept in the audit log)"
+            :reason-label="pending?.fieldLabel ?? 'Reason (kept in the audit log)'"
             reason-required
             :processing="form.processing"
-            :error="form.errors.reason"
+            :error="form.errors[pendingField]"
             @confirm="run"
             @cancel="pending = null"
         >

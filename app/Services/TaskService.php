@@ -444,6 +444,43 @@ class TaskService
     }
 
     /**
+     * Staff take an open task (held and hidden included) down: cancelled as
+     * admin_removed with the whole escrow refunded and the applicants still
+     * waiting told; no standing change (decision 0008, Q9 and Q11). Runs in
+     * the caller's transaction, which writes the admin log, after its users
+     * row lock.
+     */
+    public function removeOpen(Task $task): Task
+    {
+        $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+        if ($task->status !== TaskStatus::Open) {
+            throw new InvalidTransition($task->status->value, 'Only an open task can be removed; an assigned one goes through a dispute.');
+        }
+
+        $now = now();
+        $this->guardedUpdate($task, TaskStatus::Open, [
+            'status' => TaskStatus::Cancelled,
+            'cancel_reason' => TaskCancelReason::AdminRemoved,
+            'cancelled_at' => $now,
+            'applications_open' => false,
+            'applicant_count' => 0,
+            'shortlist_count' => 0,
+        ]);
+
+        $applications = Application::query()->where('task_id', $task->id)->orderBy('id')->lockForUpdate()->get();
+        $waiting = $applications->filter(fn (Application $a) => in_array($a->status, [ApplicationStatus::Pending, ApplicationStatus::NotSelected], true));
+        Application::query()->whereIn('id', $waiting->pluck('id'))->update(['status' => ApplicationStatus::Expired, 'decided_at' => $now, 'updated_at' => $now]);
+
+        $this->wallets->refundPoster($task);
+
+        $notice = new TaskNotice(NotificationKind::Cancelled, 'Task cancelled', "\"{$task->title}\" was removed by Bayanihan staff.", $task->ulid);
+        User::query()->whereIn('id', $waiting->pluck('worker_id'))->get()->each->notify($notice);
+
+        return $task->refresh();
+    }
+
+    /**
      * The accepted worker drops out before starting (decision 0005 #1, #2).
      * The task reopens with the not-selected applicants back in the running,
      * at most limits.max_reopens times; the dropout after that cancels the

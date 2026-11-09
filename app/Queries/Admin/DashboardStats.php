@@ -111,7 +111,7 @@ class DashboardStats
                     (int) ($reportTargets->overdue ?? 0) + (int) ($held->overdue ?? 0),
                     '/admin/reports',
                 ),
-                'low_standing' => self::queue($lowStanding, null, 0, '/admin/users?standing=low'),
+                'low_standing' => self::queue($lowStanding, null, 0, '/admin/users?low_standing=1'),
                 'failed_payouts' => self::queue((int) ($cashOuts->failed ?? 0), $cashOuts->failed_oldest_at ?? null, (int) ($cashOuts->failed_overdue ?? 0), '/admin/cash-outs?status=failed'),
             ],
         ];
