@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddAdminSecurityHeaders;
 use App\Http\Middleware\EndIdleAdminSession;
 use App\Http\Middleware\EnsureAdminActive;
 use App\Http\Middleware\HandleAdminInertiaRequests;
@@ -13,7 +14,7 @@ use Laravel\Fortify\Features;
 
 return [
     'guard' => 'admin',
-    'middleware' => ['web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class],
+    'middleware' => [AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class],
     'auth_middleware' => 'auth',
     'passwords' => 'admin_users',
     'username' => 'email',

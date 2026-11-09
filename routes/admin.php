@@ -20,6 +20,7 @@ use App\Http\Middleware\HandleAdminInertiaRequests;
 use App\Http\Middleware\RequireTwoFactor;
 use App\Services\ReportService;
 use Illuminate\Support\Facades\Route;
+use Laravel\Fortify\Http\Controllers\ConfirmablePasswordController;
 
 /*
 | Fortify (config/fortify.php) takes the sign-in, challenge and password
@@ -38,6 +39,8 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
         });
 
         Route::get('user/confirm-password', [AuthPageController::class, 'confirmPassword'])->middleware('auth:admin')->name('password.confirm');
+        // Replaces Fortify's own POST route (same URI and name, registered later) to add a limiter Fortify doesn't offer.
+        Route::post('user/confirm-password', [ConfirmablePasswordController::class, 'store'])->middleware(['auth:admin', 'throttle:admin-confirm-password'])->name('password.confirm.store');
     });
 
 Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'auth:admin'])

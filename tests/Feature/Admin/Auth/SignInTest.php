@@ -134,6 +134,22 @@ it('answers 429 to the sixth sign-in attempt in a minute for the same email', fu
     expect(AF::signedInId())->toBeNull();
 });
 
+it('answers 429 to the 21st sign-in attempt in an hour for one email, from any address', function () {
+    $staff = AF::staff('admin');
+
+    foreach (range(1, 20) as $attempt) {
+        test()->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$attempt}"]);
+        expect(loginWith($staff->email, 'wrong-'.$attempt)->status())->not->toBe(429, "attempt {$attempt}");
+    }
+
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.1.1']);
+    loginWith($staff->email, AF::PASSWORD)->assertStatus(429);
+    expect(AF::signedInId())->toBeNull();
+
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.1.2']);
+    loginWith(AF::staff('admin')->email, AF::PASSWORD)->assertRedirect('/admin/two-factor-challenge');
+});
+
 it('keeps the sign-in limit per email: another staff member can still sign in', function () {
     $staff = AF::staff('admin');
     $other = AF::staff('admin');

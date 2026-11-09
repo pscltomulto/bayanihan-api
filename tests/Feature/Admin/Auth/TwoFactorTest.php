@@ -81,6 +81,44 @@ it('answers 429 to the sixth 2FA attempt in a minute', function () {
     expect(AF::signedInId())->toBeNull();
 });
 
+it('answers 429 to the 21st 2FA attempt in a day, even spread over minutes', function () {
+    $staff = AF::staff('admin');
+    passwordStep($staff);
+
+    foreach (range(1, 20) as $attempt) {
+        if ($attempt % 5 === 1 && $attempt > 1) {
+            $this->travel(2)->minutes();
+        }
+
+        expect(challenge(['code' => AF::wrongTotp($staff)])->status())->not->toBe(429, "attempt {$attempt}");
+    }
+
+    $this->travel(2)->minutes();
+    challenge(['code' => AF::totp($staff)])->assertStatus(429);
+    expect(AF::signedInId())->toBeNull();
+});
+
+it('answers 429 to the sixth password confirmation in a minute', function () {
+    $staff = AF::staff('admin', twoFactor: false);
+
+    foreach (range(1, 5) as $attempt) {
+        AF::actingAs($staff);
+        expect(AF::post(null, '/admin/user/confirm-password', ['password' => 'wrong-'.$attempt], '/admin/user/confirm-password')->status())->not->toBe(429, "attempt {$attempt}");
+    }
+
+    AF::post(null, '/admin/user/confirm-password', ['password' => AF::PASSWORD], '/admin/user/confirm-password')->assertStatus(429);
+    expect(session('auth.password_confirmed_at'))->toBeNull();
+});
+
+it('confirms the password through the throttled route', function () {
+    $staff = AF::staff('admin', twoFactor: false);
+
+    AF::post($staff, '/admin/user/confirm-password', ['password' => AF::PASSWORD], '/admin/user/confirm-password')->assertRedirect();
+
+    expect(session('auth.password_confirmed_at'))->not->toBeNull()
+        ->and(collect(app('router')->getRoutes()->getRoutes())->filter(fn ($route) => $route->uri() === 'admin/user/confirm-password' && in_array('POST', $route->methods(), true))->count())->toBe(1);
+});
+
 it('redirects a staff member without 2FA from every console page to the setup page (:dataset)', function (string $uri) {
     $staff = AF::staff('owner', twoFactor: false);
 
