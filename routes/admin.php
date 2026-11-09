@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminLogController;
 use App\Http\Controllers\Admin\Auth\AuthPageController;
 use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -92,5 +93,7 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
                 Route::post('{user}/reset-tier', [UserController::class, 'resetTier'])->middleware('can:admin.users.reset_tier')->name('reset-tier');
                 Route::post('{user}/notes', [UserController::class, 'note'])->middleware('can:admin.users.note')->name('notes');
             });
+
+            Route::get('logs', [AdminLogController::class, 'index'])->middleware('can:admin.logs.view')->name('logs.index');
         });
     });
