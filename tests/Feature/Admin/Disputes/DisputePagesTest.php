@@ -147,3 +147,36 @@ it('answers 404 for a photo of another dispute', function () {
 it('answers 404 for an unknown dispute', function () {
     AF::get(AF::staff('admin'), '/admin/disputes/01JBF6Q2M8R4T6V8X0Z2B4D6F8')->assertNotFound();
 });
+
+// --- chat on the dispute page --------------------------------------------------------
+
+it('shows the pairing\'s chat on the dispute page with each line\'s side', function () {
+    W::chat($this->task, $this->poster, 'Nasaan ka na po?');
+    W::chat($this->task, $this->worker, 'Papunta na po.', ['flagged' => true]);
+    W::chat($this->task, null, 'Nagsimula na ang trabaho.');
+    W::chat($this->task, $this->worker, null, ['type' => 'image', 'image_path' => 'chat/x.jpg']);
+
+    $chat = AF::props(AF::get(AF::staff('moderator'), "/admin/disputes/{$this->dispute->ulid}"))['chat'];
+
+    expect(array_column($chat, 'side'))->toBe(['poster', 'worker', 'system', 'worker'])
+        ->and(array_column($chat, 'flagged'))->toBe([false, true, false, false])
+        ->and(array_column($chat, 'image'))->toBe([false, false, false, true])
+        ->and($chat[3]['body'])->toBeNull()
+        ->and(AF::propsJson(AF::get(AF::staff('moderator'), "/admin/disputes/{$this->dispute->ulid}")))->not->toContain('chat/x.jpg');
+});
+
+it('uses the console chat window on the dispute page: 30 days after a ruling, longer while a report is open', function () {
+    W::chat($this->task, $this->poster, 'Salamat po!');
+    $this->dispute->forceFill(['status' => 'resolved', 'outcome' => 'release_worker'])->save();
+    $staff = AF::staff('admin');
+    $chat = fn () => AF::props(AF::get($staff, "/admin/disputes/{$this->dispute->ulid}"))['chat'];
+
+    $this->dispute->forceFill(['resolved_at' => now()->subDays(29)])->save();
+    expect($chat())->toHaveCount(1);
+
+    $this->dispute->forceFill(['resolved_at' => now()->subDays(31)])->save();
+    expect($chat())->toBeNull();
+
+    R::reportRow(T::poster(0, 2), 'task', $this->task->id, $this->poster->id);
+    expect($chat())->toHaveCount(1);
+});

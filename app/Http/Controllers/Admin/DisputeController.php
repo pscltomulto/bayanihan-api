@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\AdminAbility;
-use App\Enums\ChatMessageType;
 use App\Enums\DisputeOutcome;
 use App\Enums\DisputeStatus;
 use App\Enums\TaskPhotoKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ResolveDisputeRequest;
+use App\Http\Resources\Admin\ChatLineResource;
 use App\Http\Resources\Admin\DisputeQueueItemResource;
 use App\Http\Resources\Admin\DisputeReviewResource;
 use App\Models\AdminUser;
@@ -32,8 +32,6 @@ use Inertia\Response;
 class DisputeController extends Controller
 {
     private const PER_PAGE = 50;
-
-    private const CHAT_LIMIT = 500;
 
     private const FILTERS = [
         'awaiting' => [DisputeStatus::AwaitingResponse],
@@ -81,7 +79,7 @@ class DisputeController extends Controller
         return Inertia::render('Admin/Disputes/Show', [
             'dispute' => (new DisputeReviewResource($dispute, $ownAccount))->resolve($request),
             'task' => $this->taskCard($task, $dispute, $ownAccount),
-            'chat' => $ownAccount ? null : $this->chat($task, $dispute),
+            'chat' => $ownAccount ? null : $this->chat($task, $gate),
             'can_resolve' => $canResolve,
             'own_account' => $ownAccount,
             'outcomes' => array_map(fn (DisputeOutcome $outcome) => $outcome->value, DisputeOutcome::cases()),
@@ -153,9 +151,9 @@ class DisputeController extends Controller
     /**
      * @return list<array<string, mixed>>|null null once the chat is no longer open to staff
      */
-    private function chat(Task $task, Dispute $dispute): ?array
+    private function chat(Task $task, AdminGate $gate): ?array
     {
-        if ($dispute->resolved_at !== null && $dispute->resolved_at->lt(now()->subDays(AdminGate::CHAT_DAYS_AFTER_RULING))) {
+        if (! $gate->chatOpen($task)) {
             return null;
         }
 
@@ -167,21 +165,10 @@ class DisputeController extends Controller
             ->where('task_id', $task->id)
             ->where('worker_id', $task->worker_id)
             ->orderByDesc('id')
-            ->limit(self::CHAT_LIMIT)
+            ->limit(ChatLineResource::TRANSCRIPT_LIMIT)
             ->get(['ulid', 'sender_id', 'type', 'body', 'flagged', 'created_at'])
             ->reverse()
-            ->map(fn (ChatMessage $message) => [
-                'ulid' => $message->ulid,
-                'side' => match (true) {
-                    $message->sender_id === null => 'system',
-                    $message->sender_id === $task->poster_id => 'poster',
-                    default => 'worker',
-                },
-                'body' => $message->type === ChatMessageType::Image ? null : $message->body,
-                'image' => $message->type === ChatMessageType::Image,
-                'flagged' => $message->flagged,
-                'created_at' => $message->created_at->toIso8601ZuluString(),
-            ])
+            ->map(fn (ChatMessage $message) => (new ChatLineResource($message, $task->poster_id))->resolve())
             ->values()
             ->all();
     }
