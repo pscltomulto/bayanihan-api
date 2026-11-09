@@ -154,3 +154,53 @@ it('shows staff linked to a party of the chat a reported message without the cha
         ->and(AF::propsJson($response))->not->toContain('Mensahe bago ang reported')->not->toContain('Mensahe pagkatapos ng reported')
         ->and(AF::sensitiveViews())->toBe(0);
 });
+
+// --- what the page offers --------------------------------------------------------------
+
+it('tells the report page which actions the staff member may take on a task (:dataset)', function (string $moderation, bool $openReport, array $expected) {
+    $task = T::task($this->poster, ['moderation' => TaskModeration::from($moderation)]);
+    if ($openReport) {
+        R::reportRow(T::poster(0, 2), 'task', $task->id, $this->poster->id);
+    }
+
+    expect(AF::props(AF::get($this->staff, "/admin/reports/task/{$task->ulid}"))['can'])->toBe($expected);
+})->with([
+    'clean with a report' => ['clean', true, ['approve' => false, 'hide' => true, 'restore' => false, 'warn' => false, 'suspend' => false, 'dismiss' => true]],
+    'held, no report' => ['held', false, ['approve' => true, 'hide' => true, 'restore' => false, 'warn' => false, 'suspend' => false, 'dismiss' => false]],
+    'hidden with a report' => ['hidden', true, ['approve' => false, 'hide' => false, 'restore' => true, 'warn' => false, 'suspend' => false, 'dismiss' => false]],
+]);
+
+it('offers no task action on a deleted task, only the dismissal', function () {
+    $task = T::task($this->poster);
+    R::reportRow(T::poster(0, 2), 'task', $task->id, $this->poster->id);
+    $task->delete();
+
+    expect(AF::props(AF::get($this->staff, "/admin/reports/task/{$task->ulid}"))['can'])
+        ->toBe(['approve' => false, 'hide' => false, 'restore' => false, 'warn' => false, 'suspend' => false, 'dismiss' => true]);
+});
+
+it('offers warn to every role and suspend only to owner and admin on an active reported user (:dataset)', function (string $role, bool $suspend) {
+    $target = T::poster(0);
+    R::reportRow(T::poster(0, 2), 'user', $target->id, $target->id);
+
+    expect(AF::props(AF::get(AF::staff($role), "/admin/reports/user/{$target->ulid}"))['can'])
+        ->toBe(['approve' => false, 'hide' => false, 'restore' => false, 'warn' => true, 'suspend' => $suspend, 'dismiss' => true]);
+})->with([['owner', true], ['admin', true], ['moderator', false]]);
+
+it('offers no warn or suspend on a suspended or closed user (:dataset)', function (string $status, bool $warn) {
+    $target = T::poster(0);
+    $target->forceFill(['status' => $status])->save();
+    R::reportRow(T::poster(0, 2), 'user', $target->id, $target->id);
+
+    $can = AF::props(AF::get(AF::staff('admin'), "/admin/reports/user/{$target->ulid}"))['can'];
+
+    expect($can['warn'])->toBe($warn)
+        ->and($can['suspend'])->toBeFalse();
+})->with([['suspended', true], ['closed', false]]);
+
+it('offers nothing on the staff member\'s own account', function () {
+    R::reportRow($this->poster, 'user', $this->worker->id, $this->worker->id);
+
+    expect(AF::props(AF::get(AF::staff('admin', linked: $this->worker), "/admin/reports/user/{$this->worker->ulid}"))['can'])
+        ->toBe(['approve' => false, 'hide' => false, 'restore' => false, 'warn' => false, 'suspend' => false, 'dismiss' => false]);
+});

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AdminAbility;
 use App\Enums\ReportStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
+use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ModerationReasonRequest;
 use App\Http\Resources\Admin\ChatLineResource;
@@ -85,6 +87,7 @@ class ReportController extends Controller
             'reports' => $reports->map(fn (Report $report) => (new ReportResource($report, $ownAccount))->resolve($request))->values()->all(),
             'open_count' => $open,
             'own_account' => $ownAccount,
+            'can' => $this->can($staff, $gate, $model, $open, $ownAccount),
         ]);
     }
 
@@ -145,6 +148,25 @@ class ReportController extends Controller
             $target instanceof Rating => $gate->isSelf($staff, $target->task) || $staff->linked_user_id === $target->from_user_id,
             default => false,
         };
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function can(AdminUser $staff, AdminGate $gate, Model $target, int $open, bool $ownAccount): array
+    {
+        $task = $target instanceof Task && $target->deleted_at === null ? $target : null;
+        $user = $target instanceof User && $target->status !== UserStatus::Closed ? $target : null;
+        $hidden = $target instanceof Task && $target->moderation === TaskModeration::Hidden;
+
+        return array_map(fn (bool $allowed) => $allowed && ! $ownAccount, [
+            'approve' => $task?->moderation === TaskModeration::Held,
+            'hide' => $task !== null && ! $hidden,
+            'restore' => $task !== null && $hidden,
+            'warn' => $user !== null && $gate->allows($staff, AdminAbility::UsersWarn),
+            'suspend' => $user?->status === UserStatus::Active && $gate->allows($staff, AdminAbility::UsersSuspend),
+            'dismiss' => $open > 0 && ! $hidden,
+        ]);
     }
 
     /**

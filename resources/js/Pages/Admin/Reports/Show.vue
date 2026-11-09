@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Link, useForm, usePage } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import AdminLayout from '../../../Layouts/AdminLayout.vue';
 import Badge from '../../../Components/Badge.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
@@ -13,51 +13,25 @@ const props = defineProps({
     reports: { type: Array, required: true },
     open_count: { type: Number, required: true },
     own_account: { type: Boolean, required: true },
+    can: { type: Object, required: true },
 });
 
 const titles = { task: 'Reported task', user: 'Reported user', chat_message: 'Reported chat message', rating: 'Reported rating' };
 const heldTask = computed(() => props.type === 'task' && props.target.moderation === 'held');
 const title = computed(() => (heldTask.value ? 'Held task' : titles[props.type]));
 
-const abilities = computed(() => usePage().props.auth?.staff?.abilities ?? []);
-
 const actions = computed(() => {
-    if (props.own_account) {
-        return [];
-    }
+    const task = `/admin/tasks/${props.target.ulid}`;
+    const user = `/admin/users/${props.target.ulid}`;
 
-    const list = [];
-    const base = `/admin/tasks/${props.target.ulid}`;
-
-    if (props.type === 'task' && !props.target.removed) {
-        if (props.target.moderation === 'held') {
-            list.push({ key: 'approve', label: 'Approve into the feed', url: `${base}/approve`, hint: 'The task appears in the feed.' });
-        }
-
-        if (props.target.moderation !== 'hidden') {
-            list.push({ key: 'hide', label: heldTask.value ? 'Reject (keep hidden)' : 'Hide task', url: `${base}/hide`, danger: true, hint: 'The task leaves the feed. Its parties still see it; escrow is untouched.' });
-        } else {
-            list.push({ key: 'restore', label: 'Restore task', url: `${base}/restore`, hint: 'The task returns to the feed and its open reports are dismissed.' });
-        }
-    }
-
-    if (props.type === 'user' && props.target.status !== 'closed') {
-        const user = `/admin/users/${props.target.ulid}`;
-
-        if (abilities.value.includes('users.warn')) {
-            list.push({ key: 'warn', label: 'Warn user', url: `${user}/warn`, field: 'message', fieldLabel: 'Message to the user (up to 300 characters, plain text)', hint: 'The user gets an in-app notice and a push with your message. Open reports on this user are marked warned.' });
-        }
-
-        if (props.target.status === 'active' && abilities.value.includes('users.suspend')) {
-            list.push({ key: 'suspend', label: 'Suspend user', url: `${user}/suspend`, danger: true, hint: 'Their open tasks are removed and refunded and their pending applications withdrawn. Tasks already assigned stay as they are — check them on the user page. Open reports on this user are marked suspended.' });
-        }
-    }
-
-    if (props.open_count > 0 && !(props.type === 'task' && props.target.moderation === 'hidden')) {
-        list.push({ key: 'dismiss', label: 'Dismiss reports', url: `/admin/reports/${props.type}/${props.target.ulid}/dismiss`, hint: 'Every open report on this item is closed with no action.' });
-    }
-
-    return list;
+    return [
+        props.can.approve && { key: 'approve', label: 'Approve into the feed', url: `${task}/approve`, hint: 'The task appears in the feed.' },
+        props.can.hide && { key: 'hide', label: heldTask.value ? 'Reject (keep hidden)' : 'Hide task', url: `${task}/hide`, danger: true, hint: 'The task leaves the feed. Its parties still see it; escrow is untouched.' },
+        props.can.restore && { key: 'restore', label: 'Restore task', url: `${task}/restore`, hint: 'The task returns to the feed and its open reports are dismissed.' },
+        props.can.warn && { key: 'warn', label: 'Warn user', url: `${user}/warn`, field: 'message', fieldLabel: 'Message to the user (up to 300 characters, plain text)', hint: 'The user gets an in-app notice and a push with your message. Open reports on this user are marked warned.' },
+        props.can.suspend && { key: 'suspend', label: 'Suspend user', url: `${user}/suspend`, danger: true, hint: 'Their open tasks are removed and refunded and their pending applications withdrawn. Tasks already assigned stay as they are — check them on the user page. Open reports on this user are marked suspended.' },
+        props.can.dismiss && { key: 'dismiss', label: 'Dismiss reports', url: `/admin/reports/${props.type}/${props.target.ulid}/dismiss`, hint: 'Every open report on this item is closed with no action.' },
+    ].filter(Boolean);
 });
 
 const form = useForm({});
