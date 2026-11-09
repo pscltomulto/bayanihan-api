@@ -2,6 +2,8 @@
 
 use App\Models\AdminUser;
 use Database\Seeders\OwnerAdminSeeder;
+use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminFixtures as AF;
 
@@ -61,6 +63,55 @@ it('refuses a wrong password, an unknown email and an inactive staff member with
         ->and(AF::signedInId())->toBeNull()
         ->and(session('login.id'))->toBeNull()
         ->and($inactive->fresh()->last_login_at)->toBeNull();
+});
+
+it('does exactly one password hash check and no hashing for a known or an unknown email', function () {
+    $staff = AF::staff('admin');
+    $hasher = new class(app('hash')->driver()) implements Hasher
+    {
+        public int $makes = 0;
+
+        public int $checks = 0;
+
+        public function __construct(private readonly Hasher $inner) {}
+
+        public function info($hashedValue)
+        {
+            return $this->inner->info($hashedValue);
+        }
+
+        public function make($value, array $options = [])
+        {
+            $this->makes++;
+
+            return $this->inner->make($value, $options);
+        }
+
+        public function check($value, $hashedValue, array $options = [])
+        {
+            $this->checks++;
+
+            return $this->inner->check($value, $hashedValue, $options);
+        }
+
+        public function needsRehash($hashedValue, array $options = [])
+        {
+            return $this->inner->needsRehash($hashedValue, $options);
+        }
+    };
+    Hash::swap($hasher);
+
+    $counts = function (string $email) use ($hasher): array {
+        [$hasher->makes, $hasher->checks] = [0, 0];
+        loginWith($email, 'not-the-password')->assertRedirect(AF::LOGIN_URL);
+
+        return [$hasher->makes, $hasher->checks];
+    };
+
+    $counts('first-unknown@bayanihan.test');
+
+    expect($counts('nobody@bayanihan.test'))->toBe([0, 1])
+        ->and($counts($staff->email))->toBe([0, 1]);
 });
 
 it('never sends an inactive staff member to the 2FA challenge', function () {

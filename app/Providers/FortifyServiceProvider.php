@@ -6,6 +6,7 @@ use App\Models\AdminUser;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -19,12 +20,14 @@ use Laravel\Fortify\Fortify;
  */
 class FortifyServiceProvider extends ServiceProvider
 {
+    private const DUMMY_HASH_KEY = 'admin-login:dummy-hash';
+
     public function boot(): void
     {
         Fortify::authenticateUsing(function (Request $request): ?AdminUser {
             $staff = AdminUser::query()->where('email', (string) $request->input('email'))->first();
-            // Hashing for an unknown email too keeps the answer time the same.
-            $valid = Hash::check((string) $request->input('password'), $staff->password ?? Hash::make(Str::random(32)));
+            // An unknown email is checked against a stored dummy hash: one hash check either way, so the answer time is the same.
+            $valid = Hash::check((string) $request->input('password'), $staff->password ?? $this->dummyHash());
 
             return $valid && $staff?->active ? $staff : null;
         });
@@ -40,5 +43,17 @@ class FortifyServiceProvider extends ServiceProvider
 
         RateLimiter::for('admin-two-factor', fn (Request $request) => Limit::perMinute(5)
             ->by('admin-two-factor:'.$request->session()->get('login.id')));
+    }
+
+    private function dummyHash(): string
+    {
+        $hash = Cache::get(self::DUMMY_HASH_KEY);
+
+        if (! is_string($hash) || Hash::needsRehash($hash)) {
+            $hash = Hash::make(Str::random(40));
+            Cache::forever(self::DUMMY_HASH_KEY, $hash);
+        }
+
+        return $hash;
     }
 }
