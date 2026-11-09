@@ -66,11 +66,6 @@ class ModerationService
         return $this->hide($staff, $task, $reason, [TaskModeration::Clean, TaskModeration::Held]);
     }
 
-    public function rejectHeld(AdminUser $staff, Task $task, string $reason): Task
-    {
-        return $this->hide($staff, $task, $reason, [TaskModeration::Held]);
-    }
-
     public function restoreTask(AdminUser $staff, Task $task, string $reason): Task
     {
         return DB::transaction(function () use ($staff, $task, $reason): Task {
