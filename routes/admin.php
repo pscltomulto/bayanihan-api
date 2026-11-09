@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\TaskPhotoController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VerificationController;
 use App\Http\Controllers\Admin\VerificationImageController;
+use App\Http\Middleware\AddAdminSecurityHeaders;
 use App\Http\Middleware\EndIdleAdminSession;
 use App\Http\Middleware\EnsureAdminActive;
 use App\Http\Middleware\HandleAdminInertiaRequests;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\Route;
 | the setup page also a confirmed 2FA.
 */
 
-Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class])
+Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class])
     ->prefix('admin')
     ->group(function () {
         Route::middleware('guest:admin')->group(function () {
@@ -39,7 +40,7 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
         Route::get('user/confirm-password', [AuthPageController::class, 'confirmPassword'])->middleware('auth:admin')->name('password.confirm');
     });
 
-Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'auth:admin'])
+Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'auth:admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {

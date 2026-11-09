@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\AdminUser;
+use Illuminate\Support\Facades\Vite;
 use Inertia\Testing\AssertableInertia;
+use Tests\Support\AdminFixtures as AF;
 
 it('renders the admin login page with Inertia', function () {
     $this->get('/admin/login')
@@ -26,4 +28,58 @@ it('keeps the admin guard provider separate from the app users provider', functi
     expect(config('auth.guards.admin.provider'))->not->toBeNull()
         ->and(config('auth.guards.admin.provider'))->not->toBe(config('auth.guards.web.provider'))
         ->and(config('auth.providers.admin_users.model'))->not->toBe(config('auth.providers.users.model'));
+});
+
+function cspDirectives(string $header): array
+{
+    $directives = [];
+
+    foreach (array_filter(array_map('trim', explode(';', $header))) as $directive) {
+        $parts = preg_split('/\s+/', $directive);
+        $directives[array_shift($parts)] = $parts;
+    }
+
+    return $directives;
+}
+
+it('sends the console security headers on signed-out and signed-in pages (:dataset)', function (string $page) {
+    $response = match ($page) {
+        'login' => AF::get(null, AF::LOGIN_URL),
+        'dashboard' => AF::get(AF::staff('moderator'), '/admin'),
+        'not found' => AF::get(AF::staff('moderator'), '/admin/disputes/01JBF6Q2M8R4T6V8X0Z2B4D6F8'),
+    };
+
+    $csp = cspDirectives((string) $response->headers->get('Content-Security-Policy'));
+    expect($response->headers->get('X-Frame-Options'))->toBe('DENY')
+        ->and($response->headers->get('Referrer-Policy'))->toBe('same-origin')
+        ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff')
+        ->and($csp['frame-ancestors'] ?? null)->toBe(["'none'"])
+        ->and($csp['object-src'] ?? null)->toBe(["'none'"])
+        ->and($csp['base-uri'] ?? null)->toBe(["'self'"])
+        ->and($csp['script-src'] ?? [])->toContain("'self'")->not->toContain("'unsafe-inline'")->not->toContain("'unsafe-eval'")
+        ->and($csp['img-src'] ?? [])->toContain("'self'")->toContain('data:');
+})->with(['login', 'dashboard', 'not found']);
+
+it('lets the Vite dev server load scripts, styles and its socket while it runs', function () {
+    $hot = storage_path('framework/testing-vite.hot');
+    file_put_contents($hot, 'http://localhost:5173');
+    $this->withVite();
+    Vite::useHotFile($hot);
+
+    try {
+        $csp = cspDirectives((string) AF::get(null, AF::LOGIN_URL)->headers->get('Content-Security-Policy'));
+    } finally {
+        unlink($hot);
+    }
+
+    expect($csp['script-src'])->toContain('http://localhost:5173')
+        ->and($csp['style-src'])->toContain('http://localhost:5173')
+        ->and($csp['connect-src'])->toContain('http://localhost:5173')->toContain('ws://localhost:5173');
+});
+
+it('keeps the console headers off the app API', function () {
+    $response = $this->getJson('/api/v1/health');
+
+    expect($response->headers->get('Content-Security-Policy'))->toBeNull()
+        ->and($response->headers->get('X-Frame-Options'))->toBeNull();
 });
