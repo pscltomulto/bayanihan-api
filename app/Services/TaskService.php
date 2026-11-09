@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ApplicationsClosedReason;
 use App\Enums\ApplicationStatus;
 use App\Enums\CompletedBy;
+use App\Enums\DisputeOutcome;
 use App\Enums\LocationSource;
 use App\Enums\NotificationKind;
 use App\Enums\StandingReason;
@@ -727,6 +728,66 @@ class TaskService
             'completed_at' => $now,
             'completed_by' => $by,
         ]);
+        $this->applyCompletionEffects($task, $now);
+
+        $this->wallets->releaseToWorker($task);
+
+        /** @var int $workerId */
+        $workerId = $task->worker_id;
+        $poster = User::withTrashed()->findOrFail($task->poster_id);
+        $worker = User::withTrashed()->findOrFail($workerId);
+        $this->chat->system($task, $by === CompletedBy::Poster ? "{$this->nameOf($poster)} confirmed the task." : 'Points were released automatically.');
+        $poster->notify(new TaskNotice(NotificationKind::Completed, 'Task completed', "\"{$task->title}\" is complete.", $task->ulid));
+        $received = $task->points - $task->fee;
+        $worker->notify(new TaskNotice(NotificationKind::Completed, 'Task completed', "You received {$received} points for \"{$task->title}\".", $task->ulid));
+
+        return $task->refresh();
+    }
+
+    /**
+     * An admin ruling on a disputed task, under the caller's task lock
+     * (decision 0008, Q7). Release and split complete it by the admin with
+     * the completion effects of a confirm; refund cancels it as
+     * dispute_refund with no standing change. The caller moves the points
+     * after this, so user_stats rows are locked before the wallets.
+     */
+    public function settleDispute(Task $task, DisputeOutcome $outcome): Task
+    {
+        if ($task->status !== TaskStatus::Disputed) {
+            throw new InvalidTransition($task->status->value, 'Only a disputed task can be ruled on.');
+        }
+
+        $now = now();
+
+        if ($outcome === DisputeOutcome::RefundPoster) {
+            $this->guardedUpdate($task, TaskStatus::Disputed, [
+                'status' => TaskStatus::Cancelled,
+                'cancel_reason' => TaskCancelReason::DisputeRefund,
+                'cancelled_at' => $now,
+                'cancel_requested_by' => null,
+                'cancel_requested_at' => null,
+            ]);
+            TaskLocation::query()->whereKey($task->id)->update(['hidden_at' => $now, 'updated_at' => $now]);
+
+            return $task->refresh();
+        }
+
+        if ($task->worker_id === null) {
+            throw new InvalidTransition($task->status->value, 'The task has no worker to pay; only a refund is possible.');
+        }
+
+        $this->guardedUpdate($task, TaskStatus::Disputed, [
+            'status' => TaskStatus::Completed,
+            'completed_at' => $now,
+            'completed_by' => CompletedBy::Admin,
+        ]);
+        $this->applyCompletionEffects($task, $now);
+
+        return $task->refresh();
+    }
+
+    private function applyCompletionEffects(Task $task, Carbon $now): void
+    {
         TaskLocation::query()->whereKey($task->id)->update([
             'hidden_at' => $now->copy()->addDays((int) Settings::get('timers.pin_hide_days')),
             'updated_at' => $now,
@@ -750,17 +811,6 @@ class TaskService
              ON DUPLICATE KEY UPDATE completed_count = completed_count + 1',
             [$workerId, $task->category_id],
         );
-
-        $this->wallets->releaseToWorker($task);
-
-        $poster = User::withTrashed()->findOrFail($task->poster_id);
-        $worker = User::withTrashed()->findOrFail($workerId);
-        $this->chat->system($task, $by === CompletedBy::Poster ? "{$this->nameOf($poster)} confirmed the task." : 'Points were released automatically.');
-        $poster->notify(new TaskNotice(NotificationKind::Completed, 'Task completed', "\"{$task->title}\" is complete.", $task->ulid));
-        $received = $task->points - $task->fee;
-        $worker->notify(new TaskNotice(NotificationKind::Completed, 'Task completed', "You received {$received} points for \"{$task->title}\".", $task->ulid));
-
-        return $task->refresh();
     }
 
     /**

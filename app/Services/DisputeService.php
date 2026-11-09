@@ -2,23 +2,32 @@
 
 namespace App\Services;
 
+use App\Enums\AdminAbility;
+use App\Enums\AdminAction;
+use App\Enums\DisputeOutcome;
 use App\Enums\DisputeReason;
 use App\Enums\DisputeStatus;
 use App\Enums\NotificationKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\Domain\ContentBlocked;
+use App\Exceptions\Domain\DisputeNotReady;
 use App\Exceptions\Domain\DisputeResolved;
 use App\Exceptions\Domain\DisputeWindowClosed;
+use App\Exceptions\Domain\InvalidSplit;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\StatementAlreadyGiven;
+use App\Models\AdminUser;
 use App\Models\Dispute;
 use App\Models\DisputeEvidence;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskNotice;
+use App\Services\Admin\AdminGate;
+use App\Services\Admin\AdminLogger;
 use App\Support\JpegImage;
 use App\Support\Settings;
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -29,8 +38,9 @@ use Throwable;
 
 /**
  * The poster's "Report a Problem" (decision 0007 Q5–Q10). A dispute freezes the
- * task in disputed with the escrow still locked; resolving it is Phase 8.
- * Lock order: task → dispute (the order WalletService::splitDispute uses).
+ * task in disputed with the escrow still locked until staff rule on it
+ * (decision 0008, Q7, Q8). Lock order: task → dispute (the order
+ * WalletService::splitDispute uses) → user_stats → wallets.
  * Evidence photos are re-encoded and written before the transaction and
  * deleted when it fails or keeps none of them.
  */
@@ -43,6 +53,9 @@ class DisputeService
         private readonly ContactMasker $masker,
         private readonly ChatService $chat,
         private readonly TaskService $tasks,
+        private readonly WalletService $wallets,
+        private readonly AdminGate $gate,
+        private readonly AdminLogger $logger,
     ) {}
 
     /**
@@ -161,6 +174,98 @@ class DisputeService
             $this->ensurePhotoRoom($dispute, $user, count($paths));
             $this->insertEvidence($dispute, $user, $paths);
         });
+    }
+
+    /**
+     * A staff ruling, in one transaction with its payout and its admin log.
+     * A repeat of the same ruling by the same staff member answers the
+     * resolved dispute and writes nothing; any other ruling on a resolved
+     * dispute is refused.
+     *
+     * @throws AuthorizationException
+     */
+    public function resolve(AdminUser $staff, Dispute $dispute, DisputeOutcome $outcome, ?int $workerShare, string $note, ?string $internalReason = null): Dispute
+    {
+        return DB::transaction(function () use ($staff, $dispute, $outcome, $workerShare, $note, $internalReason): Dispute {
+            $this->gate->authorize($staff, AdminAbility::DisputesResolve);
+            $this->gate->assertNotSelf($staff, $dispute);
+
+            if ($this->moderation->check(['note' => $note])->action === ModerationResult::BLOCK) {
+                throw new ContentBlocked(['note']);
+            }
+
+            $task = Task::query()->whereKey($dispute->task_id)->lockForUpdate()->firstOrFail();
+            $dispute = Dispute::query()->whereKey($dispute->id)->lockForUpdate()->firstOrFail();
+            $share = $outcome === DisputeOutcome::Split ? $workerShare : null;
+
+            if ($dispute->status === DisputeStatus::Resolved) {
+                if ($dispute->admin_user_id === $staff->id && $dispute->outcome === $outcome && $dispute->worker_share === $share) {
+                    return $dispute;
+                }
+
+                throw new DisputeResolved;
+            }
+
+            if ($dispute->status === DisputeStatus::AwaitingResponse && now()->lessThan($dispute->response_due_at)) {
+                throw new DisputeNotReady($dispute->response_due_at->utc()->toIso8601ZuluString());
+            }
+
+            if ($outcome === DisputeOutcome::Split && ($share === null || $share < 1 || $share >= $task->points)) {
+                throw new InvalidSplit;
+            }
+
+            $statusBefore = $dispute->status;
+            $task = $this->tasks->settleDispute($task, $outcome);
+            $loser = match ($outcome) {
+                DisputeOutcome::ReleaseWorker => $task->poster_id,
+                DisputeOutcome::RefundPoster => $task->worker_id,
+                DisputeOutcome::Split => null,
+            };
+
+            if ($loser !== null) {
+                DB::table('user_stats')->where('user_id', $loser)->update(['disputes_lost' => DB::raw('disputes_lost + 1'), 'updated_at' => now()]);
+            }
+
+            match ($outcome) {
+                DisputeOutcome::ReleaseWorker => $this->wallets->releaseToWorker($task),
+                DisputeOutcome::RefundPoster => $this->wallets->refundPoster($task),
+                DisputeOutcome::Split => $this->wallets->splitDispute($dispute, (int) $share),
+            };
+
+            $dispute->forceFill([
+                'status' => DisputeStatus::Resolved,
+                'outcome' => $outcome,
+                'worker_share' => $share,
+                'admin_user_id' => $staff->id,
+                'admin_note' => $note,
+                'resolved_at' => now(),
+            ])->save();
+
+            $ruling = match ($outcome) {
+                DisputeOutcome::ReleaseWorker => 'the points go to the worker',
+                DisputeOutcome::RefundPoster => 'the points go back to the poster',
+                DisputeOutcome::Split => "{$share} points go to the worker and ".($task->points - (int) $share).' go back to the poster',
+            };
+
+            if ($task->worker_id !== null) {
+                $this->chat->system($task, "Bayanihan resolved the dispute: {$ruling}.");
+            }
+
+            $this->logger->write(
+                $staff,
+                AdminAction::DisputeResolve,
+                $dispute,
+                $internalReason ?? "Dispute ruled: {$outcome->value}",
+                ['status' => $statusBefore->value],
+                array_filter(['status' => DisputeStatus::Resolved->value, 'outcome' => $outcome->value, 'worker_share' => $share], fn ($value) => $value !== null),
+                $share ?? $task->points,
+            );
+
+            $notice = new TaskNotice(NotificationKind::DisputeResolved, 'Dispute resolved', "Bayanihan ruled on \"{$task->title}\": {$ruling}. {$note}", $task->ulid);
+            User::withTrashed()->whereIn('id', array_filter([$task->poster_id, $task->worker_id]))->get()->each->notify($notice);
+
+            return $dispute;
+        }, 3);
     }
 
     /**

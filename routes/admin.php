@@ -3,6 +3,8 @@
 use App\Http\Controllers\Admin\Auth\AuthPageController;
 use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DisputeController;
+use App\Http\Controllers\Admin\DisputePhotoController;
 use App\Http\Controllers\Admin\VerificationController;
 use App\Http\Controllers\Admin\VerificationImageController;
 use App\Http\Middleware\EndIdleAdminSession;
@@ -45,6 +47,13 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
                 Route::get('{user}/images/{kind}', VerificationImageController::class)->whereIn('kind', ['id', 'selfie'])->name('image');
                 Route::post('{user}/approve', [VerificationController::class, 'approve'])->name('approve');
                 Route::post('{user}/reject', [VerificationController::class, 'reject'])->name('reject');
+            });
+
+            Route::middleware('can:admin.disputes.view')->prefix('disputes')->name('disputes.')->group(function () {
+                Route::get('/', [DisputeController::class, 'index'])->name('index');
+                Route::get('{dispute}', [DisputeController::class, 'show'])->name('show');
+                Route::get('{dispute}/photos/{photo}', DisputePhotoController::class)->name('photo');
+                Route::post('{dispute}/resolve', [DisputeController::class, 'resolve'])->middleware('can:admin.disputes.resolve')->name('resolve');
             });
         });
     });
