@@ -3,6 +3,7 @@
 use App\Enums\ApplicationStatus;
 use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
+use App\Services\FeeCalculator;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
@@ -210,3 +211,21 @@ it('uses the console chat window on the dispute page: 30 days after a ruling, lo
     R::reportRow(T::poster(0, 2), 'task', $this->task->id, $this->poster->id);
     expect($chat())->toHaveCount(1);
 });
+
+// --- split preview ---------------------------------------------------------------------
+
+it('sends a ruling staff member the fee for every possible worker share, as FeeCalculator computes it', function () {
+    $fees = app(FeeCalculator::class);
+    $points = $this->task->fresh()->points;
+
+    $splitFees = AF::props(AF::get(AF::staff('admin'), "/admin/disputes/{$this->dispute->ulid}"))['split_fees'];
+
+    expect($splitFees)->toHaveCount($points - 1)
+        ->and($splitFees)->toBe(array_map(fn (int $share) => $fees->splitFee($share), range(1, $points - 1)));
+});
+
+it('sends no split fees to staff who cannot rule (:dataset)', function (string $case) {
+    $staff = $case === 'moderator' ? AF::staff('moderator') : AF::staff('admin', linked: $this->worker);
+
+    expect(AF::props(AF::get($staff, "/admin/disputes/{$this->dispute->ulid}"))['split_fees'])->toBeNull();
+})->with(['moderator', 'linked to a party']);

@@ -19,7 +19,7 @@ use App\Models\TaskPhoto;
 use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
 use App\Services\DisputeService;
-use App\Support\Settings;
+use App\Services\FeeCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -62,7 +62,7 @@ class DisputeController extends Controller
         ]);
     }
 
-    public function show(Request $request, Dispute $dispute, AdminGate $gate, AdminLogger $logger): Response
+    public function show(Request $request, Dispute $dispute, AdminGate $gate, AdminLogger $logger, FeeCalculator $fees): Response
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
@@ -83,7 +83,7 @@ class DisputeController extends Controller
             'can_resolve' => $canResolve,
             'own_account' => $ownAccount,
             'outcomes' => array_map(fn (DisputeOutcome $outcome) => $outcome->value, DisputeOutcome::cases()),
-            'split_fee' => $canResolve ? ['rate_percent' => (int) Settings::get('fees.rate_percent'), 'min' => (int) Settings::get('fees.min')] : null,
+            'split_fees' => $canResolve ? $this->splitFees($task, $fees) : null,
         ]);
     }
 
@@ -146,6 +146,17 @@ class DisputeController extends Controller
                 'cancelled' => $task->cancelled_at?->toIso8601ZuluString(),
             ]),
         ];
+    }
+
+    /**
+     * The fee on each possible worker share (index = share - 1), so the
+     * ruling preview shows exactly what WalletService::splitDispute will take.
+     *
+     * @return list<int>
+     */
+    private function splitFees(Task $task, FeeCalculator $fees): array
+    {
+        return $task->points < 2 ? [] : array_map(fn (int $share) => $fees->splitFee($share), range(1, $task->points - 1));
     }
 
     /**

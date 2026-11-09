@@ -14,7 +14,7 @@ const props = defineProps({
     can_resolve: { type: Boolean, required: true },
     own_account: { type: Boolean, required: true },
     outcomes: { type: Array, required: true },
-    split_fee: { type: Object, default: null },
+    split_fees: { type: Array, default: null },
 });
 
 const resolved = computed(() => props.dispute.status === 'resolved');
@@ -38,12 +38,6 @@ const timelineLabels = {
 const form = useForm({ outcome: '', worker_share: null, note: '', internal_reason: '' });
 const confirming = ref(false);
 
-function splitFee(share) {
-    const rule = props.split_fee ?? { rate_percent: 0, min: 0 };
-
-    return Math.min(share, Math.max(Math.floor((share * rule.rate_percent) / 100), rule.min));
-}
-
 const preview = computed(() => {
     const points = props.task.points;
 
@@ -57,8 +51,8 @@ const preview = computed(() => {
 
     const share = Number(form.worker_share);
 
-    if (form.outcome === 'split' && Number.isInteger(share) && share >= 1 && share < points) {
-        const fee = splitFee(share);
+    if (form.outcome === 'split' && props.split_fees && Number.isInteger(share) && share >= 1 && share < points) {
+        const fee = props.split_fees[share - 1];
 
         return { worker: share - fee, fee, poster: points - share };
     }
