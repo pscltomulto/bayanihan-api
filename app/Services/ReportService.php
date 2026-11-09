@@ -64,8 +64,18 @@ class ReportService
      */
     private function reportTask(User $reporter, Task $task, int $reportedUserId, ReportReason $reason, ?string $details): array
     {
-        return DB::transaction(function () use ($reporter, $task, $reportedUserId, $reason, $details): array {
+        $visibleBefore = Gate::forUser($reporter)->inspect('view', $task)->allowed();
+
+        return DB::transaction(function () use ($reporter, $task, $reportedUserId, $reason, $details, $visibleBefore): array {
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+
+            // A task the reporter could see when the request began stays reportable (a hide
+            // racing the report doesn't refuse it); one they couldn't is re-read under the lock,
+            // so a report waiting on a restore lands once the task is visible again.
+            if (! $visibleBefore && Gate::forUser($reporter)->inspect('view', $task)->denied()) {
+                throw ValidationException::withMessages(['target' => 'The selected target is invalid.']);
+            }
+
             $existing = $this->existing($reporter, 'task', $task);
 
             if ($existing !== null) {
@@ -142,7 +152,7 @@ class ReportService
     {
         $task = Task::query()->where('ulid', $ulid)->first();
 
-        if ($task === null || $task->poster_id === $reporter->id || Gate::forUser($reporter)->inspect('view', $task)->denied()) {
+        if ($task === null || $task->poster_id === $reporter->id) {
             return null;
         }
 
