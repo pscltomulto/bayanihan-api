@@ -183,6 +183,8 @@ it('opens no ratings after a refund', function () {
 });
 
 it('records the ruling on the dispute and tells both parties with the note (:dataset)', function (string $outcome) {
+    W::devices($this->poster, 1);
+
     AF::post($this->staff, resolveUrl($this->dispute), resolveBody($outcome))->assertRedirect();
 
     $dispute = $this->dispute->fresh();

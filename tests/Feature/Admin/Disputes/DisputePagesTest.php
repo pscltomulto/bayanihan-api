@@ -22,6 +22,7 @@ beforeEach(function () {
     R::boot();
     [$this->poster, $this->worker] = R::pair();
     $this->task = T::assignedTask($this->poster, $this->worker, TaskStatus::ProofSubmitted);
+    $this->task->forceFill(['title' => R::TITLE])->save();
     A::application($this->task, $this->worker, ['status' => ApplicationStatus::Accepted]);
     $this->dispute = R::disputeRow($this->task, ['status' => 'open', 'statement_worker' => 'Natapos ko po ang lahat ng hiniling.', 'decision_due_at' => now()->addHours(30)]);
 });
