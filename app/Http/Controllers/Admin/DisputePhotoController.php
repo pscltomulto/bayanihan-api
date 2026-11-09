@@ -8,6 +8,7 @@ use App\Models\AdminUser;
 use App\Models\Dispute;
 use App\Models\DisputeEvidence;
 use App\Models\TaskPhoto;
+use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
 use App\Services\TaskService;
 use Illuminate\Http\Request;
@@ -21,10 +22,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DisputePhotoController extends Controller
 {
-    public function __invoke(Request $request, Dispute $dispute, string $photo, AdminLogger $logger): StreamedResponse
+    public function __invoke(Request $request, Dispute $dispute, string $photo, AdminGate $gate, AdminLogger $logger): StreamedResponse
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
+        $gate->assertNotSelf($staff, $dispute);
 
         if (preg_match('/^(before|proof)-(\d+)$/', $photo, $match) === 1) {
             $path = TaskPhoto::query()

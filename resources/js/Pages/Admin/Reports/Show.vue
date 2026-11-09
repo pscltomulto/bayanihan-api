@@ -147,7 +147,7 @@ const statusTone = { open: 'amber', dismissed: 'grey', actioned: 'green' };
                         </ol>
                         <template v-else>
                             <p class="mt-3 rounded-md border border-line px-3 py-2 text-sm whitespace-pre-line">{{ target.message.image ? '(photo)' : target.message.body }}</p>
-                            <p class="mt-1 text-xs text-muted">The surrounding chat is shown only while a report is open.</p>
+                            <p class="mt-1 text-xs text-muted">{{ own_account ? 'The surrounding chat is not shown on your own account.' : 'The surrounding chat is shown only while a report is open.' }}</p>
                         </template>
                     </template>
 

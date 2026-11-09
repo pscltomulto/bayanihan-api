@@ -73,7 +73,7 @@ class ReportController extends Controller
             ->get();
         $open = $reports->where('status', ReportStatus::Open)->count();
         $ownAccount = $this->isSelf($staff, $gate, $model);
-        $preview = $this->preview($model, $open > 0);
+        $preview = $this->preview($model, $open > 0 && ! $ownAccount);
 
         if ($model instanceof ChatMessage && $preview['context'] !== null) {
             $logger->view($staff, $model, 'Opened a reported chat message');
@@ -82,7 +82,7 @@ class ReportController extends Controller
         return Inertia::render('Admin/Reports/Show', [
             'type' => $type,
             'target' => $preview,
-            'reports' => ReportResource::collection($reports)->resolve($request),
+            'reports' => $reports->map(fn (Report $report) => (new ReportResource($report, $ownAccount))->resolve($request))->values()->all(),
             'open_count' => $open,
             'own_account' => $ownAccount,
         ]);
@@ -237,7 +237,7 @@ class ReportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function preview(Model $target, bool $hasOpenReports): array
+    private function preview(Model $target, bool $showContext): array
     {
         $person = fn (?User $user) => $user === null ? null : ['ulid' => $user->ulid, 'display_name' => $user->display_name];
         $task = fn (Task $task) => ['ulid' => $task->ulid, 'title' => $task->title];
@@ -273,7 +273,7 @@ class ReportController extends Controller
                 'ulid' => $target->ulid,
                 'task' => $task($target->task),
                 'message' => $this->chatLine($target, $target->task),
-                'context' => $hasOpenReports ? $this->chatContext($target) : null,
+                'context' => $showContext ? $this->chatContext($target) : null,
             ],
             $target instanceof Rating => [
                 'ulid' => $target->ulid,

@@ -74,12 +74,14 @@ class DisputeController extends Controller
         $ownAccount = $gate->isSelf($staff, $task);
         $canResolve = ! $ownAccount && $gate->allows($staff, AdminAbility::DisputesResolve);
 
-        $logger->view($staff, $dispute, 'Opened the dispute');
+        if (! $ownAccount) {
+            $logger->view($staff, $dispute, 'Opened the dispute');
+        }
 
         return Inertia::render('Admin/Disputes/Show', [
-            'dispute' => (new DisputeReviewResource($dispute))->resolve($request),
-            'task' => $this->taskCard($task, $dispute),
-            'chat' => $this->chat($task, $dispute),
+            'dispute' => (new DisputeReviewResource($dispute, $ownAccount))->resolve($request),
+            'task' => $this->taskCard($task, $dispute, $ownAccount),
+            'chat' => $ownAccount ? null : $this->chat($task, $dispute),
             'can_resolve' => $canResolve,
             'own_account' => $ownAccount,
             'outcomes' => array_map(fn (DisputeOutcome $outcome) => $outcome->value, DisputeOutcome::cases()),
@@ -103,10 +105,10 @@ class DisputeController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function taskCard(Task $task, Dispute $dispute): array
+    private function taskCard(Task $task, Dispute $dispute, bool $ownAccount): array
     {
         $person = fn ($user) => $user === null ? null : ['ulid' => $user->ulid, 'display_name' => $user->display_name];
-        $photos = TaskPhoto::query()
+        $photos = $ownAccount ? collect() : TaskPhoto::query()
             ->where('task_id', $task->id)
             ->whereIn('kind', [TaskPhotoKind::Before, TaskPhotoKind::Proof])
             ->orderBy('kind')
@@ -126,7 +128,7 @@ class DisputeController extends Controller
             'completed_by' => $task->completed_by?->value,
             'poster' => $person($task->poster),
             'worker' => $person($task->worker),
-            'proof_note' => $task->proof_note,
+            'proof_note' => $ownAccount ? null : $task->proof_note,
             'checkin' => [
                 'start_distance_m' => $task->location?->start_distance_m,
                 'proof_distance_m' => $task->location?->proof_distance_m,

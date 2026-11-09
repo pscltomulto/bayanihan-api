@@ -116,53 +116,58 @@ const statusTone = { awaiting_response: 'amber', open: 'blue', resolved: 'green'
                     </dl>
                 </section>
 
-                <section class="grid gap-4 md:grid-cols-2">
-                    <article v-for="side in sides" :key="side.key" class="rounded-lg border border-line bg-white p-4">
-                        <h3 class="font-semibold">{{ side.label }}<span class="font-normal text-muted"> · {{ side.person?.display_name ?? '—' }}</span></h3>
-                        <p v-if="side.key === 'poster'" class="mt-2 text-sm whitespace-pre-line">{{ dispute.statement_poster ?? 'No statement.' }}</p>
-                        <p v-else class="mt-2 text-sm whitespace-pre-line">{{ dispute.statement_worker ?? 'No statement yet.' }}</p>
-                        <p v-if="side.key !== dispute.opened_by && dispute.status === 'awaiting_response'" class="mt-1 text-xs text-muted">
-                            Can answer until <ManilaTime :value="dispute.response_due_at" />
-                        </p>
-                        <div v-if="evidenceOf(side.key).length" class="mt-3 grid grid-cols-3 gap-2">
-                            <a v-for="item in evidenceOf(side.key)" :key="item.ulid" :href="item.url" target="_blank" rel="noopener">
-                                <img :src="item.url" :alt="`${side.label} evidence`" class="aspect-square w-full rounded-md border border-line object-cover" />
-                            </a>
-                        </div>
-                    </article>
+                <section v-if="own_account" class="rounded-lg border border-line bg-white p-4 text-sm text-muted">
+                    Statements, evidence, work photos and the chat are not shown on your own account's dispute.
                 </section>
+                <template v-else>
+                    <section class="grid gap-4 md:grid-cols-2">
+                        <article v-for="side in sides" :key="side.key" class="rounded-lg border border-line bg-white p-4">
+                            <h3 class="font-semibold">{{ side.label }}<span class="font-normal text-muted"> · {{ side.person?.display_name ?? '—' }}</span></h3>
+                            <p v-if="side.key === 'poster'" class="mt-2 text-sm whitespace-pre-line">{{ dispute.statement_poster ?? 'No statement.' }}</p>
+                            <p v-else class="mt-2 text-sm whitespace-pre-line">{{ dispute.statement_worker ?? 'No statement yet.' }}</p>
+                            <p v-if="side.key !== dispute.opened_by && dispute.status === 'awaiting_response'" class="mt-1 text-xs text-muted">
+                                Can answer until <ManilaTime :value="dispute.response_due_at" />
+                            </p>
+                            <div v-if="evidenceOf(side.key).length" class="mt-3 grid grid-cols-3 gap-2">
+                                <a v-for="item in evidenceOf(side.key)" :key="item.ulid" :href="item.url" target="_blank" rel="noopener">
+                                    <img :src="item.url" :alt="`${side.label} evidence`" class="aspect-square w-full rounded-md border border-line object-cover" />
+                                </a>
+                            </div>
+                        </article>
+                    </section>
 
-                <section class="rounded-lg border border-line bg-white p-4">
-                    <h3 class="font-semibold">Work photos</h3>
-                    <p v-if="task.proof_note" class="mt-1 text-sm">Worker's note: {{ task.proof_note }}</p>
-                    <div v-for="kind in [{ key: 'before', label: 'At the start' }, { key: 'proof', label: 'Proof' }]" :key="kind.key" class="mt-3">
-                        <p class="text-xs text-muted">{{ kind.label }}</p>
-                        <p v-if="photosOf(kind.key).length === 0" class="text-sm text-muted">None.</p>
-                        <div v-else class="mt-1 grid grid-cols-4 gap-2">
-                            <a v-for="photo in photosOf(kind.key)" :key="photo.url" :href="photo.url" target="_blank" rel="noopener">
-                                <img :src="photo.url" :alt="kind.label" class="aspect-square w-full rounded-md border border-line object-cover" />
-                            </a>
+                    <section class="rounded-lg border border-line bg-white p-4">
+                        <h3 class="font-semibold">Work photos</h3>
+                        <p v-if="task.proof_note" class="mt-1 text-sm">Worker's note: {{ task.proof_note }}</p>
+                        <div v-for="kind in [{ key: 'before', label: 'At the start' }, { key: 'proof', label: 'Proof' }]" :key="kind.key" class="mt-3">
+                            <p class="text-xs text-muted">{{ kind.label }}</p>
+                            <p v-if="photosOf(kind.key).length === 0" class="text-sm text-muted">None.</p>
+                            <div v-else class="mt-1 grid grid-cols-4 gap-2">
+                                <a v-for="photo in photosOf(kind.key)" :key="photo.url" :href="photo.url" target="_blank" rel="noopener">
+                                    <img :src="photo.url" :alt="kind.label" class="aspect-square w-full rounded-md border border-line object-cover" />
+                                </a>
+                            </div>
                         </div>
-                    </div>
-                </section>
+                    </section>
 
-                <section class="rounded-lg border border-line bg-white p-4">
-                    <h3 class="font-semibold">Chat</h3>
-                    <p v-if="chat === null" class="mt-1 text-sm text-muted">The chat is no longer available 30 days after the ruling.</p>
-                    <p v-else-if="chat.length === 0" class="mt-1 text-sm text-muted">No messages.</p>
-                    <ol v-else class="mt-2 max-h-[28rem] space-y-1.5 overflow-y-auto text-sm">
-                        <li
-                            v-for="message in chat"
-                            :key="message.ulid"
-                            class="rounded-md px-2 py-1"
-                            :class="[message.side === 'system' ? 'bg-stone-50 text-muted italic' : '', message.flagged ? 'bg-caution-soft' : '']"
-                        >
-                            <span class="text-xs text-muted"><ManilaTime :value="message.created_at" /> · {{ message.side }}</span>
-                            <Badge v-if="message.flagged" tone="amber">flagged</Badge>
-                            <span class="block whitespace-pre-line">{{ message.image ? '(photo)' : message.body }}</span>
-                        </li>
-                    </ol>
-                </section>
+                    <section class="rounded-lg border border-line bg-white p-4">
+                        <h3 class="font-semibold">Chat</h3>
+                        <p v-if="chat === null" class="mt-1 text-sm text-muted">The chat is no longer available 30 days after the ruling.</p>
+                        <p v-else-if="chat.length === 0" class="mt-1 text-sm text-muted">No messages.</p>
+                        <ol v-else class="mt-2 max-h-[28rem] space-y-1.5 overflow-y-auto text-sm">
+                            <li
+                                v-for="message in chat"
+                                :key="message.ulid"
+                                class="rounded-md px-2 py-1"
+                                :class="[message.side === 'system' ? 'bg-stone-50 text-muted italic' : '', message.flagged ? 'bg-caution-soft' : '']"
+                            >
+                                <span class="text-xs text-muted"><ManilaTime :value="message.created_at" /> · {{ message.side }}</span>
+                                <Badge v-if="message.flagged" tone="amber">flagged</Badge>
+                                <span class="block whitespace-pre-line">{{ message.image ? '(photo)' : message.body }}</span>
+                            </li>
+                        </ol>
+                    </section>
+                </template>
             </div>
 
             <aside class="space-y-4">

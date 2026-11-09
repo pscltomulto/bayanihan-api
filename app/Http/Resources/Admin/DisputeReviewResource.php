@@ -12,12 +12,18 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * The dispute under review. Evidence photos are linked through the
  * console's streaming route, never by path or signed URL; sides are named
- * poster and worker.
+ * poster and worker. Staff linked to a party get neither statements nor
+ * evidence.
  *
  * @property Dispute $resource
  */
 class DisputeReviewResource extends JsonResource
 {
+    public function __construct(Dispute $resource, private readonly bool $ownAccount)
+    {
+        parent::__construct($resource);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -33,9 +39,9 @@ class DisputeReviewResource extends JsonResource
             'status' => $dispute->status->value,
             'reason' => $dispute->reason->value,
             'opened_by' => $side($dispute->opened_by),
-            'statement_poster' => $dispute->statement_poster,
-            'statement_worker' => $dispute->statement_worker,
-            'evidence' => $dispute->evidence->sortBy('id')->map(fn (DisputeEvidence $item) => [
+            'statement_poster' => $this->ownAccount ? null : $dispute->statement_poster,
+            'statement_worker' => $this->ownAccount ? null : $dispute->statement_worker,
+            'evidence' => $this->ownAccount ? [] : $dispute->evidence->sortBy('id')->map(fn (DisputeEvidence $item) => [
                 'ulid' => $item->ulid,
                 'side' => $side($item->user_id),
                 'url' => "/admin/disputes/{$dispute->ulid}/photos/{$item->ulid}",

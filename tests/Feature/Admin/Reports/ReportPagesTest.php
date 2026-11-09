@@ -101,3 +101,34 @@ it('greys out a target that is the staff member\'s own account', function () {
 it('answers 404 to an unknown report type', function () {
     AF::get($this->staff, "/admin/reports/wallet/{$this->poster->ulid}")->assertNotFound();
 });
+
+it('shows staff linked to the reported user the reports without their details', function () {
+    $staff = AF::staff('moderator', linked: $this->worker);
+    $id = R::reportRow($this->poster, 'user', $this->worker->id, $this->worker->id);
+    DB::table('reports')->where('id', $id)->update(['details' => 'Nanghingi ng dagdag na bayad sa labas ng app.']);
+
+    $response = AF::get($staff, "/admin/reports/user/{$this->worker->ulid}");
+
+    AF::assertPage($response, 'Admin/Reports/Show');
+    $reports = AF::props($response)['reports'];
+    expect($reports)->toHaveCount(1)
+        ->and($reports[0]['details'])->toBeNull()
+        ->and($reports[0]['reason'])->toBe('scam')
+        ->and(AF::propsJson($response))->not->toContain('Nanghingi ng dagdag na bayad');
+});
+
+it('shows staff linked to a party of the chat a reported message without the chat around it, and logs no view', function () {
+    $task = W::assigned($this->poster, $this->worker);
+    W::chat($task, $this->poster, 'Mensahe bago ang reported');
+    $message = W::chat($task, $this->worker, 'Ang reported na mensahe');
+    W::chat($task, $this->poster, 'Mensahe pagkatapos ng reported');
+    R::reportRow(T::poster(0, 2), 'chat_message', $message->id, $this->worker->id);
+
+    $response = AF::get(AF::staff('moderator', linked: $this->poster), "/admin/reports/chat_message/{$message->ulid}");
+
+    AF::assertPage($response, 'Admin/Reports/Show');
+    expect(AF::props($response)['own_account'])->toBeTrue()
+        ->and(AF::props($response)['target']['context'])->toBeNull()
+        ->and(AF::propsJson($response))->not->toContain('Mensahe bago ang reported')->not->toContain('Mensahe pagkatapos ng reported')
+        ->and(AF::sensitiveViews())->toBe(0);
+});

@@ -1,12 +1,14 @@
 <?php
 
 use App\Enums\ApplicationStatus;
+use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
+use Tests\Support\WorkFixtures as W;
 
 /*
 | Plan task 6: Admin/Disputes/Index (prop disputes, sorted by
@@ -78,6 +80,40 @@ it('greys out the ruling for staff linked to a party', function () {
     expect($props['own_account'])->toBeTrue()
         ->and($props['can_resolve'])->toBeFalse();
 });
+
+it('shows staff linked to a party the page without statements, evidence, work photos or chat, and logs no view', function () {
+    Storage::fake('proofs');
+    R::evidenceRows($this->dispute, $this->poster, 1);
+    W::workPhotos($this->task, TaskPhotoKind::Proof, 1);
+    W::chat($this->task, $this->poster, 'Pakiayos po ang upuan sa likod.');
+
+    $response = AF::get(AF::staff('admin', linked: $this->worker), "/admin/disputes/{$this->dispute->ulid}");
+
+    AF::assertPage($response, 'Admin/Disputes/Show');
+    $props = AF::props($response);
+    expect($props['own_account'])->toBeTrue()
+        ->and($props['dispute']['statement_poster'])->toBeNull()
+        ->and($props['dispute']['statement_worker'])->toBeNull()
+        ->and($props['dispute']['evidence'])->toBe([])
+        ->and($props['task']['photos'])->toBe([])
+        ->and($props['chat'])->toBeNull()
+        ->and(AF::propsJson($response))->not->toContain(R::STATEMENT)
+        ->not->toContain('Natapos ko po ang lahat ng hiniling.')
+        ->not->toContain('Pakiayos po ang upuan sa likod.')
+        ->not->toContain('/photos/')
+        ->and(AF::sensitiveViews())->toBe(0);
+});
+
+it('refuses staff linked to a party every dispute photo and logs no view (:dataset)', function (string $kind) {
+    Storage::fake('proofs');
+    [$evidence] = R::evidenceRows($this->dispute, $this->poster, 1);
+    W::workPhotos($this->task, TaskPhotoKind::Proof, 1);
+    $photo = $kind === 'evidence' ? $evidence->ulid : 'proof-0';
+
+    AF::assertSelfRefused(AF::get(AF::staff('moderator', linked: $this->poster), "/admin/disputes/{$this->dispute->ulid}/photos/{$photo}"));
+
+    expect(AF::sensitiveViews())->toBe(0);
+})->with(['evidence', 'work photo']);
 
 it('writes one sensitive_view log per opening of the dispute page', function () {
     $staff = AF::staff('moderator');

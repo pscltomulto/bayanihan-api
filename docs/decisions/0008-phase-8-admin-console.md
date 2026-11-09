@@ -115,6 +115,7 @@ Recorded during the 8a build (tasks 1–10); each refines the plan without chang
 14. **Sign-in timing.** An unknown e-mail is checked against a dummy hash kept in the cache (made once, remade when the hashing cost changes), so a sign-in attempt costs exactly one hash check whether or not the account exists (fix round 1).
 15. **Apply racing a suspension.** `ApplicationService` locks and re-reads the worker's users row before the task row when inserting an application (users before task, as in the lock order) and refuses a suspended worker with 403 `ACCOUNT_SUSPENDED` (a closed or deleted one with `ACCOUNT_CLOSED`). An apply racing a suspension either lands first and is withdrawn by it, or waits and is refused, so a suspended worker never keeps a pending application (fix round 1; a Phase 5 behaviour touch).
 16. **ID image throttle.** `GET /admin/verifications/{ulid}/images/{kind}` is limited to 30 fetches a minute per staff member (`admin-id-images`), so a scripted bulk download is slowed (fix round 1).
+17. **Own-account reads.** Staff linked to a party still open the dispute and report pages (200, greyed) but get no statements, evidence, work photos, proof note or chat on the dispute page, no report details and no chat context on the report page; those screens then write no `sensitive_view` (nothing sensitive was shown, and the self-action invariant holds for view rows too). `DisputePhotoController` refuses them with 403 `ADMIN_SELF_ACTION`, as the task chat and task photo routes already did (fix round 1).
 
 ## Spec and doc updates (Q25)
 
