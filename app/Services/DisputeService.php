@@ -40,7 +40,11 @@ use Throwable;
  * The poster's "Report a Problem" (decision 0007 Q5–Q10). A dispute freezes the
  * task in disputed with the escrow still locked until staff rule on it
  * (decision 0008, Q7, Q8). Lock order: task → dispute (the order
- * WalletService::splitDispute uses) → user_stats → wallets.
+ * WalletService::splitDispute uses) → user_stats (ascending) → wallets.
+ * A ruling also writes task_locations after the dispute, against the global
+ * order; that is safe because every writer of a task's location, dispute or
+ * chat locks the task row first, so the task row lock serialises everything
+ * taken after it.
  * Evidence photos are re-encoded and written before the transaction and
  * deleted when it fails or keeps none of them.
  */
