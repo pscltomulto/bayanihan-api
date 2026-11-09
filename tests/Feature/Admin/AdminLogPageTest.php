@@ -56,6 +56,12 @@ it('shows a moderator only their own rows, whatever the filter', function () {
         ->and(logReasons($this->moderator, "?subject_type=user&subject={$this->ana->ulid}"))->toBe([]);
 });
 
+it('filters by staff member for owner and admin, and ignores the staff filter for a moderator', function () {
+    expect(logReasons($this->owner, "?staff={$this->moderator->id}"))->toBe(['Rude chat'])
+        ->and(logReasons(AF::staff('admin'), "?staff={$this->owner->id}"))->toBe(['Called him', 'Scam listings'])
+        ->and(logReasons($this->moderator, "?staff={$this->owner->id}"))->toBe(['Rude chat']);
+});
+
 it('filters by action', function () {
     expect(logReasons($this->owner, '?action=user_note'))->toBe(['Called him']);
 });
