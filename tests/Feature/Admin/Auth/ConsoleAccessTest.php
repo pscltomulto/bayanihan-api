@@ -69,6 +69,35 @@ it('ends the session on sign-out', function () {
     AF::assertRedirectsToLogin(AF::get(null, '/admin'));
 });
 
+it('asks the browser to encrypt the console history on every page, signed in or not', function () {
+    expect(AF::page(AF::get(null, AF::LOGIN_URL))['encryptHistory'] ?? null)->toBeTrue()
+        ->and(AF::page(AF::get(AF::staff('moderator'), '/admin'))['encryptHistory'] ?? null)->toBeTrue();
+});
+
+it('clears the browser history once, on the first page after the session ends (:dataset)', function (string $how) {
+    $staff = AF::staff('admin');
+    AF::signIn($staff)->assertRedirect('/admin');
+    expect(AF::page(AF::get(null, '/admin'))['clearHistory'] ?? false)->toBeFalse();
+
+    match ($how) {
+        'sign-out' => (function () {
+            app('auth')->forgetGuards();
+            test()->post('/admin/logout')->assertRedirect(AF::LOGIN_URL);
+        })(),
+        'idle' => (function () {
+            test()->travel(31)->minutes();
+            AF::assertRedirectsToLogin(AF::get(null, '/admin'));
+        })(),
+        'deactivated' => (function () use ($staff) {
+            $staff->forceFill(['active' => false])->save();
+            AF::assertRedirectsToLogin(AF::get(null, '/admin'));
+        })(),
+    };
+
+    expect(AF::page(AF::get(null, AF::LOGIN_URL))['clearHistory'] ?? null)->toBeTrue()
+        ->and(AF::page(AF::get(null, AF::LOGIN_URL))['clearHistory'] ?? false)->toBeFalse();
+})->with(['sign-out', 'idle', 'deactivated']);
+
 it('refuses a sign-in POST without a CSRF token', function () {
     $staff = AF::staff('admin');
     $this->app['env'] = 'local';

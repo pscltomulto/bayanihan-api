@@ -6,7 +6,9 @@ use App\Enums\AdminAbility;
 use App\Models\AdminUser;
 use App\Queries\Admin\DashboardStats;
 use App\Services\Admin\AdminGate;
+use Closure;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 /**
@@ -16,6 +18,13 @@ use Inertia\Middleware;
 class HandleAdminInertiaRequests extends Middleware
 {
     protected $rootView = 'admin';
+
+    public function handle(Request $request, Closure $next)
+    {
+        Inertia::encryptHistory();
+
+        return parent::handle($request, $next);
+    }
 
     /**
      * @return array<string, mixed>

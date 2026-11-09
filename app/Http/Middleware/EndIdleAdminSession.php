@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -29,6 +30,7 @@ class EndIdleAdminSession
             Auth::guard('admin')->logout();
             $session->invalidate();
             $session->regenerateToken();
+            Inertia::clearHistory();
 
             return redirect()->route('admin.login');
         }

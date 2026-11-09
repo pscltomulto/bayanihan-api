@@ -12,7 +12,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Responses\LogoutResponse;
 
 /**
  * Console sign-in (decision 0008, Q2–Q4): Fortify on the admin guard. Inactive staff are refused with the same message as a
@@ -21,6 +24,19 @@ use Laravel\Fortify\Fortify;
 class FortifyServiceProvider extends ServiceProvider
 {
     private const DUMMY_HASH_KEY = 'admin-login:dummy-hash';
+
+    public function register(): void
+    {
+        $this->app->singleton(LogoutResponseContract::class, fn () => new class extends LogoutResponse
+        {
+            public function toResponse($request)
+            {
+                Inertia::clearHistory();
+
+                return parent::toResponse($request);
+            }
+        });
+    }
 
     public function boot(): void
     {
