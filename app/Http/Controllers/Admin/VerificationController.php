@@ -110,10 +110,6 @@ class VerificationController extends Controller
      */
     private function reviewed(Request $request, User $user): Verification
     {
-        $query = $user->verifications();
-
-        return $request->filled('verification_id')
-            ? $query->whereKey($request->integer('verification_id'))->firstOrFail()
-            : $query->orderByDesc('id')->firstOrFail();
+        return $user->verifications()->whereKey($request->integer('verification_id'))->firstOrFail();
     }
 }

@@ -65,9 +65,9 @@ function matrixWorld(): array
 }
 
 /**
- * [method, uri builder, body, ability]
+ * [method, uri builder, body (or a builder taking the world), ability]
  *
- * @return array<string, array{0: string, 1: Closure(array): string, 2: array<string, mixed>, 3: string}>
+ * @return array<string, array{0: string, 1: Closure(array): string, 2: array<string, mixed>|Closure(array): array<string, mixed>, 3: string}>
  */
 function consoleRoutes(): array
 {
@@ -76,8 +76,8 @@ function consoleRoutes(): array
         'ID queue' => ['GET', fn () => '/admin/verifications', [], 'verifications.review'],
         'ID review' => ['GET', fn ($w) => "/admin/verifications/{$w['applicantUser']->ulid}", [], 'verifications.review'],
         'ID image' => ['GET', fn ($w) => "/admin/verifications/{$w['applicantUser']->ulid}/images/id", [], 'verifications.review'],
-        'ID approve' => ['POST', fn ($w) => "/admin/verifications/{$w['applicantUser']->ulid}/approve", ['legal_name' => 'Rosa Maria Dumaguete', 'birth_date' => '1994-03-15'], 'verifications.review'],
-        'ID reject' => ['POST', fn ($w) => "/admin/verifications/{$w['applicantUser']->ulid}/reject", ['reason' => 'blurry'], 'verifications.review'],
+        'ID approve' => ['POST', fn ($w) => "/admin/verifications/{$w['applicantUser']->ulid}/approve", fn ($w) => ['verification_id' => $w['verification']->id, 'legal_name' => 'Rosa Maria Dumaguete', 'birth_date' => '1994-03-15'], 'verifications.review'],
+        'ID reject' => ['POST', fn ($w) => "/admin/verifications/{$w['applicantUser']->ulid}/reject", fn ($w) => ['verification_id' => $w['verification']->id, 'reason' => 'blurry'], 'verifications.review'],
         'dispute queue' => ['GET', fn () => '/admin/disputes', [], 'disputes.view'],
         'dispute page' => ['GET', fn ($w) => "/admin/disputes/{$w['dispute']->ulid}", [], 'disputes.view'],
         'dispute photo' => ['GET', fn ($w) => "/admin/disputes/{$w['dispute']->ulid}/photos/{$w['evidence']->ulid}", [], 'disputes.view'],
@@ -107,7 +107,7 @@ function hitRoute(?AdminUser $staff, string $route, array $world): TestResponse
 {
     [$method, $uri, $body] = consoleRoutes()[$route];
 
-    return $method === 'GET' ? AF::get($staff, $uri($world)) : AF::post($staff, $uri($world), $body);
+    return $method === 'GET' ? AF::get($staff, $uri($world)) : AF::post($staff, $uri($world), $body instanceof Closure ? $body($world) : $body);
 }
 
 dataset('route × role', function () {

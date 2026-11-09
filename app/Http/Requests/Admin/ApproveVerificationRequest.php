@@ -12,7 +12,7 @@ class ApproveVerificationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'verification_id' => ['sometimes', 'integer'],
+            'verification_id' => ['required', 'integer'],
             'legal_name' => ['required', 'string', 'max:120'],
             'birth_date' => ['required', 'date_format:Y-m-d'],
         ];

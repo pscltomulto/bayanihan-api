@@ -42,7 +42,12 @@ function reviewUrl(User $user, string $suffix = ''): string
 
 function approveBody(array $overrides = []): array
 {
-    return $overrides + ['legal_name' => 'Rosa Maria Dumaguete', 'birth_date' => '1994-03-15'];
+    return $overrides + ['verification_id' => test()->verification->id, 'legal_name' => 'Rosa Maria Dumaguete', 'birth_date' => '1994-03-15'];
+}
+
+function rejectBody(string $reason, array $overrides = []): array
+{
+    return $overrides + ['verification_id' => test()->verification->id, 'reason' => $reason];
 }
 
 // --- queue and review page ------------------------------------------------------------
@@ -207,7 +212,7 @@ it('approves: tier 2, legal name and birth date stored, the user told, one verif
 it('rejects with each reason and tells the user (:dataset)', function (string $reason) {
     $staff = AF::staff('admin');
 
-    AF::assertFlashSuccess(AF::post($staff, reviewUrl($this->user, '/reject'), ['reason' => $reason]));
+    AF::assertFlashSuccess(AF::post($staff, reviewUrl($this->user, '/reject'), rejectBody($reason)));
 
     expect($this->verification->fresh()->status)->toBe(VerificationStatus::Rejected)
         ->and($this->verification->fresh()->reject_reason->value)->toBe($reason)
@@ -234,21 +239,32 @@ it('refuses an approval without a legal name, with a long one or with a bad birt
 
     expect(AF::state())->toBe($before);
 })->with([
-    'no legal name' => [['birth_date' => '1994-03-15'], 'legal_name'],
-    'legal name over 120' => [approveBody(['legal_name' => str_repeat('a', 121)]), 'legal_name'],
-    'not a date' => [approveBody(['birth_date' => '15/03/1994']), 'birth_date'],
-    'impossible date' => [approveBody(['birth_date' => '1994-02-30']), 'birth_date'],
+    'no legal name' => [fn () => ['verification_id' => test()->verification->id, 'birth_date' => '1994-03-15'], 'legal_name'],
+    'legal name over 120' => [fn () => approveBody(['legal_name' => str_repeat('a', 121)]), 'legal_name'],
+    'not a date' => [fn () => approveBody(['birth_date' => '15/03/1994']), 'birth_date'],
+    'impossible date' => [fn () => approveBody(['birth_date' => '1994-02-30']), 'birth_date'],
 ]);
 
+it('refuses a decision that does not name the verification under review (:dataset)', function (string $decision) {
+    $before = AF::state();
+    $body = $decision === 'approve' ? approveBody() : rejectBody('blurry');
+    unset($body['verification_id']);
+
+    AF::post(AF::staff('admin'), reviewUrl($this->user, "/{$decision}"), $body)->assertSessionHasErrors('verification_id');
+
+    expect(AF::state())->toBe($before)
+        ->and($this->verification->fresh()->status)->toBe(VerificationStatus::Pending);
+})->with(['approve', 'reject']);
+
 it('refuses an unknown reject reason', function () {
-    AF::post(AF::staff('admin'), reviewUrl($this->user, '/reject'), ['reason' => 'ugly'])->assertSessionHasErrors('reason');
+    AF::post(AF::staff('admin'), reviewUrl($this->user, '/reject'), rejectBody('ugly'))->assertSessionHasErrors('reason');
 
     expect($this->verification->fresh()->status)->toBe(VerificationStatus::Pending);
 });
 
 it('refuses a second review with VERIFICATION_NOT_PENDING', function () {
     $staff = AF::staff('admin');
-    AF::post($staff, reviewUrl($this->user, '/reject'), ['reason' => 'blurry']);
+    AF::post($staff, reviewUrl($this->user, '/reject'), rejectBody('blurry'));
     $before = AF::state();
 
     AF::assertFlashError(AF::post($staff, reviewUrl($this->user, '/approve'), approveBody()), 'VERIFICATION_NOT_PENDING');
@@ -292,7 +308,7 @@ it('refuses to let staff review their own linked account', function () {
     $before = AF::state();
 
     AF::assertSelfRefused(AF::post($staff, reviewUrl($this->user, '/approve'), approveBody()));
-    AF::assertSelfRefused(AF::post($staff, reviewUrl($this->user, '/reject'), ['reason' => 'blurry']));
+    AF::assertSelfRefused(AF::post($staff, reviewUrl($this->user, '/reject'), rejectBody('blurry')));
 
     expect(AF::state())->toBe($before);
 });
