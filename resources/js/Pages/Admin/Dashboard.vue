@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import AdminLayout from '../../Layouts/AdminLayout.vue';
 import Badge from '../../Components/Badge.vue';
 
@@ -11,7 +11,7 @@ const props = defineProps({
 });
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
-const today = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'full' }).format(new Date());
+const today = new Intl.DateTimeFormat('en-PH', { timeZone: usePage().props.timezone, dateStyle: 'full' }).format(new Date());
 
 const cards = computed(() => {
     const list = [

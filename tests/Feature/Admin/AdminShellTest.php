@@ -83,3 +83,10 @@ it('keeps the console headers off the app API', function () {
     expect($response->headers->get('Content-Security-Policy'))->toBeNull()
         ->and($response->headers->get('X-Frame-Options'))->toBeNull();
 });
+
+it('shares the display timezone from config with every console page', function () {
+    config(['app.display_timezone' => 'Asia/Tokyo']);
+
+    $this->get('/admin/login')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('timezone', 'Asia/Tokyo'));
+});

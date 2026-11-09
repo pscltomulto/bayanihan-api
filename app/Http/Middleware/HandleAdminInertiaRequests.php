@@ -42,6 +42,7 @@ class HandleAdminInertiaRequests extends Middleware
                     'abilities' => array_map(fn (AdminAbility $ability) => $ability->value, $staff->role->abilities()),
                 ] : null,
             ],
+            'timezone' => (string) config('app.display_timezone'),
             'queueCounts' => fn () => $staff instanceof AdminUser ? $this->queueCounts($staff) : null,
             'flash' => [
                 'success' => $request->session()->get('flash.success'),
