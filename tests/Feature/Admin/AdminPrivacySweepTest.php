@@ -115,6 +115,14 @@ it('shows the exact pin and landmark on the task page and nowhere else (:dataset
     }
 })->with(array_keys(sweepPages()));
 
+it('never shows a moderator the exact pin or landmark (:dataset)', function (string $page) {
+    $json = AF::propsJson(AF::get(AF::staff('moderator'), sweepPages()[$page]($this)));
+
+    foreach (['9.30712', '123.30891', T::LANDMARK] as $pin) {
+        expect($json)->not->toContain($pin);
+    }
+})->with(array_keys(sweepPages()));
+
 it('shows report details only on the report page (:dataset)', function (string $page) {
     $json = AF::propsJson(AF::get(AF::staff('admin'), sweepPages()[$page]($this)));
 

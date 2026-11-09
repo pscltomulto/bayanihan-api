@@ -335,7 +335,7 @@ Indexes: `tasks_feed_band_index` (`status`, `moderation`, `standing_band`, `crea
 
 ### `task_locations`
 
-The exact pin and the worker's check-ins. Returned by the API only to the poster, the accepted worker until `hidden_at`, and admins.
+The exact pin and the worker's check-ins. Returned by the API only to the poster and the accepted worker until `hidden_at`; in the console only to staff with the `owner` or `admin` role who are not linked to a party (never a moderator), and each console view writes a `sensitive_view` row.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -571,7 +571,7 @@ Insert-only, like the ledger.
 | `id` | BIGINT UNSIGNED PK | | |
 | `admin_user_id` | FK → admin_users | | |
 | `role` | VARCHAR(16) | | Role at the time |
-| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat or a reported chat message) |
+| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat, a reported chat message, or a task page showing the exact pin) |
 | `subject_type` / `subject_id` | VARCHAR / BIGINT | | What was acted on |
 | `before` / `after` | JSON | Yes | Changed fields only |
 | `amount` | INT | Yes | Money actions |
@@ -620,7 +620,7 @@ The app never talks to MySQL directly: every read and write goes through the API
 | `wallets`, `ledger_entries`, `cash_ins`, `cash_outs`, `payout_accounts` | Owner, admins | Server only, via `WalletService` |
 | `verifications` | Owner sees status only; admins see images | Owner submits; admins decide |
 | `tasks` with `approx_location` | Any signed-in user, unless `moderation = hidden` | Poster creates and cancels; every status change goes through `TaskService` |
-| `task_locations` | Poster; accepted worker until `hidden_at`; admins | Server, from create, start and proof calls |
+| `task_locations` | Poster; accepted worker until `hidden_at`; owner and admin staff (not moderators, not when linked to a party), each view logged | Server, from create, start and proof calls |
 | `applications`, `application_photos` | That worker and the task's poster | Worker applies and withdraws; poster stars and accepts |
 | `application_messages` | That worker and the task's poster | Both, max 3 each, until the task is assigned |
 | `chat_messages` | Poster and accepted worker; staff while a dispute or a report on the task or one of its messages is open, or within 30 days after a ruling | Same two, until the chat locks |

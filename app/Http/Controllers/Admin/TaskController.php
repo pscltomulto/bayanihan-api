@@ -17,6 +17,7 @@ use App\Models\Task;
 use App\Models\TaskPhoto;
 use App\Models\User;
 use App\Services\Admin\AdminGate;
+use App\Services\Admin\AdminLogger;
 use App\Services\TaskService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,8 +26,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The console's task page: status and timeline, both parties, the exact pin,
- * applications, photos, the dispute, reports and the chat link, and the
+ * The console's task page: status and timeline, both parties, the exact pin
+ * (owner and admin, logged), applications, photos, the dispute, reports and the chat link, and the
  * task's ledger groups for staff who see money. Owner and admin can remove
  * an open task with a full refund.
  */
@@ -34,7 +35,7 @@ class TaskController extends Controller
 {
     private const APPLICATIONS = 100;
 
-    public function show(Request $request, string $task, AdminGate $gate): Response
+    public function show(Request $request, string $task, AdminGate $gate, AdminLogger $logger): Response
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
@@ -51,7 +52,6 @@ class TaskController extends Controller
 
         $props = [
             'task' => $this->task($model, $dispute),
-            'location' => $model->location === null ? null : (new TaskLocationResource($model->location))->resolve($request),
             'poster' => $this->person($model->poster),
             'worker' => $this->person($model->worker),
             'applications' => $this->applications($model),
@@ -71,6 +71,14 @@ class TaskController extends Controller
                 && $gate->allows($staff, AdminAbility::TasksRemove),
             'own_account' => $ownAccount,
         ];
+
+        if ($gate->seesExactPin($staff, $model)) {
+            $props['location'] = $model->location === null ? null : (new TaskLocationResource($model->location))->resolve($request);
+
+            if ($model->location !== null) {
+                $logger->view($staff, $model, 'Opened the task page with the exact pin');
+            }
+        }
 
         if ($gate->allows($staff, AdminAbility::MoneyView)) {
             $props['ledger'] = $this->ledger($model);

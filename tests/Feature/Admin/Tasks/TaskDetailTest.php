@@ -12,7 +12,8 @@ use Tests\Support\WorkFixtures as W;
 
 /*
 | Plan task 9, Q14: Admin/Tasks/Show (props task, location — the exact pin
-| and landmark, for every staff role —, poster, worker, applications,
+| and landmark, owner and admin only, logged (owner decision, fix round 1) —,
+| poster, worker, applications,
 | dispute, ledger — owner and admin only, each group with its legs —,
 | can_remove, own_account) and Admin/Tasks/Chat at /admin/tasks/{ulid}/chat
 | (prop messages [{ulid, side, body, flagged, created_at}]). The chat is
@@ -42,13 +43,43 @@ it('renders the task page in every status (:dataset)', function (TaskStatus $sta
     expect(AF::props($response)['task']['status'])->toBe($status->value);
 })->with(TaskStatus::cases());
 
-it('shows the exact pin and landmark to every staff role (:dataset)', function (string $role) {
+it('shows the exact pin and landmark to owner and admin (:dataset)', function (string $role) {
     $location = AF::props(AF::get(AF::staff($role), "/admin/tasks/{$this->task->ulid}"))['location'];
 
     expect($location['lat'])->toEqualWithDelta(T::PIN_LAT, 0.000001)
         ->and($location['lng'])->toEqualWithDelta(T::PIN_LNG, 0.000001)
         ->and($location['landmark'])->toBe(T::LANDMARK);
-})->with(AF::ROLES);
+})->with(['owner', 'admin']);
+
+it('never sends a moderator the exact pin or landmark, and logs no view', function () {
+    $response = AF::get(AF::staff('moderator'), "/admin/tasks/{$this->task->ulid}");
+
+    AF::assertPage($response, 'Admin/Tasks/Show');
+    expect(array_key_exists('location', AF::props($response)))->toBeFalse()
+        ->and(AF::propsJson($response))->not->toContain((string) T::PIN_LAT)->not->toContain((string) T::PIN_LNG)->not->toContain(T::LANDMARK)
+        ->and(AF::sensitiveViews())->toBe(0);
+});
+
+it('writes one sensitive_view on the task each time owner or admin open the page with the pin (:dataset)', function (string $role) {
+    $staff = AF::staff($role);
+
+    AF::get($staff, "/admin/tasks/{$this->task->ulid}")->assertOk();
+    AF::get($staff, "/admin/tasks/{$this->task->ulid}")->assertOk();
+
+    $logs = AF::logs('sensitive_view');
+    expect($logs)->toHaveCount(2)
+        ->and($logs->pluck('subject_type')->unique()->all())->toBe(['task'])
+        ->and($logs->pluck('subject_id')->unique()->all())->toBe([$this->task->id])
+        ->and($logs->pluck('admin_user_id')->unique()->all())->toBe([$staff->id]);
+})->with(['owner', 'admin']);
+
+it('sends staff linked to a party no pin and logs no view', function () {
+    $response = AF::get(AF::staff('owner', linked: $this->poster), "/admin/tasks/{$this->task->ulid}");
+
+    expect(array_key_exists('location', AF::props($response)))->toBeFalse()
+        ->and(AF::propsJson($response))->not->toContain(T::LANDMARK)
+        ->and(AF::sensitiveViews())->toBe(0);
+});
 
 it('shows the task\'s ledger groups to owner and admin, each summing to zero', function (string $role) {
     $ledger = AF::props(AF::get(AF::staff($role), "/admin/tasks/{$this->task->ulid}"))['ledger'];

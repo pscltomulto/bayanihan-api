@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Enums\AdminAbility;
+use App\Enums\AdminRole;
 use App\Enums\DisputeStatus;
 use App\Enums\ReportStatus;
 use App\Exceptions\Domain\AdminSelfAction;
@@ -54,6 +55,19 @@ class AdminGate
         if ($this->isSelf($staff, $subject)) {
             throw new AdminSelfAction;
         }
+    }
+
+    /**
+     * The exact pin and landmark reach owners and admins only, never a
+     * moderator and never staff linked to a party (owner decision, fix round 1).
+     * Not a matrix ability: the matrix has no read-only pin row.
+     */
+    public function seesExactPin(AdminUser $staff, Task $task): bool
+    {
+        return in_array($staff->role, [AdminRole::Owner, AdminRole::Admin], true)
+            && $staff->active
+            && $staff->hasConfirmedTwoFactor()
+            && ! $this->isSelf($staff, $task);
     }
 
     /**

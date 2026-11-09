@@ -9,7 +9,7 @@ import { actionLabel, reasonLabel } from '../Reports/labels.js';
 
 const props = defineProps({
     task: { type: Object, required: true },
-    location: { type: Object, default: null },
+    location: { type: Object, default: undefined },
     poster: { type: Object, default: null },
     worker: { type: Object, default: null },
     applications: { type: Array, required: true },
@@ -48,7 +48,6 @@ const parties = computed(() => [
     { key: 'poster', label: 'Poster', person: props.poster },
     { key: 'worker', label: 'Worker', person: props.worker },
 ]);
-const mapUrl = computed(() => (props.location ? `https://www.openstreetmap.org/?mlat=${props.location.lat}&mlon=${props.location.lng}#map=18/${props.location.lat}/${props.location.lng}` : null));
 
 const form = useForm({ reason: '' });
 const confirming = ref(false);
@@ -102,13 +101,12 @@ function remove(reason) {
                 </section>
 
                 <section class="rounded-lg border border-line bg-white p-4">
-                    <h3 class="font-semibold">Exact pin <span class="text-xs font-normal text-muted">· private, staff only</span></h3>
-                    <p v-if="!location" class="mt-1 text-sm text-muted">No pin stored.</p>
+                    <h3 class="font-semibold">Exact pin <span class="text-xs font-normal text-muted">· private, owner and admin only, every view logged</span></h3>
+                    <p v-if="location === undefined" class="mt-1 text-sm text-muted">{{ own_account ? 'Not shown on your own task.' : 'Only an owner or admin can see the exact pin.' }}</p>
+                    <p v-else-if="location === null" class="mt-1 text-sm text-muted">No pin stored.</p>
                     <dl v-else class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                         <dt class="text-muted">Coordinates</dt>
-                        <dd class="tabular-nums">
-                            <a :href="mapUrl" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ location.lat }}, {{ location.lng }}</a>
-                        </dd>
+                        <dd class="tabular-nums select-all">{{ location.lat }}, {{ location.lng }}</dd>
                         <dt class="text-muted">Landmark</dt>
                         <dd>{{ location.landmark ?? '—' }}</dd>
                         <dt class="text-muted">Check-in distance</dt>

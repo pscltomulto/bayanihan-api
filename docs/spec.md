@@ -202,18 +202,18 @@ A web console where the team approves IDs, settles disputes, handles reports and
 | --- | --- | --- |
 | Owner | Everything, including staff accounts and settings | — |
 | Admin | All queues, resolve disputes, suspend and reinstate users, reset tier, remove an open task with a refund, money pages, adjustments, fraud flags, categories and barangays; settings read-only | Manage staff, edit settings |
-| Moderator | ID review, read disputes (chat, statements, photos), reports and held tasks (dismiss, hide, restore, approve), warn users, internal notes, moderation words; their own audit-log rows | Resolve disputes, suspend or reset users, remove tasks, any money page or action, settings, categories, barangays, staff |
+| Moderator | ID review, read disputes (chat, statements, photos), reports and held tasks (dismiss, hide, restore, approve), warn users, internal notes, moderation words; their own audit-log rows | Resolve disputes, suspend or reset users, remove tasks, see a task's exact pin and landmark, any money page or action, settings, categories, barangays, staff |
 
 **Screens**
 
 | Screen | What it shows | Actions | Response target |
 | --- | --- | --- | --- |
 | Dashboard | Tasks posted, completed and disputed today; points in escrow; cash-ins and cash-outs; open queue counts | Jump to any queue | — |
-| ID verification queue | ID photo, selfie, profile name, phone, account age | Approve, reject with reason (blurry, name mismatch, expired ID) | 24 hours |
+| ID verification queue | ID photo, selfie, profile name, phone, account age | Approve (a birth date under 18 rejects as underage), reject with reason (blurry, name mismatch, expired ID, underage, other) | 24 hours |
 | Dispute queue | Task, both sides' statements, chat log, proof photos, timeline | Release to worker, refund poster, split by amount; note required | 72 hours |
 | Reports and flagged tasks | Reported tasks, profiles, chat messages and ratings, grouped by target; tasks held by the keyword filter | Dismiss, hide task, restore a hidden task, approve a held task, warn user, suspend user | 24 hours |
 | Users | Search by name, phone or ulid; profile, tier, standing, rating, wallet (owner and admin), task, report and dispute history, notes | Warn, suspend or reinstate, reset tier, add internal note | — |
-| Task | Status, timeline, poster and worker, exact pin and landmark, applications, photos, ledger groups (owner and admin), dispute, reports, chat | Remove an open task with a full refund | — |
+| Task | Status, timeline, poster and worker, exact pin and landmark as plain coordinates (owner and admin), applications, photos, ledger groups (owner and admin), dispute, reports, chat | Remove an open task with a full refund | — |
 | Money | Ledger by user or task; pending and failed payouts; daily totals versus the provider's settlement report | Retry failed payout, refund, adjustment with reason | Failed payouts same day |
 | Fraud flags | Pair-trading and fast cash-in-to-cash-out alerts from the daily job | Clear, freeze cash-out, suspend | 48 hours |
 | Settings | Keyword lists (English, Filipino, Cebuano), categories, tier limits, fee rates | Edit; every change logged | — |
@@ -225,7 +225,7 @@ A web console where the team approves IDs, settles disputes, handles reports and
 - Every admin action goes through a Laravel service that re-checks the role and the self-action rule, locks its rows and writes exactly one `admin_logs` row in the same database transaction. A refused action shows a message on the same page; a role refusal shows an access-denied page.
 - Adjustments over ₱1,000 need a second admin's approval once there are two admins.
 - Staff cannot act on their own linked app account or on tasks it posted or works, including that task's dispute, reports and chat, its ID review, or an adjustment to it. This applies to every role, the owner included, and is refused with `ADMIN_SELF_ACTION`; the item is shown greyed with "Your own account — another staff member must act". On such a dispute or report page staff see neither the statements, evidence, work photos and chat nor the report details and the chat around a reported message, and the dispute photos are refused.
-- Opening an ID review, each ID image loaded, a dispute, a dispute or task photo, a task chat or a reported chat message (except on one's own account, where none of it is shown) writes a `sensitive_view` row to the audit log (Data Privacy Act trail). Staff can read a task's chat only while a dispute or a report on the task or one of its messages is open, or within 30 days after a ruling.
+- Opening an ID review, each ID image loaded, a dispute, a dispute or task photo, a task chat, a reported chat message or a task page with the exact pin (except on one's own account, where none of it is shown) writes a `sensitive_view` row to the audit log (Data Privacy Act trail). Staff can read a task's chat only while a dispute or a report on the task or one of its messages is open, or within 30 days after a ruling.
 - Disputes can be ruled once the worker has answered or the response time has passed. Release and split complete the task (ratings open); refund cancels it. The ruling note (10–1,000 characters) is shown to both sides.
 - Hiding a task takes it out of the feed and leaves the escrow alone; restoring it clears its open reports, so it hides again only on new reports. The reports on a hidden task can't be dismissed on their own: staff restore the task or leave it hidden. Removing an open task (owner and admin) cancels it with a full refund (`admin_removed`) and tells its applicants.
 - Warning a user sends them a push and in-app notice of kind `account_warning` with the staff message (up to 300 characters). Suspending a user cancels and refunds their open tasks (`admin_removed`) and withdraws their pending applications (an application sent while the suspension runs is refused); their tasks already assigned or later are listed for staff to handle. Resetting a tier takes an ID-verified user back to tier 1 and marks their approved ID check revoked (kept for history) so they submit a new ID.
