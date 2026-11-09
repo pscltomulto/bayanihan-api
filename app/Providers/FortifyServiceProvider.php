@@ -16,6 +16,7 @@ use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\Http\Responses\LogoutResponse;
+use RuntimeException;
 
 /**
  * Console sign-in (decision 0008, Q2–Q4): Fortify on the admin guard. Inactive staff are refused with the same message as a
@@ -40,6 +41,11 @@ class FortifyServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // The console is the only cookie-session surface; over plain http its session cookie could be read off the wire.
+        if ($this->app->isProduction() && config('session.secure') !== true) {
+            throw new RuntimeException('SESSION_SECURE_COOKIE must be true in production.');
+        }
+
         Fortify::authenticateUsing(function (Request $request): ?AdminUser {
             $staff = AdminUser::query()->where('email', (string) $request->input('email'))->first();
             // An unknown email is checked against a stored dummy hash: one hash check either way, so the answer time is the same.

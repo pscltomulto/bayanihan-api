@@ -1,6 +1,7 @@
 <?php
 
 use App\Providers\AppServiceProvider;
+use App\Providers\FortifyServiceProvider;
 use App\Services\Push\FcmPushSender;
 use App\Services\Push\PushSender;
 use Tests\Support\PushFixtures;
@@ -96,4 +97,25 @@ it('boots outside production without trusted proxies', function () {
     config(['app.debug' => false, 'bayanihan.push.driver' => 'log', 'bayanihan.trusted_proxies' => []]);
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
+});
+
+it('refuses to boot the console in production unless the session cookie is secure-only (:dataset)', function (mixed $secure) {
+    $this->app['env'] = 'production';
+    config(['app.debug' => false, 'session.secure' => $secure]);
+
+    expect(fn () => (new FortifyServiceProvider($this->app))->boot())
+        ->toThrow(RuntimeException::class, 'SESSION_SECURE_COOKIE must be true in production.');
+})->with(['not set' => [null], 'false' => [false]]);
+
+it('boots the console in production with a secure-only session cookie, and outside production without one', function () {
+    config(['session.secure' => null]);
+    expect(fn () => (new FortifyServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
+
+    $this->app['env'] = 'production';
+    config(['app.debug' => false, 'session.secure' => true]);
+    expect(fn () => (new FortifyServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
+});
+
+it('documents SESSION_SECURE_COOKIE in .env.example', function () {
+    expect((string) file_get_contents(base_path('.env.example')))->toMatch('/^SESSION_SECURE_COOKIE=/m');
 });
