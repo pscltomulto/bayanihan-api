@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Services\Admin\AdminGate;
+use App\Services\Admin\AdminLogger;
 use App\Services\VerificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -13,11 +14,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Streams an ID image from the private disk to staff, never cached and never
- * through a signed URL. The review page logs the view; images load from it.
+ * through a signed URL. Each image fetched is a sensitive view of its own,
+ * besides the review page's, so a scripted bulk download leaves a trail.
  */
 class VerificationImageController extends Controller
 {
-    public function __invoke(Request $request, User $user, string $kind, AdminGate $gate): StreamedResponse
+    public function __invoke(Request $request, User $user, string $kind, AdminGate $gate, AdminLogger $logger): StreamedResponse
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
@@ -29,6 +31,8 @@ class VerificationImageController extends Controller
         if ($verification->images_purged_at !== null || $path === null) {
             abort(410, 'Image deleted after 90 days.');
         }
+
+        $logger->view($staff, $verification, "Opened an ID image ({$kind})");
 
         return Storage::disk(VerificationService::DISK)->response($path, "{$kind}.jpg", [
             'Content-Type' => 'image/jpeg',

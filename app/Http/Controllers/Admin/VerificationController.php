@@ -57,7 +57,9 @@ class VerificationController extends Controller
         $latest->setRelation('user', $user);
         $ownAccount = $gate->isSelf($staff, $latest);
 
-        $logger->view($staff, $latest, 'Opened the ID review');
+        if (! $ownAccount) {
+            $logger->view($staff, $latest, 'Opened the ID review');
+        }
 
         return Inertia::render('Admin/Verifications/Show', [
             'user' => [

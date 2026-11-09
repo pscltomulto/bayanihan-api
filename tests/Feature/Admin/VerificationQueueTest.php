@@ -93,7 +93,7 @@ it('writes one sensitive_view log each time the review page is opened', function
     AF::get($staff, reviewUrl($this->user, '/images/id'))->assertOk();
 
     $logs = AF::logs('sensitive_view');
-    expect($logs)->toHaveCount(2)
+    expect($logs)->toHaveCount(3)
         ->and($logs->pluck('subject_type')->unique()->all())->toBe(['verification'])
         ->and($logs->pluck('subject_id')->unique()->all())->toBe([$this->verification->id])
         ->and($logs->pluck('admin_user_id')->unique()->all())->toBe([$staff->id]);
@@ -103,6 +103,12 @@ it('marks the reviewer\'s own linked account on the review page', function () {
     $staff = AF::staff('admin', linked: $this->user);
 
     expect(AF::props(AF::get($staff, reviewUrl($this->user)))['own_account'])->toBeTrue();
+});
+
+it('writes no sensitive_view when staff open the review of their own linked account', function () {
+    AF::get(AF::staff('admin', linked: $this->user), reviewUrl($this->user))->assertOk();
+
+    expect(AF::sensitiveViews())->toBe(0);
 });
 
 // --- images ---------------------------------------------------------------------------
@@ -133,6 +139,29 @@ it('answers 429 to the 31st ID image fetch in a minute by one staff member, and 
 
     AF::get($staff, reviewUrl($this->user, '/images/id'))->assertStatus(429);
     AF::get(AF::staff('moderator'), reviewUrl($this->user, '/images/id'))->assertOk();
+});
+
+it('writes one sensitive_view on the verification per image fetched', function () {
+    $staff = AF::staff('moderator');
+
+    AF::get($staff, reviewUrl($this->user, '/images/id'))->assertOk();
+    AF::get($staff, reviewUrl($this->user, '/images/selfie'))->assertOk();
+    AF::get($staff, reviewUrl($this->user, '/images/id'))->assertOk();
+
+    $logs = AF::logs('sensitive_view');
+    expect($logs)->toHaveCount(3)
+        ->and($logs->pluck('subject_type')->unique()->all())->toBe(['verification'])
+        ->and($logs->pluck('subject_id')->unique()->all())->toBe([$this->verification->id])
+        ->and($logs->pluck('admin_user_id')->unique()->all())->toBe([$staff->id]);
+});
+
+it('writes no sensitive_view for a purged image or for an image of the staff member\'s own account', function () {
+    AF::assertSelfRefused(AF::get(AF::staff('admin', linked: $this->user), reviewUrl($this->user, '/images/id')));
+
+    $this->verification->forceFill(['images_purged_at' => now(), 'id_image_path' => null, 'selfie_path' => null])->save();
+    AF::get(AF::staff('admin'), reviewUrl($this->user, '/images/id'))->assertStatus(410);
+
+    expect(AF::sensitiveViews())->toBe(0);
 });
 
 it('answers 404 to an unknown image kind', function () {
