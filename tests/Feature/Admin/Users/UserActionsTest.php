@@ -4,8 +4,11 @@ use App\Enums\ApplicationStatus;
 use App\Enums\TaskStatus;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
+use App\Exceptions\Domain\AccountSuspended;
+use App\Models\Application;
 use App\Models\User;
 use App\Models\Verification;
+use App\Services\ApplicationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AdminFixtures as AF;
@@ -128,6 +131,18 @@ it('refuses a suspension reason longer than the 255-character column, and keeps 
     AF::assertFlashSuccess(AF::post($this->staff, userUrl($this->user, 'suspend'), ['reason' => str_repeat('b', 255)]));
 
     expect($this->user->fresh()->suspended_reason)->toBe(str_repeat('b', 255));
+});
+
+it('refuses an apply from a worker suspended after the request read their account, leaving no pending application', function () {
+    $worker = A::worker();
+    $task = A::task(T::poster(0));
+    $readByTheRequest = $worker->fresh();
+    AF::post($this->staff, userUrl($worker, 'suspend'), ['reason' => 'Repeated scam listings'])->assertRedirect();
+
+    expect(fn () => app(ApplicationService::class)->apply($readByTheRequest, $task, A::applyBody(), []))->toThrow(AccountSuspended::class);
+
+    expect(Application::query()->where('worker_id', $worker->id)->count())->toBe(0)
+        ->and($task->fresh()->applicant_count)->toBe(0);
 });
 
 it('needs a reason to suspend', function () {

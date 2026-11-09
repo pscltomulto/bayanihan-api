@@ -1,8 +1,11 @@
 <?php
 
 use App\Enums\AdminAction;
+use App\Enums\ApplicationStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
+use App\Enums\UserStatus;
+use App\Models\Application;
 use App\Models\User;
 use App\Models\Verification;
 use App\Services\Admin\AdminLogger;
@@ -196,4 +199,30 @@ it('approves an ID once when two staff members approve it together', function ()
         ->and($context->fresh()->status->value)->toBe('approved')
         ->and(nonViewLogs('verify_approve'))->toBe(1)
         ->and(A::noticeCount($context->user_id, 'verification_result'))->toBe(1);
+})->repeat(3);
+
+it('leaves no pending application of a suspended worker when an apply races the suspension', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        $task = A::task(T::poster(0));
+        $worker = A::worker();
+
+        return [[$task, $worker], [
+            ['admin-suspend', (string) AF::staff('admin')->id, (string) $worker->id],
+            ['apply', AuthFixtures::token($worker), $task->ulid, adminBody(A::applyBody())],
+        ]];
+    }, adminReset());
+
+    [$task, $worker] = $context;
+    expect($results[0]['ok'])->toBeTrue()
+        ->and($worker->fresh()->status)->toBe(UserStatus::Suspended)
+        ->and($results[1]['ok'] ? $results[1]['status'] : $results[1]['code'])->toBeIn([201, 'ACCOUNT_SUSPENDED'])
+        ->and(Application::query()->where('worker_id', $worker->id)->where('status', ApplicationStatus::Pending)->count())->toBe(0)
+        ->and(nonViewLogs('user_suspend'))->toBe(1);
+
+    if ($results[1]['ok']) {
+        expect(Application::query()->where('worker_id', $worker->id)->value('status'))->toBe(ApplicationStatus::Withdrawn);
+    } else {
+        expect(Application::query()->where('worker_id', $worker->id)->count())->toBe(0)
+            ->and($task->fresh()->applicant_count)->toBe(0);
+    }
 })->repeat(3);

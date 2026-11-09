@@ -9,6 +9,8 @@ use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
+use App\Exceptions\Domain\AccountClosed;
+use App\Exceptions\Domain\AccountSuspended;
 use App\Exceptions\Domain\AlreadyApplied;
 use App\Exceptions\Domain\ApplicationNotPending;
 use App\Exceptions\Domain\ApplicationsClosed;
@@ -45,9 +47,10 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Applications to a task. Lock order (decision 0005): the poster's users row,
- * the task row, application rows, user_stats. Each method takes a subsequence
- * of that order and never goes backwards.
+ * Applications to a task. Lock order (decision 0005): the users row (the
+ * poster's, or the worker's when applying), the task row, application rows,
+ * user_stats. Each method takes a subsequence of that order and never goes
+ * backwards.
  */
 class ApplicationService
 {
@@ -320,6 +323,18 @@ class ApplicationService
      */
     private function insert(User $worker, Task $task, array $data, string $ulid, array $paths): Application
     {
+        // The worker's row is locked and re-read so an apply racing a suspension
+        // either lands before it (and is withdrawn by it) or is refused.
+        $worker = User::withTrashed()->whereKey($worker->id)->lockForUpdate()->firstOrFail();
+
+        if ($worker->trashed() || $worker->status === UserStatus::Closed) {
+            throw new AccountClosed;
+        }
+
+        if ($worker->status === UserStatus::Suspended) {
+            throw new AccountSuspended;
+        }
+
         $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
 
         $this->ensureMayApply($worker, $task);

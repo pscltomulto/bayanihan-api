@@ -40,6 +40,7 @@
 |   php tests/Support/task-op.php admin-hide {adminUserId} {taskId}
 |   php tests/Support/task-op.php admin-restore {adminUserId} {taskId}
 |   php tests/Support/task-op.php admin-approve-verification {adminUserId} {verificationId}
+|   php tests/Support/task-op.php admin-suspend {adminUserId} {userId}
 |
 | The admin ops call the Phase 8 console services directly as that staff
 | member, with no request (the console is a session app; its row locks are
@@ -85,8 +86,10 @@ use App\Jobs\SendPickReminders;
 use App\Models\AdminUser;
 use App\Models\Dispute;
 use App\Models\Task;
+use App\Models\User;
 use App\Models\Verification;
 use App\Services\Admin\ModerationService;
+use App\Services\Admin\UserAdminService;
 use App\Services\DisputeService;
 use App\Services\StandingService;
 use App\Services\VerificationService;
@@ -169,7 +172,7 @@ try {
         'report' => Request::create('/api/v1/reports', 'POST', [], [], [], $server, (string) base64_decode((string) $arg)),
         'cancel-request' => Request::create("/api/v1/tasks/{$arg}/cancel-request", 'POST', [], [], [], $server),
         'cancel-accept' => Request::create("/api/v1/tasks/{$arg}/cancel-request/accept", 'POST', [], [], [], $server),
-        'admin-resolve', 'admin-hide', 'admin-restore', 'admin-approve-verification',
+        'admin-resolve', 'admin-hide', 'admin-restore', 'admin-approve-verification', 'admin-suspend',
         'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
     };
@@ -200,6 +203,7 @@ try {
                 'admin-hide' => $app->make(ModerationService::class)->hideTask($staff, Task::query()->findOrFail((int) $arg), 'Race test hide'),
                 'admin-restore' => $app->make(ModerationService::class)->restoreTask($staff, Task::query()->findOrFail((int) $arg), 'Race test restore'),
                 'admin-approve-verification' => $app->make(VerificationService::class)->approve(Verification::query()->findOrFail((int) $arg), $staff, 'Rosa Maria Dumaguete', '1994-03-15'),
+                'admin-suspend' => $app->make(UserAdminService::class)->suspend($staff, User::query()->findOrFail((int) $arg), 'Race test suspend'),
             };
         } catch (DomainException $e) {
             [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];
