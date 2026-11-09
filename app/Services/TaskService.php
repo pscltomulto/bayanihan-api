@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\AdminAbility;
+use App\Enums\AdminAction;
 use App\Enums\ApplicationsClosedReason;
 use App\Enums\ApplicationStatus;
 use App\Enums\CompletedBy;
@@ -26,6 +28,7 @@ use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\LimitReached;
 use App\Exceptions\Domain\PointsOverTierLimit;
 use App\Exceptions\Domain\TierTooLow;
+use App\Models\AdminUser;
 use App\Models\Application;
 use App\Models\Category;
 use App\Models\Task;
@@ -35,6 +38,8 @@ use App\Models\TaskReleasedWorker;
 use App\Models\User;
 use App\Models\UserStats;
 use App\Notifications\TaskNotice;
+use App\Services\Admin\AdminGate;
+use App\Services\Admin\AdminLogger;
 use App\Support\Geo;
 use App\Support\JpegImage;
 use App\Support\Settings;
@@ -78,6 +83,8 @@ class TaskService
         private readonly StandingService $standing,
         private readonly ChatService $chat,
         private readonly ContactMasker $masker,
+        private readonly AdminGate $gate,
+        private readonly AdminLogger $logger,
     ) {}
 
     /**
@@ -440,6 +447,24 @@ class TaskService
             User::query()->whereIn('id', $waiting->pluck('worker_id'))->get()->each->notify($notice);
 
             return $task->refresh();
+        }, 3);
+    }
+
+    /**
+     * The console's "Remove task" (decision 0008, Q9): an open task only;
+     * assigned and later tasks go through a dispute instead.
+     */
+    public function adminRemove(Task $task, AdminUser $staff, string $reason): Task
+    {
+        return DB::transaction(function () use ($task, $staff, $reason): Task {
+            $this->gate->authorize($staff, AdminAbility::TasksRemove);
+            $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+            $this->gate->assertNotSelf($staff, $task);
+
+            $task = $this->removeOpen($task);
+            $this->logger->write($staff, AdminAction::TaskRemove, $task, $reason, ['status' => TaskStatus::Open->value], ['status' => $task->status->value], $task->points);
+
+            return $task;
         }, 3);
     }
 

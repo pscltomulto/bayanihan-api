@@ -3,6 +3,8 @@
 namespace App\Services\Admin;
 
 use App\Enums\AdminAbility;
+use App\Enums\DisputeStatus;
+use App\Enums\ReportStatus;
 use App\Exceptions\Domain\AdminSelfAction;
 use App\Models\AdminUser;
 use App\Models\ChatMessage;
@@ -13,6 +15,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Models\Verification;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Who may do what in the console (decision 0008): the role matrix for an
@@ -21,6 +24,8 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 class AdminGate
 {
+    public const CHAT_DAYS_AFTER_RULING = 30;
+
     public function allows(AdminUser $staff, AdminAbility $ability): bool
     {
         return $staff->active && $staff->hasConfirmedTwoFactor() && $staff->role->can($ability);
@@ -49,6 +54,29 @@ class AdminGate
         if ($this->isSelf($staff, $subject)) {
             throw new AdminSelfAction;
         }
+    }
+
+    /**
+     * Staff read a task's chat only while a dispute or a report on the task
+     * or one of its messages is open, or until 30 days after a ruling (Q14).
+     */
+    public function chatOpen(Task $task): bool
+    {
+        $disputes = Dispute::query()->where('task_id', $task->id)
+            ->where(fn (Builder $query) => $query->where('status', '!=', DisputeStatus::Resolved)
+                ->orWhere('resolved_at', '>=', now()->subDays(self::CHAT_DAYS_AFTER_RULING)));
+
+        if ($disputes->exists()) {
+            return true;
+        }
+
+        return Report::query()
+            ->where('status', ReportStatus::Open)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $onTask) => $onTask->where('reportable_type', 'task')->where('reportable_id', $task->id))
+                ->orWhere(fn (Builder $onMessage) => $onMessage->where('reportable_type', 'chat_message')
+                    ->whereIn('reportable_id', ChatMessage::query()->select('id')->where('task_id', $task->id))))
+            ->exists();
     }
 
     /**

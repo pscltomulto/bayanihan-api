@@ -89,7 +89,7 @@ const statusTone = { open: 'amber', dismissed: 'grey', actioned: 'green' };
                             <Badge>{{ target.status }}</Badge>
                             <Badge v-if="target.removed" tone="red">removed</Badge>
                         </div>
-                        <h2 class="mt-2 font-semibold">{{ target.title }}</h2>
+                        <h2 class="mt-2 font-semibold"><Link :href="`/admin/tasks/${target.ulid}`" class="hover:underline">{{ target.title }}</Link></h2>
                         <p class="mt-1 text-sm whitespace-pre-line">{{ target.description }}</p>
                         <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                             <dt class="text-muted">Points</dt>
@@ -130,7 +130,7 @@ const statusTone = { open: 'amber', dismissed: 'grey', actioned: 'green' };
                     </template>
 
                     <template v-else-if="type === 'chat_message'">
-                        <p class="text-sm text-muted">In the chat of “{{ target.task.title }}”</p>
+                        <p class="text-sm text-muted">In the chat of “<Link :href="`/admin/tasks/${target.task.ulid}`" class="hover:underline">{{ target.task.title }}</Link>”</p>
                         <ol v-if="target.context" class="mt-3 space-y-2">
                             <li
                                 v-for="line in target.context"
@@ -152,7 +152,7 @@ const statusTone = { open: 'amber', dismissed: 'grey', actioned: 'green' };
                     </template>
 
                     <template v-else-if="type === 'rating'">
-                        <p class="text-sm text-muted">On “{{ target.task.title }}” · <ManilaTime :value="target.created_at" /></p>
+                        <p class="text-sm text-muted">On “<Link :href="`/admin/tasks/${target.task.ulid}`" class="hover:underline">{{ target.task.title }}</Link>” · <ManilaTime :value="target.created_at" /></p>
                         <h2 class="mt-2 font-semibold">{{ target.stars }} of 5 stars</h2>
                         <p class="mt-1 text-sm">From {{ target.from?.display_name ?? '—' }} to {{ target.to?.display_name ?? '—' }}</p>
                         <p class="mt-2 text-sm whitespace-pre-line">{{ target.comment ?? 'No comment.' }}</p>

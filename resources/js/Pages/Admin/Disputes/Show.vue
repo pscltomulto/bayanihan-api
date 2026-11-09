@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import AdminLayout from '../../../Layouts/AdminLayout.vue';
 import Badge from '../../../Components/Badge.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
@@ -95,7 +95,7 @@ const statusTone = { awaiting_response: 'amber', open: 'blue', resolved: 'green'
                         <Badge v-if="dispute.overdue" tone="red">Overdue</Badge>
                         <span class="text-sm text-muted">{{ reasonLabel(dispute.reason) }} · reported by the {{ dispute.opened_by }}</span>
                     </div>
-                    <h2 class="mt-2 font-semibold">{{ task.title }}</h2>
+                    <h2 class="mt-2 font-semibold"><Link :href="`/admin/tasks/${task.ulid}`" class="hover:underline">{{ task.title }}</Link></h2>
                     <p class="mt-1 text-sm whitespace-pre-line">{{ task.description }}</p>
                     <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                         <dt class="text-muted">Points</dt>

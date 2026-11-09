@@ -6,6 +6,9 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DisputeController;
 use App\Http\Controllers\Admin\DisputePhotoController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\TaskChatController;
+use App\Http\Controllers\Admin\TaskController;
+use App\Http\Controllers\Admin\TaskPhotoController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VerificationController;
 use App\Http\Controllers\Admin\VerificationImageController;
@@ -71,6 +74,13 @@ Route::middleware(['web', EndIdleAdminSession::class, HandleAdminInertiaRequests
                     Route::post('{task}/restore', [ReportController::class, 'restore'])->name('restore');
                     Route::post('{task}/approve', [ReportController::class, 'approve'])->name('approve');
                 });
+            });
+
+            Route::middleware('can:admin.users.view')->prefix('tasks')->name('tasks.')->group(function () {
+                Route::get('{task}', [TaskController::class, 'show'])->name('show');
+                Route::get('{task}/chat', TaskChatController::class)->name('chat');
+                Route::get('{task}/photos/{photo}', TaskPhotoController::class)->name('photo');
+                Route::post('{task}/remove', [TaskController::class, 'remove'])->middleware('can:admin.tasks.remove')->name('remove');
             });
 
             Route::middleware('can:admin.users.view')->prefix('users')->name('users.')->group(function () {
