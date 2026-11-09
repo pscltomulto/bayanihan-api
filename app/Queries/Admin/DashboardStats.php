@@ -97,7 +97,10 @@ class DashboardStats
             ->count();
 
         $cashOuts = DB::table('cash_outs')->selectRaw(
-            'SUM(CASE WHEN status = ? AND paid_at >= ? AND paid_at < ? THEN points ELSE 0 END) AS paid_today, SUM(status = ?) AS failed, MIN(CASE WHEN status = ? THEN created_at END) AS failed_oldest_at, SUM(status = ? AND created_at < ?) AS failed_overdue',
+            'SUM(CASE WHEN status = ? AND paid_at >= ? AND paid_at < ? THEN points ELSE 0 END) AS paid_today, '
+            .'SUM(status = ?) AS failed, '
+            .'MIN(CASE WHEN status = ? THEN created_at END) AS failed_oldest_at, '
+            .'SUM(status = ? AND created_at < ?) AS failed_overdue',
             [CashOutStatus::Paid->value, ...$day, CashOutStatus::Failed->value, CashOutStatus::Failed->value, CashOutStatus::Failed->value, $day[0]],
         )->first();
 

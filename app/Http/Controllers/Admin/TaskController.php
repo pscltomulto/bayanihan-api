@@ -25,12 +25,6 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * The console's task page: status and timeline, both parties, the exact pin
- * (owner and admin, logged), applications, photos, the dispute, reports and the chat link, and the
- * task's ledger groups for staff who see money. Owner and admin can remove
- * an open task with a full refund.
- */
 class TaskController extends Controller
 {
     private const APPLICATIONS = 100;
@@ -218,8 +212,6 @@ class TaskController extends Controller
     }
 
     /**
-     * Every group that touched the task, with all of its legs.
-     *
      * @return list<array<string, mixed>>
      */
     private function ledger(Task $task): array

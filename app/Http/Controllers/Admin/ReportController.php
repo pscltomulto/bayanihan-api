@@ -32,11 +32,6 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * The reports queue (one row per reported target, the oldest open report
- * first, 24 h target), the held-task tab, the report page and the report
- * and task moderation actions.
- */
 class ReportController extends Controller
 {
     private const LIMIT = 100;

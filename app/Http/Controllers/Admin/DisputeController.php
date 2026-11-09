@@ -25,10 +25,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * The dispute queue (unresolved, the one due first on top) and the ruling
- * page with both sides' statements, evidence, work photos and the chat.
- */
 class DisputeController extends Controller
 {
     private const PER_PAGE = 50;
