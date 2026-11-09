@@ -133,6 +133,16 @@ it('counts unresolved disputes and the ones past their decision due time', funct
         ->and($queue['url'])->toBe('/admin/disputes');
 });
 
+it('dates the dispute queue by the dispute due first, as the queue sorts, not by the one opened first', function () {
+    $early = T::assignedTask(T::poster(1000), A::worker());
+    R::disputeRow($early, ['created_at' => at('2026-10-30 01:00:00'), 'decision_due_at' => at('2026-11-12 01:00:00')]);
+
+    $queue = AF::props(AF::get(AF::staff('admin'), '/admin'))['queues']['disputes'];
+
+    expect($queue['count'])->toBe(3)
+        ->and($queue['oldest_at'])->toBe('2026-11-02T01:00:00Z');
+});
+
 it('counts report targets with open reports plus held tasks, and the ones past 24 hours', function () {
     $queue = AF::props(AF::get(AF::staff('admin'), '/admin'))['queues']['reports'];
 

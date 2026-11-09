@@ -11,6 +11,7 @@ use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Enums\VerificationStatus;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -55,15 +56,25 @@ class DashboardStats
         $day = [$dayStart->toDateTimeString(), $dayEnd->toDateTimeString()];
         $targetCutoff = $now->subHours(self::TARGET_HOURS)->toDateTimeString();
 
-        $tasks = DB::table('tasks')->selectRaw(
-            'SUM(created_at >= ? AND created_at < ? AND moderation != ?) AS posted, SUM(completed_at >= ? AND completed_at < ?) AS completed',
-            [...$day, TaskModeration::Held->value, ...$day],
-        )->first();
+        $tasks = DB::table('tasks')
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $posted) => $posted->where('created_at', '>=', $day[0])->where('created_at', '<', $day[1]))
+                ->orWhere(fn (Builder $done) => $done->where('completed_at', '>=', $day[0])->where('completed_at', '<', $day[1])))
+            ->selectRaw(
+                'SUM(created_at >= ? AND created_at < ? AND moderation != ?) AS posted, SUM(completed_at >= ? AND completed_at < ?) AS completed',
+                [...$day, TaskModeration::Held->value, ...$day],
+            )->first();
 
-        $disputes = DB::table('disputes')->selectRaw(
-            'SUM(created_at >= ? AND created_at < ?) AS opened_today, SUM(status != ?) AS unresolved, MIN(CASE WHEN status != ? THEN created_at END) AS oldest_at, SUM(status != ? AND decision_due_at < ?) AS overdue',
-            [...$day, DisputeStatus::Resolved->value, DisputeStatus::Resolved->value, DisputeStatus::Resolved->value, $now->toDateTimeString()],
-        )->first();
+        $unresolved = [DisputeStatus::AwaitingResponse->value, DisputeStatus::Open->value];
+        $disputes = DB::table('disputes')
+            ->where(fn (Builder $query) => $query
+                ->whereIn('status', $unresolved)
+                ->orWhere(fn (Builder $today) => $today->where('created_at', '>=', $day[0])->where('created_at', '<', $day[1])))
+            ->selectRaw(
+                'SUM(created_at >= ? AND created_at < ?) AS opened_today, SUM(status != ?) AS unresolved, SUM(status != ? AND decision_due_at < ?) AS overdue',
+                [...$day, DisputeStatus::Resolved->value, DisputeStatus::Resolved->value, $now->toDateTimeString()],
+            )->first();
+        $disputeHead = DB::table('disputes')->whereIn('status', $unresolved)->orderBy('decision_due_at')->orderBy('id')->value('created_at');
 
         $verifications = DB::table('verifications')->where('status', VerificationStatus::Pending->value)
             ->selectRaw('COUNT(*) AS waiting, MIN(created_at) AS oldest_at, SUM(created_at < ?) AS overdue', [$targetCutoff])
@@ -104,7 +115,7 @@ class DashboardStats
             ],
             'queues' => [
                 'verifications' => self::queue((int) ($verifications->waiting ?? 0), $verifications->oldest_at ?? null, (int) ($verifications->overdue ?? 0), '/admin/verifications'),
-                'disputes' => self::queue((int) ($disputes->unresolved ?? 0), $disputes->oldest_at ?? null, (int) ($disputes->overdue ?? 0), '/admin/disputes'),
+                'disputes' => self::queue((int) ($disputes->unresolved ?? 0), is_string($disputeHead) ? $disputeHead : null, (int) ($disputes->overdue ?? 0), '/admin/disputes'),
                 'reports' => self::queue(
                     (int) ($reportTargets->waiting ?? 0) + (int) ($held->waiting ?? 0),
                     $reportOldest === [] ? null : min($reportOldest),
