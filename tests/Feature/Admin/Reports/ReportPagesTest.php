@@ -91,6 +91,28 @@ it('shows the reported chat message with the messages around it', function () {
     expect($json)->toContain('Ang reported na mensahe')->toContain('Mensahe bago 3');
 });
 
+it('writes one sensitive_view on the reported message each time the chat context is shown, and none once no report is open', function () {
+    $task = W::assigned($this->poster, $this->worker);
+    W::chat($task, $this->poster, 'Mensahe bago');
+    $message = W::chat($task, $this->worker, 'Ang reported na mensahe');
+    $report = R::reportRow($this->poster, 'chat_message', $message->id, $this->worker->id);
+
+    AF::get($this->staff, "/admin/reports/chat_message/{$message->ulid}")->assertOk();
+    AF::get($this->staff, "/admin/reports/chat_message/{$message->ulid}")->assertOk();
+
+    $logs = AF::logs('sensitive_view');
+    expect($logs)->toHaveCount(2)
+        ->and($logs->pluck('subject_type')->unique()->all())->toBe(['chat_message'])
+        ->and($logs->pluck('subject_id')->unique()->all())->toBe([$message->id])
+        ->and($logs->pluck('admin_user_id')->unique()->all())->toBe([$this->staff->id]);
+
+    DB::table('reports')->where('id', $report)->update(['status' => 'dismissed']);
+    $response = AF::get($this->staff, "/admin/reports/chat_message/{$message->ulid}");
+
+    expect(AF::props($response)['target']['context'])->toBeNull()
+        ->and(AF::sensitiveViews())->toBe(2);
+});
+
 it('greys out a target that is the staff member\'s own account', function () {
     $staff = AF::staff('moderator', linked: $this->worker);
     R::reportRow($this->poster, 'user', $this->worker->id, $this->worker->id);

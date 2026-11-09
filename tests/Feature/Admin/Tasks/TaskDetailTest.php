@@ -1,7 +1,9 @@
 <?php
 
+use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\TaskFixtures as T;
@@ -130,3 +132,63 @@ it('refuses staff the chat of their own task', function () {
 
     expect(AF::sensitiveViews())->toBe(0);
 });
+
+// --- work photos -----------------------------------------------------------------------
+
+it('streams a task\'s start and proof photos to every staff role, never cached (:dataset)', function (string $role) {
+    Storage::fake('proofs');
+    $before = W::workPhotos($this->task, TaskPhotoKind::Before, 1)[0];
+    $proof = W::workPhotos($this->task, TaskPhotoKind::Proof, 2)[1];
+
+    foreach (['before-0' => $before, 'proof-1' => $proof] as $name => $photo) {
+        $response = AF::get(AF::staff($role), "/admin/tasks/{$this->task->ulid}/photos/{$name}");
+
+        $response->assertOk();
+        expect($response->streamedContent() ?: $response->getContent())->toBe(Storage::disk('proofs')->get($photo->path))
+            ->and($response->headers->get('Content-Type'))->toBe('image/jpeg')
+            ->and($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private')
+            ->and($response->headers->get('Content-Disposition'))->toStartWith('inline');
+    }
+})->with(AF::ROLES);
+
+it('writes one sensitive_view on the task per photo opened', function () {
+    Storage::fake('proofs');
+    W::workPhotos($this->task, TaskPhotoKind::Proof, 2);
+    $staff = AF::staff('moderator');
+
+    AF::get($staff, "/admin/tasks/{$this->task->ulid}/photos/proof-0")->assertOk();
+    AF::get($staff, "/admin/tasks/{$this->task->ulid}/photos/proof-1")->assertOk();
+
+    $logs = AF::logs('sensitive_view');
+    expect($logs)->toHaveCount(2)
+        ->and($logs->pluck('subject_type')->unique()->all())->toBe(['task'])
+        ->and($logs->pluck('subject_id')->unique()->all())->toBe([$this->task->id])
+        ->and($logs->pluck('admin_user_id')->unique()->all())->toBe([$staff->id]);
+});
+
+it('answers 404 to an unknown photo name, a missing photo, a task photo of another task and an unknown task, and logs nothing (:dataset)', function (string $case) {
+    Storage::fake('proofs');
+    W::workPhotos($this->task, TaskPhotoKind::Proof, 1);
+    W::workPhotos(W::assigned($this->poster, A::worker()), TaskPhotoKind::Before, 1);
+
+    $uri = match ($case) {
+        'unknown name' => "/admin/tasks/{$this->task->ulid}/photos/selfie-0",
+        'gallery kind' => "/admin/tasks/{$this->task->ulid}/photos/task-0",
+        'missing sort' => "/admin/tasks/{$this->task->ulid}/photos/proof-1",
+        'other task' => "/admin/tasks/{$this->task->ulid}/photos/before-0",
+        'unknown task' => '/admin/tasks/01jbf6q2m8r4t6v8x0z2b4d6f8/photos/proof-0',
+    };
+
+    AF::get(AF::staff('admin'), $uri)->assertNotFound();
+
+    expect(AF::sensitiveViews())->toBe(0);
+})->with(['unknown name', 'gallery kind', 'missing sort', 'other task', 'unknown task']);
+
+it('refuses staff linked to the poster or the worker a task photo and logs nothing (:dataset)', function (string $party) {
+    Storage::fake('proofs');
+    W::workPhotos($this->task, TaskPhotoKind::Proof, 1);
+
+    AF::assertSelfRefused(AF::get(AF::staff('owner', linked: $party === 'poster' ? $this->poster : $this->worker), "/admin/tasks/{$this->task->ulid}/photos/proof-0"));
+
+    expect(AF::sensitiveViews())->toBe(0);
+})->with(['poster', 'worker']);

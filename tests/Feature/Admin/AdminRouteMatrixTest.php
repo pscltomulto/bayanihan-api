@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TaskModeration;
+use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Models\AdminUser;
@@ -15,6 +16,7 @@ use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
+use Tests\Support\WorkFixtures as W;
 
 /*
 | Plan task 10: every 8a console route against the hand-written
@@ -45,6 +47,7 @@ function matrixWorld(): array
     ]);
     $dispute = R::disputeRow($disputed, ['status' => 'open', 'statement_worker' => 'Tapos na po.']);
     [$evidence] = R::evidenceRows($dispute, $poster, 1);
+    W::workPhotos($disputed, TaskPhotoKind::Proof, 1);
 
     $reported = T::poster(0);
     R::reportRow(T::poster(0, 2), 'user', $reported->id, $reported->id);
@@ -88,6 +91,7 @@ function consoleRoutes(): array
         'task remove' => ['POST', fn ($w) => "/admin/tasks/{$w['clean']->ulid}/remove", ['reason' => 'Prohibited item'], 'tasks.remove'],
         'task page' => ['GET', fn ($w) => "/admin/tasks/{$w['disputed']->ulid}", [], 'users.view'],
         'task chat' => ['GET', fn ($w) => "/admin/tasks/{$w['disputed']->ulid}/chat", [], 'users.view'],
+        'task photo' => ['GET', fn ($w) => "/admin/tasks/{$w['disputed']->ulid}/photos/proof-0", [], 'users.view'],
         'users list' => ['GET', fn () => '/admin/users', [], 'users.view'],
         'user page' => ['GET', fn ($w) => "/admin/users/{$w['plain']->ulid}", [], 'users.view'],
         'user warn' => ['POST', fn ($w) => "/admin/users/{$w['plain']->ulid}/warn", ['message' => 'Please keep it polite.'], 'users.warn'],

@@ -136,6 +136,36 @@ it('streams an evidence photo to staff, never cached', function () {
         ->and($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
 });
 
+it('writes one sensitive_view on the dispute per photo opened', function () {
+    Storage::fake('proofs');
+    [$evidence] = R::evidenceRows($this->dispute, $this->worker, 1);
+    W::workPhotos($this->task, TaskPhotoKind::Proof, 1);
+    $staff = AF::staff('moderator');
+
+    AF::get($staff, "/admin/disputes/{$this->dispute->ulid}/photos/{$evidence->ulid}")->assertOk();
+    AF::get($staff, "/admin/disputes/{$this->dispute->ulid}/photos/proof-0")->assertOk();
+
+    $logs = AF::logs('sensitive_view');
+    expect($logs)->toHaveCount(2)
+        ->and($logs->pluck('subject_type')->unique()->all())->toBe(['dispute'])
+        ->and($logs->pluck('subject_id')->unique()->all())->toBe([$this->dispute->id])
+        ->and($logs->pluck('admin_user_id')->unique()->all())->toBe([$staff->id]);
+});
+
+it('streams the task\'s start and proof photos through the dispute, never cached, and 404s a missing one (:dataset)', function (TaskPhotoKind $kind, string $name) {
+    Storage::fake('proofs');
+    $second = W::workPhotos($this->task, $kind, 2)[1];
+    W::workPhotos(T::assignedTask($this->poster, A::worker()), $kind, 3);
+
+    $response = AF::get(AF::staff('admin'), "/admin/disputes/{$this->dispute->ulid}/photos/{$name}-1");
+
+    $response->assertOk();
+    expect($response->streamedContent() ?: $response->getContent())->toBe(Storage::disk('proofs')->get($second->path))
+        ->and($response->headers->get('Content-Type'))->toBe('image/jpeg')
+        ->and($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+    AF::get(AF::staff('admin'), "/admin/disputes/{$this->dispute->ulid}/photos/{$name}-2")->assertNotFound();
+})->with([[TaskPhotoKind::Before, 'before'], [TaskPhotoKind::Proof, 'proof']]);
+
 it('answers 404 for a photo of another dispute', function () {
     Storage::fake('proofs');
     $other = R::disputeRow(T::assignedTask($this->poster, A::worker()));
