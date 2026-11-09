@@ -54,10 +54,10 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
 
             Route::middleware('can:admin.verifications.review')->prefix('verifications')->name('verifications.')->group(function () {
                 Route::get('/', [VerificationController::class, 'index'])->name('index');
-                Route::get('{user}', [VerificationController::class, 'show'])->name('show');
-                Route::get('{user}/images/{kind}', VerificationImageController::class)->whereIn('kind', ['id', 'selfie'])->middleware('throttle:admin-id-images')->name('image');
-                Route::post('{user}/approve', [VerificationController::class, 'approve'])->name('approve');
-                Route::post('{user}/reject', [VerificationController::class, 'reject'])->name('reject');
+                Route::get('{user}', [VerificationController::class, 'show'])->withTrashed()->name('show');
+                Route::get('{user}/images/{kind}', VerificationImageController::class)->whereIn('kind', ['id', 'selfie'])->middleware('throttle:admin-id-images')->withTrashed()->name('image');
+                Route::post('{user}/approve', [VerificationController::class, 'approve'])->withTrashed()->name('approve');
+                Route::post('{user}/reject', [VerificationController::class, 'reject'])->withTrashed()->name('reject');
             });
 
             Route::middleware('can:admin.disputes.view')->prefix('disputes')->name('disputes.')->group(function () {

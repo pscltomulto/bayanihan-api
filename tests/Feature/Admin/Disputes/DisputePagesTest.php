@@ -43,6 +43,16 @@ it('lists unresolved disputes, the one due first on top, and marks overdue ones'
         ->and($items[1]['task_title'])->toBe(R::TITLE);
 });
 
+it('lists and opens a dispute whose task was deleted', function () {
+    $this->task->delete();
+    $staff = AF::staff('admin');
+
+    $items = AF::listOf(AF::props(AF::get($staff, '/admin/disputes')), 'disputes');
+    expect(array_column($items, 'task_title'))->toBe([R::TITLE]);
+
+    AF::assertPage(AF::get($staff, "/admin/disputes/{$this->dispute->ulid}"), 'Admin/Disputes/Show');
+});
+
 it('filters by status (:dataset)', function (string $status, string $expected) {
     $awaiting = R::disputeRow(T::assignedTask($this->poster, A::worker()));
     $resolved = R::resolvedDispute(T::assignedTask($this->poster, A::worker(), TaskStatus::Completed));

@@ -33,7 +33,7 @@ class VerificationController extends Controller
     {
         $page = Verification::query()
             ->where('status', VerificationStatus::Pending)
-            ->with('user.barangay')
+            ->with(['user' => fn ($query) => $query->withTrashed()->with('barangay')])
             ->orderBy('created_at')
             ->orderBy('id')
             ->cursorPaginate(self::PER_PAGE)

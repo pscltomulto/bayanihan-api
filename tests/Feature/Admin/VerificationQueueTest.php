@@ -332,3 +332,20 @@ it('rolls back the approval and its log when the request fails after the log wri
     expect(AF::state())->toBe($before)
         ->and(DB::table('notifications')->count())->toBe(0);
 });
+
+// --- deleted accounts -----------------------------------------------------------------
+
+it('keeps a deleted account\'s pending ID in the queue and reviewable, and rejects its approval as other', function () {
+    $this->user->delete();
+    $staff = AF::staff('admin');
+
+    $items = AF::listOf(AF::props(AF::get($staff, '/admin/verifications')), 'verifications');
+    expect(array_column($items, 'ulid'))->toBe([$this->user->ulid]);
+
+    AF::assertPage(AF::get($staff, reviewUrl($this->user)), 'Admin/Verifications/Show');
+    AF::get($staff, reviewUrl($this->user, '/images/id'))->assertOk();
+
+    AF::assertFlashSuccess(AF::post($staff, reviewUrl($this->user, '/approve'), approveBody()));
+    expect($this->verification->fresh()->status)->toBe(VerificationStatus::Rejected)
+        ->and($this->verification->fresh()->reject_reason)->toBe(VerificationRejectReason::Other);
+});

@@ -46,7 +46,7 @@ class DisputeController extends Controller
 
         $page = Dispute::query()
             ->whereIn('status', $statuses)
-            ->with('task')
+            ->with(['task' => fn ($query) => $query->withTrashed()])
             ->orderBy('decision_due_at')
             ->orderBy('id')
             ->cursorPaginate(self::PER_PAGE)
