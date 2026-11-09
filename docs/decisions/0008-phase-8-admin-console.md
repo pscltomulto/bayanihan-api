@@ -111,6 +111,7 @@ Recorded during the 8a build (tasks 1–10); each refines the plan without chang
 10. **Audit log page.** `GET /admin/logs` (read-only, 50 rows a page, newest first) filters by staff, action, subject type and ulid, and a Manila date range. Owners and admins pick any staff member (by their staff id); a moderator sees only their own rows whatever the filter. No address or e-mail is sent; before and after are shown as a plain-text field diff.
 11. **One chat window constant.** `AdminGate::CHAT_DAYS_AFTER_RULING` (30) is the only copy of the "30 days after a ruling" rule.
 12. **No dismiss on a hidden task.** Dismissing the open reports on a task whose moderation is `hidden` is refused with 409 `TASK_NOT_MODERATABLE`, and the report page does not offer it: staff restore the task (which dismisses its open reports) or leave it hidden, so a hidden task always keeps its cause (fix round 1).
+13. **A review acts on the verification shown.** The review page sends the verification's id and the approve / reject forms post it back as `verification_id`; the console acts on that row (scoped to the user in the URL, else 404), so a decision from a stale page whose row was decided meanwhile is 409 `VERIFICATION_NOT_PENDING` instead of landing on a newer submission the reviewer never saw. Without the field the latest verification is used, as before (fix round 1).
 
 ## Spec and doc updates (Q25)
 

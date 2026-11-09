@@ -216,6 +216,37 @@ it('refuses a second review with VERIFICATION_NOT_PENDING', function () {
     expect(AF::state())->toBe($before);
 });
 
+it('sends the verification under review so the decision acts on what the reviewer saw', function () {
+    $response = AF::get(AF::staff('moderator'), reviewUrl($this->user));
+
+    expect(AF::props($response)['verification']['id'] ?? null)->toBe($this->verification->id);
+});
+
+it('refuses a decision from a stale page once the user has sent a new ID (:dataset)', function (string $decision) {
+    $staff = AF::staff('admin');
+    $seen = $this->verification->id;
+    AF::post(AF::staff('admin'), reviewUrl($this->user, '/reject'), ['reason' => 'blurry', 'verification_id' => $seen]);
+    $resubmitted = Verification::factory()->for($this->user)->create();
+    $before = AF::state();
+
+    $body = $decision === 'approve' ? approveBody(['verification_id' => $seen]) : ['reason' => 'expired', 'verification_id' => $seen];
+    AF::assertFlashError(AF::post($staff, reviewUrl($this->user, "/{$decision}"), $body), 'VERIFICATION_NOT_PENDING');
+
+    expect(AF::state())->toBe($before)
+        ->and($resubmitted->fresh()->status)->toBe(VerificationStatus::Pending)
+        ->and($this->user->fresh()->tier)->toBe(Tier::ProfileComplete);
+})->with(['approve', 'reject']);
+
+it('refuses a verification that belongs to another user', function () {
+    $other = Verification::factory()->for(User::factory()->tier1())->create();
+    $before = AF::state();
+
+    AF::post(AF::staff('admin'), reviewUrl($this->user, '/approve'), approveBody(['verification_id' => $other->id]))->assertNotFound();
+
+    expect(AF::state())->toBe($before)
+        ->and($other->fresh()->status)->toBe(VerificationStatus::Pending);
+});
+
 it('refuses to let staff review their own linked account', function () {
     $staff = AF::staff('owner', linked: $this->user);
     $before = AF::state();

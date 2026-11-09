@@ -85,7 +85,7 @@ class VerificationController extends Controller
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
-        $verification = $service->approve($this->latest($user), $staff, $request->string('legal_name')->toString(), $request->string('birth_date')->toString());
+        $verification = $service->approve($this->reviewed($request, $user), $staff, $request->string('legal_name')->toString(), $request->string('birth_date')->toString());
 
         return redirect()->back()->with('flash.success', $verification->status === VerificationStatus::Approved
             ? "{$user->display_name} is now ID verified."
@@ -96,13 +96,22 @@ class VerificationController extends Controller
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
-        $service->reject($this->latest($user), $staff, $request->enum('reason', VerificationRejectReason::class) ?? abort(422));
+        $service->reject($this->reviewed($request, $user), $staff, $request->enum('reason', VerificationRejectReason::class) ?? abort(422));
 
         return redirect()->back()->with('flash.success', 'ID check rejected. The user has been told.');
     }
 
-    private function latest(User $user): Verification
+    /**
+     * The verification the reviewer's page showed; a stale page whose row was
+     * decided meanwhile is then refused as not pending instead of acting on a
+     * newer submission the reviewer never saw.
+     */
+    private function reviewed(Request $request, User $user): Verification
     {
-        return $user->verifications()->orderByDesc('id')->firstOrFail();
+        $query = $user->verifications();
+
+        return $request->filled('verification_id')
+            ? $query->whereKey($request->integer('verification_id'))->firstOrFail()
+            : $query->orderByDesc('id')->firstOrFail();
     }
 }

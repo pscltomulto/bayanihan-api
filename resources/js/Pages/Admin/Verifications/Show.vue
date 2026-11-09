@@ -20,15 +20,16 @@ const base = `/admin/verifications/${props.user.ulid}`;
 const pending = computed(() => props.verification.status === 'pending');
 const approveForm = useForm({ legal_name: '', birth_date: '' });
 const rejectForm = useForm({ reason: '' });
+const withReviewed = (data) => ({ ...data, verification_id: props.verification.id });
 const rejecting = ref(null);
 
 function approve() {
-    approveForm.post(`${base}/approve`, { preserveScroll: true });
+    approveForm.transform(withReviewed).post(`${base}/approve`, { preserveScroll: true });
 }
 
 function reject() {
     rejectForm.reason = rejecting.value;
-    rejectForm.post(`${base}/reject`, { preserveScroll: true, onFinish: () => (rejecting.value = null) });
+    rejectForm.transform(withReviewed).post(`${base}/reject`, { preserveScroll: true, onFinish: () => (rejecting.value = null) });
 }
 
 const statusTone = { pending: 'amber', approved: 'green', rejected: 'red' };

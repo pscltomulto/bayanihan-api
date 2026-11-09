@@ -29,6 +29,7 @@ class VerificationReviewResource extends JsonResource
         $purged = $this->resource->images_purged_at !== null;
 
         return [
+            'id' => $this->resource->id,
             'status' => $this->resource->status->value,
             'id_type' => $this->resource->id_type->value,
             'reject_reason' => $this->resource->reject_reason?->value,

@@ -14,6 +14,7 @@ class RejectVerificationRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'verification_id' => ['sometimes', 'integer'],
             'reason' => ['required', Rule::enum(VerificationRejectReason::class)],
         ];
     }
