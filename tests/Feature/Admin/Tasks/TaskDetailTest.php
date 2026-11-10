@@ -244,3 +244,19 @@ it('sends staff linked to a party no proof note, applications or photos on the t
         ->and($own['photos'])->toBe([])
         ->and(AF::propsJson($response))->not->toContain('nilinis ang buong bakuran')->not->toContain('Kaya ko po ito bukas');
 })->with(['poster', 'worker']);
+
+it('answers 429 to the 61st work photo in a minute by one staff member across the task and dispute photo routes, and not to another', function () {
+    Storage::fake('proofs');
+    W::workPhotos($this->task, TaskPhotoKind::Proof, 1);
+    $dispute = R::disputeRow($this->task);
+    $staff = AF::staff('moderator');
+
+    foreach (range(1, 60) as $fetch) {
+        $uri = $fetch % 2 === 0 ? "/admin/tasks/{$this->task->ulid}/photos/proof-0" : "/admin/disputes/{$dispute->ulid}/photos/proof-0";
+        expect(AF::get($staff, $uri)->getStatusCode())->toBe(200, "fetch {$fetch}");
+    }
+
+    AF::get($staff, "/admin/tasks/{$this->task->ulid}/photos/proof-0")->assertStatus(429);
+    AF::get($staff, "/admin/disputes/{$dispute->ulid}/photos/proof-0")->assertStatus(429);
+    AF::get(AF::staff('moderator'), "/admin/tasks/{$this->task->ulid}/photos/proof-0")->assertOk();
+});

@@ -124,6 +124,7 @@ Recorded during the 8a build (tasks 1–10); each refines the plan without chang
 
 23. **Legal identity views** (owner, 2026-11-10, fix round 2). Every role keeps seeing `legal_name`, `birth_date` and `phone` on the user page, but each user page view that shows a legal identity (`legal_name` not null, not the staff member's own linked account) writes one `sensitive_view` on the user, and `GET /admin/users/{ulid}` is limited to 60 views a minute per staff member (`admin-user-pages`), so a scripted sweep of identities is slowed and every view is on the trail.
 24. **Reporter and thread worker are own account** (owner, 2026-11-10, fix round 2, O2). `AdminGate` counts a report's reporter and, for a chat message report, the thread's worker among its parties. The report page and queue grey a target whose open reports include one filed by the staff member's linked account, or a chat message whose thread their linked account works: no report details, no chat context, no `sensitive_view`, no actions. Dismiss, hide, restore and a warn or suspend from a report check every open report they close, so each refuses with `ADMIN_SELF_ACTION`. Only open reports count: a closed report the staff member once filed doesn't grey the page, because no action touches it.
+25. **Work photo throttle** (fix round 2). The task and dispute photo routes share one limiter, 60 photos a minute per staff member (`admin-work-photos`), so a scripted bulk download of start, proof and evidence photos is slowed as ID images are (decision 16).
 
 ## Spec and doc updates (Q25)
 

@@ -63,7 +63,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
             Route::middleware('can:admin.disputes.view')->prefix('disputes')->name('disputes.')->group(function () {
                 Route::get('/', [DisputeController::class, 'index'])->name('index');
                 Route::get('{dispute}', [DisputeController::class, 'show'])->name('show');
-                Route::get('{dispute}/photos/{photo}', DisputePhotoController::class)->name('photo');
+                Route::get('{dispute}/photos/{photo}', DisputePhotoController::class)->middleware('throttle:admin-work-photos')->name('photo');
                 Route::post('{dispute}/resolve', [DisputeController::class, 'resolve'])->middleware('can:admin.disputes.resolve')->name('resolve');
             });
 
@@ -84,7 +84,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
             Route::middleware('can:admin.users.view')->prefix('tasks')->name('tasks.')->group(function () {
                 Route::get('{task}', [TaskController::class, 'show'])->name('show');
                 Route::get('{task}/chat', TaskChatController::class)->name('chat');
-                Route::get('{task}/photos/{photo}', TaskPhotoController::class)->name('photo');
+                Route::get('{task}/photos/{photo}', TaskPhotoController::class)->middleware('throttle:admin-work-photos')->name('photo');
                 Route::post('{task}/remove', [TaskController::class, 'remove'])->middleware('can:admin.tasks.remove')->name('remove');
             });
 
