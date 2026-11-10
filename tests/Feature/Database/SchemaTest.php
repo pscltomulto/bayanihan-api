@@ -243,7 +243,7 @@ function expectedSchema(): array
             'statement_poster' => 'text?', 'statement_worker' => 'text?', 'status' => 'varchar(32)',
             'response_due_at' => $ts, 'decision_due_at' => $ts, 'outcome' => 'varchar(32)?',
             'worker_share' => 'int unsigned?', 'admin_user_id' => $bigN, 'admin_note' => 'text?',
-            'resolved_at' => $tsN, ...$createdUpdated,
+            'resolved_at' => $tsN, 'sla_alerted_at' => $tsN, ...$createdUpdated,
         ], unique: [['ulid']], index: [['status', 'decision_due_at'], ['task_id']]),
 
         'dispute_evidence' => $table([
