@@ -44,6 +44,10 @@ const queueRows = computed(() =>
 );
 
 function span(hours) {
+    if (hours < 1) {
+        return '< 1 h';
+    }
+
     return hours >= 24 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : `${hours} h`;
 }
 
@@ -56,9 +60,10 @@ function due(iso) {
         return '—';
     }
 
-    const hours = Math.floor((new Date(iso).getTime() - Date.now()) / 3_600_000);
+    const left = new Date(iso).getTime() - Date.now();
+    const hours = Math.trunc(Math.abs(left) / 3_600_000);
 
-    return hours >= 0 ? `next due in ${span(hours)}` : `next due ${span(-hours)} ago`;
+    return left >= 0 ? `next due in ${span(hours)}` : `overdue by ${span(hours)}`;
 }
 </script>
 
