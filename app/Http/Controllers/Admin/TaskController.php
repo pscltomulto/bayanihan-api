@@ -58,6 +58,10 @@ class TaskController extends Controller
                 'resolved_at' => $dispute->resolved_at?->toIso8601ZuluString(),
             ],
             'reports' => $this->reports($model),
+            'checkin' => $model->location === null ? null : [
+                'start_distance_m' => $model->location->start_distance_m,
+                'proof_distance_m' => $model->location->proof_distance_m,
+            ],
             'chat_open' => $gate->chatOpen($model),
             'can_remove' => ! $ownAccount
                 && $model->status === TaskStatus::Open

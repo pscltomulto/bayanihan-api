@@ -260,3 +260,17 @@ it('answers 429 to the 61st work photo in a minute by one staff member across th
     AF::get($staff, "/admin/disputes/{$dispute->ulid}/photos/proof-0")->assertStatus(429);
     AF::get(AF::staff('moderator'), "/admin/tasks/{$this->task->ulid}/photos/proof-0")->assertOk();
 });
+
+it('sends the check-in distances to every role as their own prop, outside the pin (:dataset)', function (string $role) {
+    DB::table('task_locations')->where('task_id', $this->task->id)->update(['start_distance_m' => 120, 'proof_distance_m' => 640]);
+
+    $props = AF::props(AF::get(AF::staff($role), "/admin/tasks/{$this->task->ulid}"));
+
+    expect($props['checkin'])->toBe(['start_distance_m' => 120, 'proof_distance_m' => 640]);
+
+    if ($role === 'moderator') {
+        expect(array_key_exists('location', $props))->toBeFalse();
+    } else {
+        expect($props['location'])->not->toHaveKeys(['start_distance_m', 'proof_distance_m']);
+    }
+})->with(AF::ROLES);

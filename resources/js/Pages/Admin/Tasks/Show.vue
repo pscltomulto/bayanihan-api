@@ -10,6 +10,7 @@ import { actionLabel, reasonLabel } from '../Reports/labels.js';
 const props = defineProps({
     task: { type: Object, required: true },
     location: { type: Object, default: undefined },
+    checkin: { type: Object, default: null },
     poster: { type: Object, default: null },
     worker: { type: Object, default: null },
     applications: { type: Array, required: true },
@@ -93,6 +94,10 @@ function remove(reason) {
                             <dt class="text-muted">Auto-release</dt>
                             <dd><ManilaTime :value="task.auto_release_at" /></dd>
                         </template>
+                        <template v-if="checkin">
+                            <dt class="text-muted">Check-in distance</dt>
+                            <dd class="tabular-nums">start {{ checkin.start_distance_m ?? '—' }} m · proof {{ checkin.proof_distance_m ?? '—' }} m</dd>
+                        </template>
                         <template v-if="task.proof_note">
                             <dt class="text-muted">Proof note</dt>
                             <dd class="whitespace-pre-line">{{ task.proof_note }}</dd>
@@ -109,8 +114,6 @@ function remove(reason) {
                         <dd class="tabular-nums select-all">{{ location.lat }}, {{ location.lng }}</dd>
                         <dt class="text-muted">Landmark</dt>
                         <dd>{{ location.landmark ?? '—' }}</dd>
-                        <dt class="text-muted">Check-in distance</dt>
-                        <dd class="tabular-nums">start {{ location.start_distance_m ?? '—' }} m · proof {{ location.proof_distance_m ?? '—' }} m</dd>
                     </dl>
                 </section>
 

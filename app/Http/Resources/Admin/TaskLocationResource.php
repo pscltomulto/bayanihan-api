@@ -23,8 +23,6 @@ class TaskLocationResource extends JsonResource
             'lat' => $this->resource->location->latitude,
             'lng' => $this->resource->location->longitude,
             'landmark' => $this->resource->landmark,
-            'start_distance_m' => $this->resource->start_distance_m,
-            'proof_distance_m' => $this->resource->proof_distance_m,
         ];
     }
 }
