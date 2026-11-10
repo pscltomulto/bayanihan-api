@@ -286,6 +286,13 @@ it('prints every statement line in the strict REVOKE / GRANT shape', function ()
     }
 });
 
+it('grants adjustment_requests SELECT, INSERT, UPDATE without DELETE (Phase 8b, "No delete" tier)', function () {
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%']))->toBe(0);
+    $database = config('database.connections.'.config('database.default').'.database');
+
+    expect(Artisan::output())->toContain("GRANT SELECT, INSERT, UPDATE ON `{$database}`.`adjustment_requests` TO 'app_user'@'10.0.0.%';");
+});
+
 it('revokes a pre-existing :scope grant, so ledger_entries stays insert-only', function (string $scope) {
     $root = grantsRoot();
     $database = config('database.connections.'.config('database.default').'.database');

@@ -271,6 +271,13 @@ function expectedSchema(): array
             'amount' => 'int?', 'reason' => 'varchar(500)', 'approved_by' => $bigN, 'ip' => 'varchar(45)',
             'created_at' => $ts,
         ], index: [['subject_type', 'subject_id', 'created_at']]),
+
+        // Phase 8b (decision 0008, Q17): pending second approvals of adjustments.
+        'adjustment_requests' => $table([
+            'id' => $big, 'ulid' => $ulid, 'user_id' => $big, 'amount' => 'int', 'reason' => 'varchar(255)',
+            'requested_by' => $big, 'status' => 'varchar(32)', 'decided_by' => $bigN, 'decided_at' => $tsN,
+            'idempotency_key' => 'varchar(89)', 'expires_at' => $ts, ...$createdUpdated,
+        ], unique: [['ulid'], ['idempotency_key']], index: [['status', 'created_at']]),
     ];
 }
 
@@ -337,6 +344,9 @@ function expectedForeignKeys(): array
         ['admin_users', 'linked_user_id', 'users', 'id'],
         ['admin_logs', 'admin_user_id', 'admin_users', 'id'],
         ['admin_logs', 'approved_by', 'admin_users', 'id'],
+        ['adjustment_requests', 'user_id', 'users', 'id'],
+        ['adjustment_requests', 'requested_by', 'admin_users', 'id'],
+        ['adjustment_requests', 'decided_by', 'admin_users', 'id'],
     ];
 }
 
@@ -478,8 +488,8 @@ dataset('foreign keys', function () {
 // Tables
 // ---------------------------------------------------------------------------
 
-it('defines 33 app tables: the 32 from database.md plus user_stats', function () {
-    expect(array_keys(expectedSchema()))->toHaveCount(33)->toContain('user_stats', 'notifications');
+it('defines 34 app tables: the 32 from database.md plus user_stats and adjustment_requests', function () {
+    expect(array_keys(expectedSchema()))->toHaveCount(34)->toContain('user_stats', 'notifications', 'adjustment_requests');
 });
 
 it('creates app table :table', function (string $table) {
