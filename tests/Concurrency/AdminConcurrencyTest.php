@@ -5,17 +5,21 @@ use App\Enums\ApplicationStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
+use App\Models\AdminUser;
 use App\Models\Application;
+use App\Models\ModerationWord;
 use App\Models\User;
 use App\Models\Verification;
 use App\Services\Admin\AdminLogger;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TaskRace;
 use Tests\Support\TrustFixtures as R;
+use Tests\Support\WalletFixtures as WF;
 use Tests\Support\WorkFixtures as W;
 
 /*
@@ -27,6 +31,12 @@ use Tests\Support\WorkFixtures as W;
 |
 | Also here, where no test transaction wraps the call: AdminLogger refuses
 | to write outside a transaction.
+|
+| Plan task 18 adds the 8b races: two approvals of one adjustment; approve
+| vs reject; a cash-out freeze vs a cash-out debit; a word made a block word
+| vs a post using it; two owners deactivating each other (the last-owner
+| rule). The 8b ops and the service methods they assume are listed in
+| tests/Support/task-op.php.
 */
 
 beforeEach(fn () => R::boot('disputes.statement', 'reports.store'));
@@ -248,4 +258,137 @@ it('leaves no pending application of a suspended applicant when a reopen races t
         ->and(Application::query()->where('worker_id', $applicant->id)->where('status', ApplicationStatus::Pending)->count())->toBe(0)
         ->and(nonViewLogs('user_suspend'))->toBe(1);
     A::assertInvariants($task);
+})->repeat(3);
+
+// --- 8b ------------------------------------------------------------------------------
+
+/**
+ * A pending ₱-1,500 adjustment of a user holding 3,000, requested by an admin.
+ *
+ * @return array{0: object, 1: User}
+ */
+function racePendingAdjustment(): array
+{
+    $user = T::poster(3000);
+    $id = DB::table('adjustment_requests')->insertGetId([
+        'ulid' => strtolower((string) Str::ulid()), 'user_id' => $user->id, 'amount' => -1500, 'reason' => 'Duplicate cash-in',
+        'requested_by' => AF::staff('admin')->id, 'status' => 'pending', 'idempotency_key' => 'race-'.bin2hex(random_bytes(6)),
+        'expires_at' => now()->addHours(72), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    return [DB::table('adjustment_requests')->where('id', $id)->first(), $user];
+}
+
+function raceAdjustmentGroups(int $userId): int
+{
+    return DB::table('ledger_entries')->where('type', 'adjustment')->where('wallet_user_id', $userId)->distinct()->count('group_ulid');
+}
+
+it('executes an adjustment once when two staff members approve it together', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        [$request, $user] = racePendingAdjustment();
+
+        return [[$request, $user], [
+            ['admin-approve-adjustment', (string) AF::staff('owner')->id, (string) $request->id],
+            ['admin-approve-adjustment', (string) AF::staff('admin')->id, (string) $request->id],
+        ]];
+    }, adminReset());
+
+    [$request, $user] = $context;
+    expect(adminOutcomes($results))->toBe(['ADJUSTMENT_NOT_PENDING' => 1, 'ok' => 1])
+        ->and(DB::table('adjustment_requests')->where('id', $request->id)->value('status'))->toBe('executed')
+        ->and(raceAdjustmentGroups($user->id))->toBe(1)
+        ->and(WF::wallet($user)->available)->toBe(1500)
+        ->and(nonViewLogs('adjustment'))->toBe(1)
+        ->and(nonViewLogs())->toBe(1);
+    W::assertLedgerClean();
+})->repeat(3);
+
+it('lets either an approval or a rejection win, never both', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        [$request, $user] = racePendingAdjustment();
+
+        return [[$request, $user], [
+            ['admin-approve-adjustment', (string) AF::staff('owner')->id, (string) $request->id],
+            ['admin-reject-adjustment', (string) AF::staff('admin')->id, (string) $request->id],
+        ]];
+    }, adminReset());
+
+    [$request, $user] = $context;
+    $status = DB::table('adjustment_requests')->where('id', $request->id)->value('status');
+    expect(adminOutcomes($results))->toBe(['ADJUSTMENT_NOT_PENDING' => 1, 'ok' => 1])
+        ->and($status)->toBeIn(['executed', 'rejected'])
+        ->and(raceAdjustmentGroups($user->id))->toBe($status === 'executed' ? 1 : 0)
+        ->and(nonViewLogs($status === 'executed' ? 'adjustment' : 'adjustment_reject'))->toBe(1)
+        ->and(nonViewLogs())->toBe(1);
+    W::assertLedgerClean();
+})->repeat(3);
+
+it('debits a cash-out before a freeze or refuses it after, never half of each', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        $user = T::poster(500);
+        $cashOut = WF::cashOut($user, 200);
+
+        return [$user, [
+            ['admin-freeze-cash-out', (string) AF::staff('admin')->id, (string) $user->id],
+            ['debit-cash-out', '-', (string) $cashOut->id],
+        ]];
+    }, adminReset());
+
+    expect($results[0]['ok'])->toBeTrue()
+        ->and(WF::wallet($context)->cash_out_frozen)->toBeTrue()
+        ->and(nonViewLogs('cash_out_freeze'))->toBe(1);
+
+    if ($results[1]['ok']) {
+        expect(WF::wallet($context)->available)->toBe(300)
+            ->and(WF::wallet($context)->pending_cash_out)->toBe(200);
+    } else {
+        expect($results[1]['code'])->toBe('CASH_OUT_FROZEN')
+            ->and(WF::wallet($context)->available)->toBe(500)
+            ->and(DB::table('ledger_entries')->where('type', 'cash_out')->count())->toBe(0);
+    }
+
+    W::assertLedgerClean();
+})->repeat(3);
+
+it('holds a post racing a word change for review, or blocks it, never lets it through clean', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        $word = ModerationWord::factory()->create(['word' => 'racingword', 'language' => 'fil', 'action' => 'review']);
+        $poster = T::poster(1000);
+
+        return [[$word, $poster], [
+            ['admin-word-action', (string) AF::staff('moderator')->id, (string) $word->id, 'block'],
+            ['post', AuthFixtures::token($poster), adminBody(T::payload(['title' => 'Bili ng racingword sa Daro'])), 'race-post-1'],
+        ]];
+    }, adminReset());
+
+    [$word, $poster] = $context;
+    expect($results[0]['ok'])->toBeTrue()
+        ->and($word->fresh()->action->value)->toBe('block')
+        ->and(nonViewLogs('moderation_word_change'))->toBe(1);
+
+    if ($results[1]['ok']) {
+        expect(DB::table('tasks')->where('poster_id', $poster->id)->value('moderation'))->toBe('held');
+    } else {
+        expect($results[1]['code'])->toBe('CONTENT_BLOCKED')
+            ->and(DB::table('tasks')->where('poster_id', $poster->id)->count())->toBe(0);
+    }
+})->repeat(3);
+
+it('keeps one active owner when two owners deactivate each other at once', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        $ana = AF::staff('owner');
+        $ben = AF::staff('owner');
+
+        return [[$ana, $ben], [
+            ['admin-deactivate-staff', (string) $ana->id, (string) $ben->id],
+            ['admin-deactivate-staff', (string) $ben->id, (string) $ana->id],
+        ]];
+    }, adminReset());
+
+    $codes = array_map(fn (array $r) => $r['ok'] ? 'ok' : $r['code'], $results);
+    expect(array_count_values($codes)['ok'] ?? 0)->toBe(1)
+        ->and(array_values(array_diff($codes, ['ok'])))->each->toBeIn(['LAST_OWNER', 'FORBIDDEN'])
+        ->and(AdminUser::query()->where('role', 'owner')->where('active', true)->count())->toBe(1)
+        ->and(nonViewLogs('staff_deactivate'))->toBe(1);
 })->repeat(3);

@@ -4,10 +4,12 @@ use App\Enums\TaskStatus;
 use App\Models\Verification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
+use Tests\Support\WalletFixtures as WF;
 use Tests\Support\WorkFixtures as W;
 
 /*
@@ -17,6 +19,11 @@ use Tests\Support\WorkFixtures as W;
 | the user page (the ID review is checked in VerificationQueueTest); the
 | phone only there, on the users list and on the ID review; the exact pin
 | only on the task page; report details only on the report page.
+|
+| Plan task 18: the 8b pages (money, adjustments, fraud flags, settings,
+| reference data, staff) as every role that may open them carry no secret,
+| no address, no phone, legal name or birth date, no exact pin and no
+| report details; the only 8b page a moderator opens carries no money keys.
 */
 
 const SWEEP_DETAILS = 'Nagbebenta siya ng pekeng gamot sa grupo.';
@@ -128,3 +135,75 @@ it('shows report details only on the report page (:dataset)', function (string $
 
     expect(str_contains($json, SWEEP_DETAILS))->toBe($page === 'report page');
 })->with(array_keys(sweepPages()));
+
+/**
+ * 8b rows naming the poster, built only by the 8b sweeps.
+ */
+function sweep8bWorld(object $t): void
+{
+    WF::fund($t->poster, 500);
+    DB::table('adjustment_requests')->insert([
+        'ulid' => strtolower((string) Str::ulid()), 'user_id' => $t->poster->id, 'amount' => -1500, 'reason' => 'Duplicate cash-in',
+        'requested_by' => AF::staff('admin')->id, 'status' => 'pending', 'idempotency_key' => 'sweep-request-1',
+        'expires_at' => now()->addHours(72), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    DB::table('fraud_flags')->insert([
+        'ulid' => strtolower((string) Str::ulid()), 'kind' => 'pair_trading', 'user_id' => $t->poster->id, 'other_user_id' => $t->worker->id,
+        'details' => json_encode(['task_ulids' => [$t->task->ulid]]), 'status' => 'open', 'dedupe_key' => 'sweep-flag-1', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    AF::staff('moderator', linked: $t->worker);
+}
+
+/**
+ * [uri builder, roles that may open it]
+ *
+ * @return array<string, array{0: Closure(object): string, 1: list<string>}>
+ */
+function sweepPages8b(): array
+{
+    $money = ['owner', 'admin'];
+
+    return [
+        'ledger by user' => [fn ($t) => "/admin/ledger?user={$t->poster->ulid}", $money],
+        'ledger by task' => [fn ($t) => "/admin/ledger?task={$t->task->ulid}", $money],
+        'cash-ins' => [fn () => '/admin/cash-ins', $money],
+        'cash-outs' => [fn () => '/admin/cash-outs', $money],
+        'adjustments' => [fn () => '/admin/adjustments', $money],
+        'adjustment form' => [fn ($t) => "/admin/adjustments/create?user={$t->poster->ulid}", $money],
+        'fraud flags' => [fn () => '/admin/fraud-flags', $money],
+        'settings' => [fn () => '/admin/settings', $money],
+        'moderation words' => [fn () => '/admin/moderation-words', AF::ROLES],
+        'categories' => [fn () => '/admin/categories', $money],
+        'barangays' => [fn () => '/admin/barangays', $money],
+        'staff list' => [fn () => '/admin/staff', ['owner']],
+    ];
+}
+
+dataset('8b page × allowed role', function () {
+    foreach (sweepPages8b() as $page => [, $roles]) {
+        foreach ($roles as $role) {
+            yield "{$role}: {$page}" => [$page, $role];
+        }
+    }
+});
+
+it('keeps secrets, addresses, private identity, the pin and report details off every 8b page (:dataset)', function (string $page, string $role) {
+    sweep8bWorld($this);
+    $staff = AF::staff($role);
+
+    $response = AF::get($staff, sweepPages8b()[$page][0]($this));
+
+    $response->assertOk();
+    AF::assertNoKeys($response, AF::SECRET_KEYS);
+    $json = AF::propsJson($response);
+
+    foreach (['198.51.100.77', AF::secret($staff), SWEEP_PHONE, SWEEP_LEGAL, SWEEP_BIRTH, SWEEP_DETAILS, '9.30712', '123.30891', T::LANDMARK] as $private) {
+        expect($json)->not->toContain($private);
+    }
+})->with('8b page × allowed role');
+
+it('sends a moderator no money on the 8b pages, whether shown or refused (:dataset)', function (string $page) {
+    sweep8bWorld($this);
+
+    AF::assertNoKeys(AF::get(AF::staff('moderator'), sweepPages8b()[$page][0]($this)), AF::MONEY_KEYS);
+})->with(array_keys(sweepPages8b()));

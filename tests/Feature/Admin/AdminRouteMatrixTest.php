@@ -5,26 +5,34 @@ use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Models\AdminUser;
+use App\Models\ModerationWord;
 use App\Models\User;
 use App\Models\Verification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
+use Tests\Support\WalletFixtures as WF;
 use Tests\Support\WorkFixtures as W;
 
 /*
-| Plan task 10: every 8a console route against the hand-written
+| Plan tasks 10 and 18: every 8a and 8b console route against the hand-written
 | AdminFixtures::ROLE_MATRIX, for each role, and for the four ways in
 | without a usable console session: no confirmed 2FA (→ setup), inactive
 | (→ login), guest (→ login), app user (→ login). An allowed GET answers
 | 200; an allowed POST redirects and writes its one log; a denied request
 | answers the 403 Admin/Error page and writes nothing.
+|
+| 8b routes (marked '8b') get their own world on top of the 8a one, so the 8a
+| rows never depend on 8b tables; their "nothing written" checks also cover
+| the 8b tables. Their contracts are stated in the 8b test files
+| (Money/, Fraud/, Settings/, ReferenceData/, Staff/).
 */
 
 /**
@@ -103,15 +111,130 @@ function consoleRoutes(): array
     ];
 }
 
+/**
+ * The 8a world plus one valid target for every 8b action.
+ *
+ * @return array<string, mixed>
+ */
+function matrixWorld8b(): array
+{
+    $world = matrixWorld();
+
+    $funded = T::poster(3000);
+    $requester = AF::staff('admin');
+    $request = DB::table('adjustment_requests')->insertGetId([
+        'ulid' => strtolower((string) Str::ulid()), 'user_id' => $funded->id, 'amount' => -1500, 'reason' => 'Duplicate cash-in',
+        'requested_by' => $requester->id, 'status' => 'pending', 'decided_by' => null, 'decided_at' => null,
+        'idempotency_key' => 'matrix-request-1', 'expires_at' => now()->addHours(72), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $flag = DB::table('fraud_flags')->insertGetId([
+        'ulid' => strtolower((string) Str::ulid()), 'kind' => 'pair_trading', 'user_id' => $world['tier2']->id, 'other_user_id' => $world['plain']->id,
+        'details' => json_encode(['task_ulids' => []]), 'status' => 'open', 'dedupe_key' => 'matrix-flag-1', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $frozen = T::poster(0);
+    WF::freezeCashOut($frozen);
+    $word = ModerationWord::factory()->create(['word' => 'matrixword', 'language' => 'en', 'action' => 'review']);
+    $staffTarget = AF::staff('moderator');
+    $inactiveStaff = AF::staff('moderator', active: false);
+
+    return $world + [
+        'funded' => $funded,
+        'request' => DB::table('adjustment_requests')->where('id', $request)->first(),
+        'flag' => DB::table('fraud_flags')->where('id', $flag)->first(),
+        'frozen' => $frozen,
+        'word' => $word,
+        'staffTarget' => $staffTarget,
+        'inactiveStaff' => $inactiveStaff,
+    ];
+}
+
+/**
+ * [method, uri builder, body, ability, '8b']
+ *
+ * @return array<string, array{0: string, 1: Closure(array): string, 2: array<string, mixed>|Closure(array): array<string, mixed>, 3: string, 4: string}>
+ */
+function consoleRoutes8b(): array
+{
+    $r = 'Pilot review';
+
+    return [
+        'ledger' => ['GET', fn () => '/admin/ledger', [], 'money.view', '8b'],
+        'ledger by user' => ['GET', fn ($w) => "/admin/ledger?user={$w['funded']->ulid}", [], 'money.view', '8b'],
+        'cash-ins' => ['GET', fn () => '/admin/cash-ins', [], 'money.view', '8b'],
+        'cash-outs' => ['GET', fn () => '/admin/cash-outs', [], 'money.view', '8b'],
+        'failed payouts' => ['GET', fn () => '/admin/cash-outs?status=failed', [], 'money.view', '8b'],
+        'adjustments' => ['GET', fn () => '/admin/adjustments', [], 'adjustments.request', '8b'],
+        'adjustment form' => ['GET', fn ($w) => "/admin/adjustments/create?user={$w['funded']->ulid}", [], 'adjustments.request', '8b'],
+        'adjustment request' => ['POST', fn () => '/admin/adjustments', fn ($w) => ['user' => $w['funded']->ulid, 'amount' => -100, 'reason' => 'Duplicate cash-in', 'idempotency_key' => 'matrix-adjust-1'], 'adjustments.request', '8b'],
+        'adjustment approve' => ['POST', fn ($w) => "/admin/adjustments/{$w['request']->ulid}/approve", [], 'adjustments.approve', '8b'],
+        'adjustment reject' => ['POST', fn ($w) => "/admin/adjustments/{$w['request']->ulid}/reject", ['reason' => $r], 'adjustments.approve', '8b'],
+        'fraud flags' => ['GET', fn () => '/admin/fraud-flags', [], 'fraud.manage', '8b'],
+        'fraud clear' => ['POST', fn ($w) => "/admin/fraud-flags/{$w['flag']->ulid}/clear", ['reason' => $r], 'fraud.manage', '8b'],
+        'cash-out freeze' => ['POST', fn ($w) => "/admin/users/{$w['plain']->ulid}/cash-out-freeze", ['reason' => $r], 'fraud.manage', '8b'],
+        'cash-out unfreeze' => ['POST', fn ($w) => "/admin/users/{$w['frozen']->ulid}/cash-out-unfreeze", ['reason' => $r], 'fraud.manage', '8b'],
+        'settings' => ['GET', fn () => '/admin/settings', [], 'settings.view', '8b'],
+        'settings edit' => ['PUT', fn () => '/admin/settings/fees', ['value' => ['min' => 15], 'reason' => $r], 'settings.edit', '8b'],
+        'words' => ['GET', fn () => '/admin/moderation-words', [], 'moderation_words.edit', '8b'],
+        'word add' => ['POST', fn () => '/admin/moderation-words', ['word' => 'bagongsalita', 'language' => 'fil', 'action' => 'block', 'reason' => $r], 'moderation_words.edit', '8b'],
+        'word change' => ['PUT', fn ($w) => "/admin/moderation-words/{$w['word']->id}", ['action' => 'block', 'reason' => $r], 'moderation_words.edit', '8b'],
+        'word delete' => ['DELETE', fn ($w) => "/admin/moderation-words/{$w['word']->id}", ['reason' => $r], 'moderation_words.edit', '8b'],
+        'categories' => ['GET', fn () => '/admin/categories', [], 'reference_data.edit', '8b'],
+        'category add' => ['POST', fn () => '/admin/categories', ['key' => 'laundry', 'label_en' => 'Laundry', 'label_fil' => 'Labada', 'icon' => 'local_laundry_service', 'sort' => 7, 'active' => true, 'reason' => $r], 'reference_data.edit', '8b'],
+        'category edit' => ['PUT', fn () => '/admin/categories/car_wash', ['sort' => 3, 'reason' => $r], 'reference_data.edit', '8b'],
+        'barangays' => ['GET', fn () => '/admin/barangays', [], 'reference_data.edit', '8b'],
+        'barangay add' => ['POST', fn () => '/admin/barangays', ['key' => 'bantayan', 'name' => 'Bantayan', 'lat' => 9.32, 'lng' => 123.29, 'radius_m' => 900, 'active' => true, 'reason' => $r], 'reference_data.edit', '8b'],
+        'barangay edit' => ['PUT', fn () => '/admin/barangays/daro', ['radius_m' => 1000, 'reason' => $r], 'reference_data.edit', '8b'],
+        'staff list' => ['GET', fn () => '/admin/staff', [], 'staff.manage', '8b'],
+        'staff page' => ['GET', fn ($w) => "/admin/staff/{$w['staffTarget']->id}", [], 'staff.manage', '8b'],
+        'staff create' => ['POST', fn () => '/admin/staff', ['name' => 'Lito Ramos', 'email' => 'lito@bayanihan.test', 'role' => 'moderator', 'reason' => $r], 'staff.manage', '8b'],
+        'staff role' => ['PUT', fn ($w) => "/admin/staff/{$w['staffTarget']->id}", ['role' => 'admin', 'reason' => $r], 'staff.manage', '8b'],
+        'staff deactivate' => ['POST', fn ($w) => "/admin/staff/{$w['staffTarget']->id}/deactivate", ['reason' => $r], 'staff.manage', '8b'],
+        'staff reactivate' => ['POST', fn ($w) => "/admin/staff/{$w['inactiveStaff']->id}/reactivate", ['reason' => $r], 'staff.manage', '8b'],
+        'staff 2FA reset' => ['POST', fn ($w) => "/admin/staff/{$w['staffTarget']->id}/reset-two-factor", ['reason' => $r], 'staff.manage', '8b'],
+    ];
+}
+
+/**
+ * Every route, 8a and 8b.
+ *
+ * @return array<string, array<int, mixed>>
+ */
+function allConsoleRoutes(): array
+{
+    return consoleRoutes() + consoleRoutes8b();
+}
+
+function is8b(string $route): bool
+{
+    return (allConsoleRoutes()[$route][4] ?? null) === '8b';
+}
+
+function worldFor(string $route): array
+{
+    return is8b($route) ? matrixWorld8b() : matrixWorld();
+}
+
+function matrixState(string $route): array
+{
+    return is8b($route)
+        ? AF::stateWith('adjustment_requests', 'fraud_flags', 'settings', 'moderation_words', 'categories', 'barangays', 'admin_users', 'ledger_entries') + ['frozen' => DB::table('wallets')->orderBy('user_id')->pluck('cash_out_frozen', 'user_id')->all()]
+        : AF::state();
+}
+
 function hitRoute(?AdminUser $staff, string $route, array $world): TestResponse
 {
-    [$method, $uri, $body] = consoleRoutes()[$route];
+    [$method, $uri, $body] = allConsoleRoutes()[$route];
+    $body = $body instanceof Closure ? $body($world) : $body;
 
-    return $method === 'GET' ? AF::get($staff, $uri($world)) : AF::post($staff, $uri($world), $body instanceof Closure ? $body($world) : $body);
+    return match ($method) {
+        'GET' => AF::get($staff, $uri($world)),
+        'POST' => AF::post($staff, $uri($world), $body),
+        default => AF::send($staff, $method, $uri($world), $body),
+    };
 }
 
 dataset('route × role', function () {
-    foreach (array_keys(consoleRoutes()) as $route) {
+    foreach (array_keys(allConsoleRoutes()) as $route) {
         foreach (AF::ROLES as $role) {
             yield "{$role}: {$route}" => [$route, $role];
         }
@@ -126,17 +249,26 @@ it('names every 8a route it checks', function () {
     }
 });
 
-it('follows the role matrix (:dataset)', function (string $route, string $role) {
-    $world = matrixWorld();
-    [$method, , , $ability] = consoleRoutes()[$route];
-    $allowed = AF::may($role, $ability);
-    $before = AF::state();
+it('names every 8b route it checks', function () {
+    $paths = collect(Route::getRoutes()->getRoutes())->map(fn ($r) => $r->uri())->filter(fn ($uri) => str_starts_with($uri, 'admin'))->values();
 
-    $response = hitRoute(AF::staff($role), $route, $world);
+    foreach (['admin/ledger', 'admin/cash-ins', 'admin/cash-outs', 'admin/adjustments', 'admin/fraud-flags', 'admin/settings', 'admin/moderation-words', 'admin/categories', 'admin/barangays', 'admin/staff'] as $prefix) {
+        expect($paths->contains(fn ($uri) => str_starts_with($uri, $prefix)))->toBeTrue("No route under {$prefix}");
+    }
+});
+
+it('follows the role matrix (:dataset)', function (string $route, string $role) {
+    $world = worldFor($route);
+    [$method, , , $ability] = allConsoleRoutes()[$route];
+    $allowed = AF::may($role, $ability);
+    $staff = AF::staff($role);
+    $before = matrixState($route);
+
+    $response = hitRoute($staff, $route, $world);
 
     if (! $allowed) {
         AF::assertForbidden($response);
-        expect(AF::state())->toBe($before);
+        expect(matrixState($route))->toBe($before);
 
         return;
     }
@@ -151,34 +283,36 @@ it('follows the role matrix (:dataset)', function (string $route, string $role) 
 })->with('route × role');
 
 it('sends a staff member without confirmed 2FA to setup and writes nothing (:dataset)', function (string $route) {
-    $world = matrixWorld();
-    $before = AF::state();
+    $world = worldFor($route);
+    $staff = AF::staff('owner', twoFactor: false);
+    $before = matrixState($route);
 
-    AF::assertRedirectsToSetup(hitRoute(AF::staff('owner', twoFactor: false), $route, $world));
+    AF::assertRedirectsToSetup(hitRoute($staff, $route, $world));
 
-    expect(AF::state())->toBe($before)
+    expect(matrixState($route))->toBe($before)
         ->and(AF::sensitiveViews())->toBe(0);
-})->with(array_keys(consoleRoutes()));
+})->with(array_keys(allConsoleRoutes()));
 
 it('signs out an inactive staff member and writes nothing (:dataset)', function (string $route) {
-    $world = matrixWorld();
-    $before = AF::state();
+    $world = worldFor($route);
+    $staff = AF::staff('owner', active: false);
+    $before = matrixState($route);
 
-    AF::assertRedirectsToLogin(hitRoute(AF::staff('owner', active: false), $route, $world));
+    AF::assertRedirectsToLogin(hitRoute($staff, $route, $world));
 
-    expect(AF::state())->toBe($before)
+    expect(matrixState($route))->toBe($before)
         ->and(AF::signedInId())->toBeNull();
-})->with(array_keys(consoleRoutes()));
+})->with(array_keys(allConsoleRoutes()));
 
 it('sends a guest to the login page (:dataset)', function (string $route) {
-    $world = matrixWorld();
+    $world = worldFor($route);
     AF::signOut();
 
     AF::assertRedirectsToLogin(hitRoute(null, $route, $world));
-})->with(array_keys(consoleRoutes()));
+})->with(array_keys(allConsoleRoutes()));
 
 it('sends an app user, by session or by token, to the login page (:dataset)', function (string $route) {
-    $world = matrixWorld();
+    $world = worldFor($route);
     $user = User::factory()->tier2()->create();
 
     $this->withSession([app('auth')->guard('web')->getName() => $user->id]);
@@ -187,4 +321,4 @@ it('sends an app user, by session or by token, to the login page (:dataset)', fu
     session()->forget(app('auth')->guard('web')->getName());
     $this->withToken(AuthFixtures::token($user));
     AF::assertRedirectsToLogin(hitRoute(null, $route, $world));
-})->with(array_keys(consoleRoutes()));
+})->with(array_keys(allConsoleRoutes()));

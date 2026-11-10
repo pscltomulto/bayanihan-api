@@ -72,3 +72,62 @@ it('records the Phase 8 decisions in decision 0008', function () {
         ->toContain('laravel/fortify')
         ->toContain('Lock order');
 });
+
+/*
+| Plan task 18 (Q25, 8b part): database.md documents the 8b tables, column,
+| actions and settings and the D1/D2 fixes; spec §5.10 states the second
+| approval rule and the fraud rule split; BUILD_PLAN notes the 8a/8b split
+| and what moved to Phase 9; decision 0008 has an 8b section.
+*/
+
+it('documents adjustment_requests and fraud_flags with their columns in database.md', function () {
+    $doc = phase8Doc('docs/database.md');
+
+    expect(phase8Section($doc, '### `adjustment_requests`'))
+        ->toContain('requested_by')->toContain('decided_by')->toContain('idempotency_key')->toContain('expires_at')
+        ->toContain('`pending`')->toContain('`executed`')->toContain('`expired`');
+    expect(phase8Section($doc, '### `fraud_flags`'))
+        ->toContain('pair_trading')->toContain('dedupe_key')->toContain('other_user_id')->toContain('reviewed_by');
+});
+
+it('documents disputes.sla_alerted_at in database.md', function () {
+    expect(phase8Section(phase8Doc('docs/database.md'), '### `disputes`'))->toContain('sla_alerted_at');
+});
+
+it('fixes D1 and D2 in database.md: fees.rate_percent, barangays in dumaguete', function () {
+    $doc = phase8Doc('docs/database.md');
+
+    expect($doc)->toContain('"rate_percent":5')
+        ->not->toContain('"rate":0.05')
+        ->and(phase8Section($doc, '### `barangays`'))->toContain('dumaguete')->not->toContain('bongao');
+});
+
+it('documents the fraud settings in database.md', function () {
+    expect(phase8Doc('docs/database.md'))->toContain('"pair_tasks":3')->toContain('"pair_days":30');
+});
+
+it('states the second approval and the Phase 9 split of the fraud rule in spec section 5.10', function () {
+    $console = phase8Section(phase8Doc('docs/spec.md'), '### 5.10 Admin console');
+
+    expect($console)->toContain('adjustment_approval_over')
+        ->toContain('eligible')
+        ->toContain('72 hours')
+        ->toContain('Phase 9');
+});
+
+it('notes the 8a / 8b split and what moved to Phase 9 in BUILD_PLAN', function () {
+    $plan = phase8Doc('docs/BUILD_PLAN.md');
+
+    expect($plan)->toContain('8a')->toContain('8b')
+        ->toMatch('/[Rr]etry[^\n]*Phase 9|Phase 9[^\n]*[Rr]etry/');
+});
+
+it('records an 8b section in decision 0008', function () {
+    $files = glob(base_path('docs/decisions/0008-*.md')) ?: [];
+    $decision = (string) file_get_contents($files[0]);
+
+    expect($decision)->toMatch('/^## 8b[^\n]*$/m')
+        ->toContain('adjustment_requests')
+        ->toContain('fraud_flags')
+        ->toContain('sla_alerted_at');
+});

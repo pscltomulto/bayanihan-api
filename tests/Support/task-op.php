@@ -41,6 +41,21 @@
 |   php tests/Support/task-op.php admin-restore {adminUserId} {taskId}
 |   php tests/Support/task-op.php admin-approve-verification {adminUserId} {verificationId}
 |   php tests/Support/task-op.php admin-suspend {adminUserId} {userId}
+|   php tests/Support/task-op.php admin-approve-adjustment {adminUserId} {adjustmentRequestId}
+|   php tests/Support/task-op.php admin-reject-adjustment {adminUserId} {adjustmentRequestId}
+|   php tests/Support/task-op.php admin-freeze-cash-out {adminUserId} {userId}
+|   php tests/Support/task-op.php admin-word-action {adminUserId} {moderationWordId} {block|review}
+|   php tests/Support/task-op.php admin-deactivate-staff {adminUserId} {targetAdminUserId}
+|   php tests/Support/task-op.php debit-cash-out - {cashOutId}
+|
+| 8b admin ops assume these service methods (plan tasks 12, 13, 15, 16):
+|   AdjustmentService::approve(AdminUser, AdjustmentRequest)
+|   AdjustmentService::reject(AdminUser, AdjustmentRequest, string $reason)
+|   FraudService::freezeCashOut(AdminUser, User, string $reason)
+|   ReferenceDataService::changeWord(AdminUser, ModerationWord, ModerationAction, string $reason)
+|   StaffService::deactivate(AdminUser $owner, AdminUser $staff, string $reason)
+| debit-cash-out calls WalletService::debitCashOut (the cash-out request's
+| money step; there is no cash-out endpoint before Phase 9).
 |
 | The admin ops call the Phase 8 console services directly as that staff
 | member, with no request (the console is a session app; its row locks are
@@ -76,6 +91,7 @@
 */
 
 use App\Enums\DisputeOutcome;
+use App\Enums\ModerationAction;
 use App\Enums\StandingReason;
 use App\Exceptions\Domain\DomainException;
 use App\Jobs\AutoReleaseTasks;
@@ -83,16 +99,24 @@ use App\Jobs\ExpireTasks;
 use App\Jobs\RevealRatings;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Jobs\SendPickReminders;
+use App\Models\AdjustmentRequest;
 use App\Models\AdminUser;
+use App\Models\CashOut;
 use App\Models\Dispute;
+use App\Models\ModerationWord;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Verification;
+use App\Services\Admin\AdjustmentService;
+use App\Services\Admin\FraudService;
 use App\Services\Admin\ModerationService;
+use App\Services\Admin\ReferenceDataService;
+use App\Services\Admin\StaffService;
 use App\Services\Admin\UserAdminService;
 use App\Services\DisputeService;
 use App\Services\StandingService;
 use App\Services\VerificationService;
+use App\Services\WalletService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -173,6 +197,7 @@ try {
         'cancel-request' => Request::create("/api/v1/tasks/{$arg}/cancel-request", 'POST', [], [], [], $server),
         'cancel-accept' => Request::create("/api/v1/tasks/{$arg}/cancel-request/accept", 'POST', [], [], [], $server),
         'admin-resolve', 'admin-hide', 'admin-restore', 'admin-approve-verification', 'admin-suspend',
+        'admin-approve-adjustment', 'admin-reject-adjustment', 'admin-freeze-cash-out', 'admin-word-action', 'admin-deactivate-staff', 'debit-cash-out',
         'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
     };
@@ -204,11 +229,25 @@ try {
                 'admin-restore' => $app->make(ModerationService::class)->restoreTask($staff, Task::query()->findOrFail((int) $arg), 'Race test restore'),
                 'admin-approve-verification' => $app->make(VerificationService::class)->approve(Verification::query()->findOrFail((int) $arg), $staff, 'Rosa Maria Dumaguete', '1994-03-15'),
                 'admin-suspend' => $app->make(UserAdminService::class)->suspend($staff, User::query()->findOrFail((int) $arg), 'Race test suspend'),
+                'admin-approve-adjustment' => $app->make(AdjustmentService::class)->approve($staff, AdjustmentRequest::query()->findOrFail((int) $arg)),
+                'admin-reject-adjustment' => $app->make(AdjustmentService::class)->reject($staff, AdjustmentRequest::query()->findOrFail((int) $arg), 'Race test reject'),
+                'admin-freeze-cash-out' => $app->make(FraudService::class)->freezeCashOut($staff, User::query()->findOrFail((int) $arg), 'Race test freeze'),
+                'admin-word-action' => $app->make(ReferenceDataService::class)->changeWord($staff, ModerationWord::query()->findOrFail((int) $arg), ModerationAction::from((string) $key), 'Race test word'),
+                'admin-deactivate-staff' => $app->make(StaffService::class)->deactivate($staff, AdminUser::query()->findOrFail((int) $arg), 'Race test deactivate'),
             };
         } catch (DomainException $e) {
             [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];
         } catch (AuthorizationException) {
             [$status, $body] = [403, ['code' => 'FORBIDDEN']];
+        }
+    } elseif ($op === 'debit-cash-out') {
+        $body = [];
+        $status = 200;
+
+        try {
+            $app->make(WalletService::class)->debitCashOut(CashOut::query()->findOrFail((int) $arg));
+        } catch (DomainException $e) {
+            [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];
         }
     } elseif ($request === null) {
         $standing = $app->make(StandingService::class);
