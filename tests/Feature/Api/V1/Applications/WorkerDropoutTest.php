@@ -109,6 +109,21 @@ it('does not bring back a withdrawn or expired application', function () {
         ->and($w['task']->fresh()->applicant_count)->toBe(1);
 });
 
+it('leaves a suspended or closed not_selected applicant not_selected on a reopen, and tells them nothing (:dataset)', function (UserStatus $status) {
+    $w = dropWorld(notSelected: 2);
+    [$kept, $restored] = Application::query()->where('task_id', $w['task']->id)->where('status', ApplicationStatus::NotSelected)->orderBy('id')->get()->all();
+    User::query()->whereKey($kept->worker_id)->update(['status' => $status]);
+
+    A::dropout($w['worker'], $w['task'])->assertOk();
+
+    expect($kept->fresh()->status)->toBe(ApplicationStatus::NotSelected)
+        ->and($restored->fresh()->status)->toBe(ApplicationStatus::Pending)
+        ->and($w['task']->fresh()->applicant_count)->toBe(1)
+        ->and(A::noticeCount($kept->worker_id, 'task_reopened'))->toBe(0)
+        ->and(A::noticeCount($restored->worker_id, 'task_reopened'))->toBe(1);
+    A::assertInvariants($w['task']);
+})->with([UserStatus::Suspended, UserStatus::Closed]);
+
 it('tells the poster and each restored applicant task_reopened after commit', function () {
     $w = dropWorld(notSelected: 2);
     $restored = Application::query()->where('task_id', $w['task']->id)->where('status', ApplicationStatus::NotSelected)->pluck('worker_id')->all();

@@ -511,7 +511,10 @@ class TaskService
     public function releaseWorker(User $worker, Task $task, ?string $reason): Application
     {
         return DB::transaction(function () use ($worker, $task, $reason): Application {
-            User::withTrashed()->whereKey($task->poster_id)->lockForUpdate()->firstOrFail();
+            // Not-selected applicants' rows are locked with the poster's (users before tasks) so a suspension can't land between the status check and the restore.
+            $notSelected = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::NotSelected)->pluck('worker_id');
+            $users = User::withTrashed()->whereKey([$task->poster_id, ...$notSelected])->orderBy('id')->lockForUpdate()->get();
+            $active = $users->filter(fn (User $user) => $user->status === UserStatus::Active && $user->deleted_at === null)->modelKeys();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
 
             if (TaskReleasedWorker::query()->where('task_id', $task->id)->where('worker_id', $worker->id)->exists()) {
@@ -555,7 +558,7 @@ class TaskService
                 return $released->setRelation('task', $task->refresh())->load('photos');
             }
 
-            $restored = $applications->filter(fn (Application $a) => $a->status === ApplicationStatus::NotSelected);
+            $restored = $applications->filter(fn (Application $a) => $a->status === ApplicationStatus::NotSelected && in_array($a->worker_id, $active, true));
             Application::query()->whereIn('id', $restored->pluck('id'))->update(['status' => ApplicationStatus::Pending, 'decided_at' => null, 'updated_at' => $now]);
             $pending = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::Pending);
             $count = (clone $pending)->count();
