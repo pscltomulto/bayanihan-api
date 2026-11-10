@@ -24,6 +24,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Queries\Admin\DashboardStats;
 use App\Services\Admin\AdminGate;
+use App\Services\Admin\AdminLogger;
 use App\Services\Admin\UserAdminService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,7 +85,7 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $user, AdminGate $gate): Response
+    public function show(Request $request, string $user, AdminGate $gate, AdminLogger $logger): Response
     {
         $staff = $this->staff($request);
         $model = $this->user($user)->load(['stats', 'barangay', 'wallet']);
@@ -122,6 +123,10 @@ class UserController extends Controller
                 'lifetime_cash_in' => $model->wallet->lifetime_cash_in,
                 'cash_out_frozen' => $model->wallet->cash_out_frozen,
             ];
+        }
+
+        if (! $ownAccount && $model->legal_name !== null) {
+            $logger->view($staff, $model, 'Opened the user page with the legal identity');
         }
 
         return Inertia::render('Admin/Users/Show', $props);

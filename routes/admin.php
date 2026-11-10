@@ -90,7 +90,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
 
             Route::middleware('can:admin.users.view')->prefix('users')->name('users.')->group(function () {
                 Route::get('/', [UserController::class, 'index'])->name('index');
-                Route::get('{user}', [UserController::class, 'show'])->name('show');
+                Route::get('{user}', [UserController::class, 'show'])->middleware('throttle:admin-user-pages')->name('show');
                 Route::post('{user}/warn', [UserController::class, 'warn'])->middleware('can:admin.users.warn')->name('warn');
                 Route::post('{user}/suspend', [UserController::class, 'suspend'])->middleware('can:admin.users.suspend')->name('suspend');
                 Route::post('{user}/reinstate', [UserController::class, 'reinstate'])->middleware('can:admin.users.suspend')->name('reinstate');

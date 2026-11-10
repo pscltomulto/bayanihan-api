@@ -153,3 +153,41 @@ it('keeps the users list free of birth dates and legal names', function () {
     expect(array_column(AF::listOf(AF::props($response), 'users'), 'ulid'))->toBe([$this->rosa->ulid])
         ->and(AF::propsJson($response))->not->toContain('1994-03-15')->not->toContain('Rosa Maria Dumaguete');
 });
+
+// --- fix round 2: legal identity views and the page throttle (owner decision O1) -------
+
+it('writes one sensitive_view on the user each time staff open a page showing the legal identity (:dataset)', function (string $role) {
+    $staff = AF::staff($role);
+
+    AF::get($staff, "/admin/users/{$this->rosa->ulid}")->assertOk();
+    AF::get($staff, "/admin/users/{$this->rosa->ulid}")->assertOk();
+
+    $logs = AF::logs('sensitive_view');
+    expect($logs)->toHaveCount(2)
+        ->and($logs->pluck('subject_type')->unique()->all())->toBe(['user'])
+        ->and($logs->pluck('subject_id')->unique()->all())->toBe([$this->rosa->id])
+        ->and($logs->pluck('admin_user_id')->unique()->all())->toBe([$staff->id]);
+})->with(AF::ROLES);
+
+it('writes no sensitive_view when staff open their own linked account', function () {
+    AF::get(AF::staff('admin', linked: $this->rosa), "/admin/users/{$this->rosa->ulid}")->assertOk();
+
+    expect(AF::sensitiveViews())->toBe(0);
+});
+
+it('writes no sensitive_view for a user with no legal name on file', function () {
+    AF::get(AF::staff('admin'), "/admin/users/{$this->ben->ulid}")->assertOk();
+
+    expect(AF::sensitiveViews())->toBe(0);
+});
+
+it('answers 429 to the 61st user page in a minute by one staff member, and not to another', function () {
+    $staff = AF::staff('moderator');
+
+    foreach (range(1, 60) as $view) {
+        expect(AF::get($staff, "/admin/users/{$this->ben->ulid}")->getStatusCode())->toBe(200, "view {$view}");
+    }
+
+    AF::get($staff, "/admin/users/{$this->ben->ulid}")->assertStatus(429);
+    AF::get(AF::staff('moderator'), "/admin/users/{$this->ben->ulid}")->assertOk();
+});
