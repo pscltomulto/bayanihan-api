@@ -174,6 +174,8 @@ function expectedSchema(): array
             ['worker_id', 'created_at', 'ulid'],
             ['status', 'auto_release_at'],
             ['status', 'deadline_at'],
+            ['created_at'],
+            ['completed_at'],
         ], spatial: [['approx_location']]),
 
         'task_locations' => $table([

@@ -88,7 +88,7 @@ The staff member's own `admin_users` row is never locked. Users row → task row
 
 ## Schema, enums and settings
 
-- 8a: `admin_users.two_factor_confirmed_at` and `admin_users.password_changed_at` (TIMESTAMP NULL); `verifications.revoked_at` (TIMESTAMP NULL, fix round 1, build decision 5).
+- 8a: `admin_users.two_factor_confirmed_at` and `admin_users.password_changed_at` (TIMESTAMP NULL); `verifications.revoked_at` (TIMESTAMP NULL, fix round 1, build decision 5); indexes `tasks(created_at)` and `tasks(completed_at)` (fix round 2, build decision 27).
 - New `admin_logs.action` values (VARCHAR(32), no migration): `task_approve`, `task_remove`, `user_tier_reset`, `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `sensitive_view`.
 - New notification kind `account_warning`.
 - New domain exceptions: `AdminSelfAction` (403 `ADMIN_SELF_ACTION`), `DisputeNotReady` (409 `DISPUTE_NOT_READY`, `errors.response_due_at`), `InvalidSplit` (422 `INVALID_SPLIT`), `ReportNotOpen` (409 `REPORT_NOT_OPEN`), `TaskNotModeratable` (409 `TASK_NOT_MODERATABLE`), `LastOwner` (409 `LAST_OWNER`).
@@ -126,6 +126,7 @@ Recorded during the 8a build (tasks 1–10); each refines the plan without chang
 24. **Reporter and thread worker are own account** (owner, 2026-11-10, fix round 2, O2). `AdminGate` counts a report's reporter and, for a chat message report, the thread's worker among its parties. The report page and queue grey a target whose open reports include one filed by the staff member's linked account, or a chat message whose thread their linked account works: no report details, no chat context, no `sensitive_view`, no actions. Dismiss, hide, restore and a warn or suspend from a report check every open report they close, so each refuses with `ADMIN_SELF_ACTION`. Only open reports count: a closed report the staff member once filed doesn't grey the page, because no action touches it.
 25. **Work photo throttle** (fix round 2). The task and dispute photo routes share one limiter, 60 photos a minute per staff member (`admin-work-photos`), so a scripted bulk download of start, proof and evidence photos is slowed as ID images are (decision 16).
 26. **Reopen skips suspended applicants** (fix round 2; a Phase 5 behaviour touch). When a worker drops out and the task reopens, `TaskService::releaseWorker` brings a `not_selected` application back to `pending` only when its worker is active and not deleted; a suspended or closed worker's stays `not_selected` and gets no `task_reopened` notice. The poster's and those workers' users rows are locked together in ascending id before the task row, so a suspension either finishes first (and the application stays `not_selected`) or waits for the reopen and withdraws the restored application (decision 15's ordering).
+27. **Dashboard day counts use indexes** (fix round 2). Tasks posted today and completed today are two range counts, on the new `tasks(created_at)` and `tasks(completed_at)` indexes, instead of one OR across both columns, which scanned the table; `tests/QueryPlan/DashboardQueryPlanTest.php` checks each plan.
 
 ## Spec and doc updates (Q25)
 

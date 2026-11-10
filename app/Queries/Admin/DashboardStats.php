@@ -56,14 +56,8 @@ class DashboardStats
         $day = [$dayStart->toDateTimeString(), $dayEnd->toDateTimeString()];
         $targetCutoff = $now->subHours(self::TARGET_HOURS)->toDateTimeString();
 
-        $tasks = DB::table('tasks')
-            ->where(fn (Builder $query) => $query
-                ->where(fn (Builder $posted) => $posted->where('created_at', '>=', $day[0])->where('created_at', '<', $day[1]))
-                ->orWhere(fn (Builder $done) => $done->where('completed_at', '>=', $day[0])->where('completed_at', '<', $day[1])))
-            ->selectRaw(
-                'SUM(created_at >= ? AND created_at < ? AND moderation != ?) AS posted, SUM(completed_at >= ? AND completed_at < ?) AS completed',
-                [...$day, TaskModeration::Held->value, ...$day],
-            )->first();
+        $postedToday = DB::table('tasks')->where('created_at', '>=', $day[0])->where('created_at', '<', $day[1])->where('moderation', '!=', TaskModeration::Held->value)->count();
+        $completedToday = DB::table('tasks')->where('completed_at', '>=', $day[0])->where('completed_at', '<', $day[1])->count();
 
         $unresolved = [DisputeStatus::AwaitingResponse->value, DisputeStatus::Open->value];
         $disputes = DB::table('disputes')
@@ -109,8 +103,8 @@ class DashboardStats
 
         return [
             'stats' => [
-                'tasks_posted_today' => (int) ($tasks->posted ?? 0),
-                'tasks_completed_today' => (int) ($tasks->completed ?? 0),
+                'tasks_posted_today' => $postedToday,
+                'tasks_completed_today' => $completedToday,
                 'tasks_disputed_today' => (int) ($disputes->opened_today ?? 0),
                 'escrow_points' => (int) DB::table('wallets')->sum('locked'),
                 'cash_ins_today' => $paymentsLive ? (int) DB::table('cash_ins')->where('status', CashInStatus::Paid->value)->where('paid_at', '>=', $day[0])->where('paid_at', '<', $day[1])->sum('points') : 0,

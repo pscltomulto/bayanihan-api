@@ -331,7 +331,7 @@ Created only by `TaskService::create()`, which validates, locks the points and i
 | `version` | INT UNSIGNED | | Optimistic lock: each status change runs `UPDATE … WHERE status = ? AND version = ?` |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
-Indexes: `tasks_feed_band_index` (`status`, `moderation`, `standing_band`, `created_at`, `ulid`); `tasks_feed_category_band_index` (`status`, `moderation`, `category_id`, `standing_band`, `created_at`, `ulid`); `tasks_feed_barangay_band_index` (`status`, `moderation`, `barangay_id`, `standing_band`, `created_at`, `ulid`); (`poster_id`, `created_at`, `ulid`); (`worker_id`, `status`); (`worker_id`, `created_at`, `ulid`); (`status`, `auto_release_at`); (`status`, `deadline_at`); SPATIAL (`approx_location`).
+Indexes: `tasks_feed_band_index` (`status`, `moderation`, `standing_band`, `created_at`, `ulid`); `tasks_feed_category_band_index` (`status`, `moderation`, `category_id`, `standing_band`, `created_at`, `ulid`); `tasks_feed_barangay_band_index` (`status`, `moderation`, `barangay_id`, `standing_band`, `created_at`, `ulid`); (`poster_id`, `created_at`, `ulid`); (`worker_id`, `status`); (`worker_id`, `created_at`, `ulid`); (`status`, `auto_release_at`); (`status`, `deadline_at`); `tasks_created_at_index` (`created_at`) and `tasks_completed_at_index` (`completed_at`) for the console dashboard's posted-today and completed-today counts (decision 0008, fix round 2); SPATIAL (`approx_location`).
 
 ### `task_locations`
 
