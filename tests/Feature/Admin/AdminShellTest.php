@@ -90,3 +90,13 @@ it('shares the display timezone from config with every console page', function (
     $this->get('/admin/login')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('timezone', 'Asia/Tokyo'));
 });
+
+it('sends HSTS on console pages in production only, and never on the app API', function () {
+    expect(AF::get(null, AF::LOGIN_URL)->headers->get('Strict-Transport-Security'))->toBeNull();
+
+    $this->app['env'] = 'production';
+
+    expect(AF::get(null, AF::LOGIN_URL)->headers->get('Strict-Transport-Security'))->toBe('max-age=31536000; includeSubDomains')
+        ->and(AF::get(AF::staff('moderator'), '/admin')->headers->get('Strict-Transport-Security'))->toBe('max-age=31536000; includeSubDomains')
+        ->and($this->getJson('/api/v1/health')->headers->get('Strict-Transport-Security'))->toBeNull();
+});
