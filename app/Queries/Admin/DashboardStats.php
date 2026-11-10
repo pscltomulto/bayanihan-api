@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * for roles without money.view. Cash-ins and cash-outs stay 0 until
  * payments are live (Phase 9).
  *
- * @phpstan-type Queue array{count: int, oldest_at: string|null, overdue: int, url: string}
+ * @phpstan-type Queue array{count: int, oldest_at: string|null, due_at: string|null, overdue: int, url: string}
  * @phpstan-type Stats array{
  *     stats: array{tasks_posted_today: int, tasks_completed_today: int, tasks_disputed_today: int, escrow_points: int, cash_ins_today: int, cash_outs_today: int},
  *     queues: array{verifications: Queue, disputes: Queue, reports: Queue, low_standing: Queue, failed_payouts: Queue}
@@ -68,7 +68,7 @@ class DashboardStats
                 'SUM(created_at >= ? AND created_at < ?) AS opened_today, SUM(status != ?) AS unresolved, SUM(status != ? AND decision_due_at < ?) AS overdue',
                 [...$day, DisputeStatus::Resolved->value, DisputeStatus::Resolved->value, $now->toDateTimeString()],
             )->first();
-        $disputeHead = DB::table('disputes')->whereIn('status', $unresolved)->orderBy('decision_due_at')->orderBy('id')->value('created_at');
+        $disputeHead = DB::table('disputes')->whereIn('status', $unresolved)->orderBy('decision_due_at')->orderBy('id')->first(['created_at', 'decision_due_at']);
 
         $verifications = DB::table('verifications')->where('status', VerificationStatus::Pending->value)
             ->selectRaw('COUNT(*) AS waiting, MIN(created_at) AS oldest_at, SUM(created_at < ?) AS overdue', [$targetCutoff])
@@ -112,7 +112,7 @@ class DashboardStats
             ],
             'queues' => [
                 'verifications' => self::queue((int) ($verifications->waiting ?? 0), $verifications->oldest_at ?? null, (int) ($verifications->overdue ?? 0), '/admin/verifications'),
-                'disputes' => self::queue((int) ($disputes->unresolved ?? 0), is_string($disputeHead) ? $disputeHead : null, (int) ($disputes->overdue ?? 0), '/admin/disputes'),
+                'disputes' => self::queue((int) ($disputes->unresolved ?? 0), $disputeHead->created_at ?? null, (int) ($disputes->overdue ?? 0), '/admin/disputes', $disputeHead->decision_due_at ?? null),
                 'reports' => self::queue(
                     (int) ($reportTargets->waiting ?? 0) + (int) ($held->waiting ?? 0),
                     $reportOldest === [] ? null : min($reportOldest),
@@ -128,11 +128,12 @@ class DashboardStats
     /**
      * @return Queue
      */
-    private static function queue(int $count, ?string $oldestAt, int $overdue, string $url): array
+    private static function queue(int $count, ?string $oldestAt, int $overdue, string $url, ?string $dueAt = null): array
     {
         return [
             'count' => $count,
             'oldest_at' => $oldestAt === null ? null : CarbonImmutable::parse($oldestAt, 'UTC')->toIso8601ZuluString(),
+            'due_at' => $dueAt === null ? null : CarbonImmutable::parse($dueAt, 'UTC')->toIso8601ZuluString(),
             'overdue' => $overdue,
             'url' => $url,
         ];

@@ -43,14 +43,22 @@ const queueRows = computed(() =>
         .map((row) => ({ ...row, ...props.queues[row.key] })),
 );
 
+function span(hours) {
+    return hours >= 24 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : `${hours} h`;
+}
+
 function age(iso) {
+    return iso ? span(Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000)) : '—';
+}
+
+function due(iso) {
     if (!iso) {
         return '—';
     }
 
-    const hours = Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000);
+    const hours = Math.floor((new Date(iso).getTime() - Date.now()) / 3_600_000);
 
-    return hours >= 24 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : `${hours} h`;
+    return hours >= 0 ? `next due in ${span(hours)}` : `next due ${span(-hours)} ago`;
 }
 </script>
 
@@ -76,7 +84,7 @@ function age(iso) {
                         <tr>
                             <th scope="col" class="border-b border-line px-3 py-2 font-semibold">Queue</th>
                             <th scope="col" class="border-b border-line px-3 py-2 font-semibold">Waiting</th>
-                            <th scope="col" class="border-b border-line px-3 py-2 font-semibold">Oldest</th>
+                            <th scope="col" class="border-b border-line px-3 py-2 font-semibold">Oldest / next due</th>
                             <th scope="col" class="border-b border-line px-3 py-2 font-semibold">Target</th>
                             <th scope="col" class="border-b border-line px-3 py-2"><span class="sr-only">Open</span></th>
                         </tr>
@@ -89,7 +97,8 @@ function age(iso) {
                                 <Badge v-if="row.overdue > 0" tone="red" class="ml-1">{{ row.overdue }} overdue</Badge>
                             </td>
                             <td class="border-b border-line px-3 py-2">
-                                <span :title="row.oldest_at ? `${row.oldest_at} UTC` : undefined">{{ age(row.oldest_at) }}</span>
+                                <span v-if="row.key === 'disputes'" :title="row.due_at ? `${row.due_at} UTC` : undefined">{{ due(row.due_at) }}</span>
+                                <span v-else :title="row.oldest_at ? `${row.oldest_at} UTC` : undefined">{{ age(row.oldest_at) }}</span>
                             </td>
                             <td class="border-b border-line px-3 py-2 text-muted">{{ row.target }}</td>
                             <td class="border-b border-line px-3 py-2 text-right">

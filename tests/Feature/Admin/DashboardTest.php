@@ -143,6 +143,17 @@ it('dates the dispute queue by the dispute due first, as the queue sorts, not by
         ->and($queue['oldest_at'])->toBe('2026-11-02T01:00:00Z');
 });
 
+it('sends the dispute queue the decision due time of the dispute due first, for the card to show as next due', function () {
+    $early = T::assignedTask(T::poster(1000), A::worker());
+    R::disputeRow($early, ['created_at' => at('2026-10-30 01:00:00'), 'decision_due_at' => at('2026-11-12 01:00:00')]);
+
+    $queues = AF::props(AF::get(AF::staff('moderator'), '/admin'))['queues'];
+
+    expect($queues['disputes']['due_at'])->toBe('2026-11-05T01:00:00Z')
+        ->and($queues['verifications']['due_at'])->toBeNull()
+        ->and($queues['reports']['due_at'])->toBeNull();
+});
+
 it('counts report targets with open reports plus held tasks, and the ones past 24 hours', function () {
     $queue = AF::props(AF::get(AF::staff('admin'), '/admin'))['queues']['reports'];
 
