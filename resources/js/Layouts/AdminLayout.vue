@@ -23,6 +23,14 @@ const groups = [
         ],
     },
     { label: 'Records', items: [{ label: 'Users', href: '/admin/users', ability: 'users.view' }] },
+    {
+        label: 'Money',
+        items: [
+            { label: 'Ledger', href: '/admin/ledger', ability: 'money.view' },
+            { label: 'Cash-ins', href: '/admin/cash-ins', ability: 'money.view' },
+            { label: 'Cash-outs', href: '/admin/cash-outs', ability: 'money.view' },
+        ],
+    },
     { label: 'Staff', items: [{ label: 'Audit log', href: '/admin/logs', ability: 'logs.view' }] },
 ];
 

@@ -117,7 +117,11 @@ function changes(entry) {
                 </section>
 
                 <section v-if="hasWallet" class="rounded-lg border border-line bg-white p-4">
-                    <h3 class="font-semibold">Wallet <Badge v-if="wallet.cash_out_frozen" tone="red">cash-out frozen</Badge></h3>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="font-semibold">Wallet <Badge v-if="wallet.cash_out_frozen" tone="red">cash-out frozen</Badge></h3>
+                        <span class="flex-1" />
+                        <Link :href="`/admin/ledger?user=${user.ulid}`" class="text-sm text-brand hover:underline">Ledger</Link>
+                    </div>
                     <dl class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                         <div class="rounded-md bg-canvas px-3 py-2"><dt class="text-xs text-muted">Available</dt><dd class="font-semibold tabular-nums">{{ wallet.available }}</dd></div>
                         <div class="rounded-md bg-canvas px-3 py-2"><dt class="text-xs text-muted">In escrow</dt><dd class="font-semibold tabular-nums">{{ wallet.locked }}</dd></div>

@@ -1,0 +1,52 @@
+<script setup>
+import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import AdminLayout from '../../../Layouts/AdminLayout.vue';
+import Badge from '../../../Components/Badge.vue';
+import DataTable from '../../../Components/DataTable.vue';
+import ManilaTime from '../../../Components/ManilaTime.vue';
+import Pager from '../../../Components/Pager.vue';
+import { points } from '../Ledger/labels.js';
+
+const props = defineProps({
+    cash_ins: { type: Object, required: true },
+    payments_live: { type: Boolean, required: true },
+});
+
+const columns = [
+    { key: 'created_at', label: 'Started' },
+    { key: 'user', label: 'User' },
+    { key: 'points', label: 'Points' },
+    { key: 'charged', label: 'Charged' },
+    { key: 'channel', label: 'Channel' },
+    { key: 'status', label: 'Status' },
+    { key: 'paid_at', label: 'Paid' },
+];
+
+const statusTone = { pending: 'amber', paid: 'green', failed: 'red', expired: 'grey' };
+const centavos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+const subtitle = computed(() => `Read-only · newest first · ${props.cash_ins.data.length}${props.cash_ins.next ? '+' : ''} shown`);
+</script>
+
+<template>
+    <AdminLayout title="Cash-ins" :subtitle="subtitle">
+        <div v-if="!payments_live" class="mb-4 rounded-md bg-caution-soft px-3 py-2 text-sm text-caution">
+            Payments not live — cash-ins start with Phase 9. Rows here come from test data only.
+        </div>
+        <DataTable :columns="columns" :rows="cash_ins.data" empty="No cash-ins yet.">
+            <template #created_at="{ row }"><ManilaTime :value="row.created_at" /></template>
+            <template #user="{ row }">
+                <Link v-if="row.user" :href="`/admin/users/${row.user.ulid}`" class="hover:underline">{{ row.user.display_name ?? row.user.ulid }}</Link>
+            </template>
+            <template #points="{ row }"><span class="tabular-nums">{{ points.format(row.points) }}</span></template>
+            <template #charged="{ row }"><span class="tabular-nums">{{ centavos.format(row.amount_charged_centavos / 100) }}</span></template>
+            <template #channel="{ row }">
+                {{ row.channel }} <span class="text-xs text-muted">via {{ row.provider }}</span>
+                <span v-if="row.provider_ref" class="block font-mono text-xs text-muted">{{ row.provider_ref }}</span>
+            </template>
+            <template #status="{ row }"><Badge :tone="statusTone[row.status]">{{ row.status }}</Badge></template>
+            <template #paid_at="{ row }"><ManilaTime :value="row.paid_at" /></template>
+        </DataTable>
+        <Pager :prev="cash_ins.prev" :next="cash_ins.next" />
+    </AdminLayout>
+</template>

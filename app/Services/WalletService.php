@@ -354,6 +354,37 @@ class WalletService
     }
 
     /**
+     * Fraud review's cash-out freeze. It moves no points, so it writes no
+     * ledger row and leaves version alone: version counts ledger groups
+     * (decision 0008, D12). The console service that calls it writes the log.
+     */
+    public function setCashOutFrozen(User $user, bool $frozen, AdminUser $admin, string $reason): Wallet
+    {
+        if (trim($reason) === '' || mb_strlen($reason) > 255) {
+            throw new InvalidWalletOperation('A cash-out freeze needs a reason of at most 255 characters.');
+        }
+
+        if ($user->id === $this->platformUserId()) {
+            throw new InvalidWalletOperation('The platform wallet cannot be frozen or unfrozen.');
+        }
+
+        if (! $admin->exists) {
+            throw new InvalidWalletOperation('The freezing admin does not exist.');
+        }
+
+        return DB::transaction(function () use ($user, $frozen): Wallet {
+            $wallet = Wallet::query()->whereKey($user->id)->lockForUpdate()->first()
+                ?? throw new InvalidWalletOperation('A wallet involved in this operation does not exist.');
+
+            if ($wallet->cash_out_frozen !== $frozen) {
+                $wallet->forceFill(['cash_out_frozen' => $frozen])->save();
+            }
+
+            return $wallet;
+        }, 3);
+    }
+
+    /**
      * Run one money event.
      *
      * Inside one transaction: $prepare locks and re-reads its record (lock order:

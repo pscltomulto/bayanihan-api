@@ -3,9 +3,12 @@
 use App\Http\Controllers\Admin\AdminLogController;
 use App\Http\Controllers\Admin\Auth\AuthPageController;
 use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
+use App\Http\Controllers\Admin\CashInController;
+use App\Http\Controllers\Admin\CashOutController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DisputeController;
 use App\Http\Controllers\Admin\DisputePhotoController;
+use App\Http\Controllers\Admin\LedgerController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\TaskChatController;
 use App\Http\Controllers\Admin\TaskController;
@@ -99,5 +102,11 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
             });
 
             Route::get('logs', [AdminLogController::class, 'index'])->middleware('can:admin.logs.view')->name('logs.index');
+
+            Route::middleware('can:admin.money.view')->group(function () {
+                Route::get('ledger', [LedgerController::class, 'index'])->name('ledger.index');
+                Route::get('cash-ins', [CashInController::class, 'index'])->name('cash-ins.index');
+                Route::get('cash-outs', [CashOutController::class, 'index'])->name('cash-outs.index');
+            });
         });
     });
