@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AdminUser;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
 use Inertia\Testing\AssertableInertia;
 use Tests\Support\AdminFixtures as AF;
@@ -96,7 +97,12 @@ it('sends HSTS on console pages in production only, and never on the app API', f
 
     $this->app['env'] = 'production';
 
-    expect(AF::get(null, AF::LOGIN_URL)->headers->get('Strict-Transport-Security'))->toBe('max-age=31536000; includeSubDomains')
-        ->and(AF::get(AF::staff('moderator'), '/admin')->headers->get('Strict-Transport-Security'))->toBe('max-age=31536000; includeSubDomains')
-        ->and($this->getJson('/api/v1/health')->headers->get('Strict-Transport-Security'))->toBeNull();
+    try {
+        expect(AF::get(null, AF::LOGIN_URL)->headers->get('Strict-Transport-Security'))->toBe('max-age=31536000; includeSubDomains')
+            ->and(AF::get(AF::staff('moderator'), '/admin')->headers->get('Strict-Transport-Security'))->toBe('max-age=31536000; includeSubDomains')
+            ->and($this->getJson('/api/v1/health')->headers->get('Strict-Transport-Security'))->toBeNull();
+    } finally {
+        // TrustHosts sets Symfony's static trusted hosts outside the testing env; later tests in this process must not inherit them.
+        Request::setTrustedHosts([]);
+    }
 });
