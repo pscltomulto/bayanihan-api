@@ -253,3 +253,23 @@ it('greys a reported chat message for staff linked to the worker of its thread w
         ->and(AF::propsJson($response))->not->toContain('Pwede po ba bukas?')
         ->and(AF::sensitiveViews())->toBe(0);
 });
+
+it('offers no dismissal when the staff member\'s linked account filed one of the target\'s open reports, as the dismissal would refuse it', function () {
+    $task = T::task($this->poster);
+    $own = T::poster(0, 2);
+    R::reportRow($own, 'task', $task->id, $this->poster->id);
+    R::reportRow(T::poster(0, 2), 'task', $task->id, $this->poster->id);
+    $staff = AF::staff('admin', linked: $own);
+
+    expect(AF::props(AF::get($staff, "/admin/reports/task/{$task->ulid}"))['can']['dismiss'])->toBeFalse();
+    AF::assertSelfRefused(AF::post($staff, "/admin/reports/task/{$task->ulid}/dismiss", ['reason' => 'Checked the photos and the description.']));
+});
+
+it('still offers the dismissal when the staff member\'s linked account filed only a closed report on the target', function () {
+    $task = T::task($this->poster);
+    $own = T::poster(0, 2);
+    R::reportRow($own, 'task', $task->id, $this->poster->id, 'dismissed');
+    R::reportRow(T::poster(0, 2), 'task', $task->id, $this->poster->id);
+
+    expect(AF::props(AF::get(AF::staff('admin', linked: $own), "/admin/reports/task/{$task->ulid}"))['can']['dismiss'])->toBeTrue();
+});
