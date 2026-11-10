@@ -73,7 +73,7 @@ class WalletService
      * Prefix of every stored adjustment key, so a caller key can never collide
      * with a derived record key such as settle:task:{id} or cashin:{id}.
      */
-    private const ADJUST_PREFIX = 'adjust:';
+    public const ADJUST_PREFIX = 'adjust:';
 
     /**
      * Largest adjustment, either way, in points.

@@ -33,7 +33,7 @@ class DbGrantsCommand extends Command
     /**
      * Money and audit tables the app may write but never delete from.
      */
-    private const NO_DELETE_TABLES = ['wallets', 'cash_ins', 'cash_outs', 'payment_webhooks'];
+    private const NO_DELETE_TABLES = ['wallets', 'cash_ins', 'cash_outs', 'payment_webhooks', 'adjustment_requests'];
 
     /**
      * Tables the app may only read.

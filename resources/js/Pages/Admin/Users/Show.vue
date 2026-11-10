@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import { Link, useForm, usePage } from '@inertiajs/vue3';
 import AdminLayout from '../../../Layouts/AdminLayout.vue';
 import Badge from '../../../Components/Badge.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
@@ -25,6 +25,8 @@ const props = defineProps({
 
 const base = computed(() => `/admin/users/${props.user.ulid}`);
 const hasWallet = computed(() => props.wallet !== null && props.wallet !== undefined);
+const page = usePage();
+const canAdjust = computed(() => !props.own_account && (page.props.auth?.staff?.abilities ?? []).includes('adjustments.request'));
 
 const actions = computed(() => [
     props.can.warn && { key: 'warn', label: 'Warn', field: 'message', fieldLabel: 'Message to the user (up to 300 characters, plain text)', hint: 'The user gets an in-app notice and a push with exactly this message. Their standing does not change.' },
@@ -121,6 +123,7 @@ function changes(entry) {
                         <h3 class="font-semibold">Wallet <Badge v-if="wallet.cash_out_frozen" tone="red">cash-out frozen</Badge></h3>
                         <span class="flex-1" />
                         <Link :href="`/admin/ledger?user=${user.ulid}`" class="text-sm text-brand hover:underline">Ledger</Link>
+                        <Link v-if="canAdjust" :href="`/admin/adjustments/create?user=${user.ulid}`" class="text-sm text-brand hover:underline">Adjust points</Link>
                     </div>
                     <dl class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                         <div class="rounded-md bg-canvas px-3 py-2"><dt class="text-xs text-muted">Available</dt><dd class="font-semibold tabular-nums">{{ wallet.available }}</dd></div>

@@ -576,7 +576,7 @@ Insert-only, like the ledger.
 | `before` / `after` | JSON | Yes | Changed fields only |
 | `amount` | INT | Yes | Money actions |
 | `reason` | VARCHAR(500) | | Required |
-| `approved_by` | FK → admin_users | Yes | Second admin for adjustments over ₱1,000 |
+| `approved_by` | FK → admin_users | Yes | The second staff member who approved an adjustment over `limits.adjustment_approval_over` (the log's `admin_user_id` is then the requester) |
 | `ip` | VARCHAR(45) | | Request address, or `cli`; never sent to the console pages |
 | `created_at` | TIMESTAMP | | |
 
@@ -604,6 +604,26 @@ Written only by `App\Services\Admin\AdminLogger`, inside the transaction of the 
 | Categories, barangays | ✓ | ✓ | — |
 | Staff accounts | ✓ | — | — |
 | Audit log | ✓ (all) | ✓ (all) | own rows |
+
+### `adjustment_requests`
+
+Point adjustments waiting for a second staff member (Phase 8b, decision 0008 Q17). An adjustment whose size is at most `limits.adjustment_approval_over` points, or for which no other eligible approver exists, runs at once and leaves no row here. An eligible approver is an active owner or admin with confirmed 2FA who is not the requester and not linked to the target user. Written only by `App\Services\Admin\AdjustmentService`; the app may update rows but never delete them.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` / `ulid` | PK / CHAR(26) UNIQUE | | |
+| `user_id` | FK → users | | Whose wallet is adjusted (never the platform's) |
+| `amount` | INT | | Signed points: + credit, − debit; never 0, at most 1,000,000 either way |
+| `reason` | VARCHAR(255) | | Copied to the ledger rows when executed |
+| `requested_by` | FK → admin_users | | The ledger rows carry this staff member |
+| `status` | VARCHAR(32) | | `pending`, `executed` (approved and posted in the same transaction), `rejected`, `expired`. A `pending` row past `expires_at` reads as `expired`; no job rewrites it |
+| `decided_by` | FK → admin_users | Yes | The approver or rejecter; the `adjustment` log's `approved_by` |
+| `decided_at` | TIMESTAMP | Yes | |
+| `idempotency_key` | VARCHAR(89) UNIQUE | | The console form's key; also the ledger group's key (`adjust:{key}`), so a repeated post is a replay |
+| `expires_at` | TIMESTAMP | | `created_at` + `timers.adjustment_request_hours` (72) |
+| `created_at` / `updated_at` | TIMESTAMP | | |
+
+Index: (`status`, `created_at`).
 
 ### Laravel system tables
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdjustmentController;
 use App\Http\Controllers\Admin\AdminLogController;
 use App\Http\Controllers\Admin\Auth\AuthPageController;
 use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
@@ -107,6 +108,14 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                 Route::get('ledger', [LedgerController::class, 'index'])->name('ledger.index');
                 Route::get('cash-ins', [CashInController::class, 'index'])->name('cash-ins.index');
                 Route::get('cash-outs', [CashOutController::class, 'index'])->name('cash-outs.index');
+            });
+
+            Route::middleware('can:admin.adjustments.request')->prefix('adjustments')->name('adjustments.')->group(function () {
+                Route::get('/', [AdjustmentController::class, 'index'])->name('index');
+                Route::get('create', [AdjustmentController::class, 'create'])->name('create');
+                Route::post('/', [AdjustmentController::class, 'store'])->name('store');
+                Route::post('{adjustment}/approve', [AdjustmentController::class, 'approve'])->middleware('can:admin.adjustments.approve')->name('approve');
+                Route::post('{adjustment}/reject', [AdjustmentController::class, 'reject'])->middleware('can:admin.adjustments.approve')->name('reject');
             });
         });
     });

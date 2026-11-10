@@ -29,6 +29,7 @@ const groups = [
             { label: 'Ledger', href: '/admin/ledger', ability: 'money.view' },
             { label: 'Cash-ins', href: '/admin/cash-ins', ability: 'money.view' },
             { label: 'Cash-outs', href: '/admin/cash-outs', ability: 'money.view' },
+            { label: 'Adjustments', href: '/admin/adjustments', ability: 'adjustments.request' },
         ],
     },
     { label: 'Staff', items: [{ label: 'Audit log', href: '/admin/logs', ability: 'logs.view' }] },

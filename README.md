@@ -45,7 +45,7 @@ Production uses two MySQL accounts:
 | Tier | Tables | Privileges |
 | --- | --- | --- |
 | Insert-only | `ledger_entries`, `admin_logs` | `SELECT, INSERT` |
-| No delete | `wallets`, `cash_ins`, `cash_outs`, `payment_webhooks` | `SELECT, INSERT, UPDATE` |
+| No delete | `wallets`, `cash_ins`, `cash_outs`, `payment_webhooks`, `adjustment_requests` | `SELECT, INSERT, UPDATE` |
 | Read-only | `migrations` | `SELECT` |
 | Default | every other table | `SELECT, INSERT, UPDATE, DELETE` |
 
