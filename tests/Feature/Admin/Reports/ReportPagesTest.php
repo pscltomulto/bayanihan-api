@@ -3,6 +3,7 @@
 use App\Enums\TaskModeration;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdminFixtures as AF;
+use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WorkFixtures as W;
@@ -203,4 +204,52 @@ it('offers nothing on the staff member\'s own account', function () {
 
     expect(AF::props(AF::get(AF::staff('admin', linked: $this->worker), "/admin/reports/user/{$this->worker->ulid}"))['can'])
         ->toBe(['approve' => false, 'hide' => false, 'restore' => false, 'warn' => false, 'suspend' => false, 'dismiss' => false]);
+});
+
+// --- fix round 2: reporter and thread worker count as the staff member's own (owner decision O2)
+
+it('greys the page for staff whose linked account filed an open report on the target, without details, and offers nothing', function () {
+    $target = T::poster(0);
+    $id = R::reportRow($this->worker, 'user', $target->id, $target->id);
+    DB::table('reports')->where('id', $id)->update(['details' => 'Sinabihan ako ng masama sa chat.']);
+
+    $response = AF::get(AF::staff('admin', linked: $this->worker), "/admin/reports/user/{$target->ulid}");
+
+    AF::assertPage($response, 'Admin/Reports/Show');
+    expect(AF::props($response)['own_account'])->toBeTrue()
+        ->and(AF::props($response)['reports'][0]['details'])->toBeNull()
+        ->and(AF::props($response)['can'])->toBe(['approve' => false, 'hide' => false, 'restore' => false, 'warn' => false, 'suspend' => false, 'dismiss' => false])
+        ->and(AF::propsJson($response))->not->toContain('Sinabihan ako ng masama');
+});
+
+it('greys a reported chat message for staff who filed the report, with no chat around it and no view logged', function () {
+    $task = W::assigned($this->poster, $this->worker);
+    W::chat($task, $this->worker, 'Mensahe bago ang reported');
+    $message = W::chat($task, $this->worker, 'Ang reported na mensahe');
+    $reporter = T::poster(0, 2);
+    R::reportRow($reporter, 'chat_message', $message->id, $this->worker->id);
+
+    $response = AF::get(AF::staff('moderator', linked: $reporter), "/admin/reports/chat_message/{$message->ulid}");
+
+    expect(AF::props($response)['own_account'])->toBeTrue()
+        ->and(AF::props($response)['target']['context'])->toBeNull()
+        ->and(AF::propsJson($response))->not->toContain('Mensahe bago ang reported')
+        ->and(AF::sensitiveViews())->toBe(0);
+});
+
+it('greys a reported chat message for staff linked to the worker of its thread who is not the task\'s worker, with no chat around it and no view logged', function () {
+    $task = T::task($this->poster);
+    $applicant = A::worker();
+    W::chat($task, $applicant, 'Pwede po ba bukas?', ['worker_id' => $applicant->id]);
+    $message = W::chat($task, $this->poster, 'Ang reported na mensahe', ['worker_id' => $applicant->id]);
+    R::reportRow($applicant, 'chat_message', $message->id, $this->poster->id, 'dismissed');
+    R::reportRow(T::poster(0, 2), 'chat_message', $message->id, $this->poster->id);
+
+    $response = AF::get(AF::staff('owner', linked: $applicant), "/admin/reports/chat_message/{$message->ulid}");
+
+    expect(AF::props($response)['own_account'])->toBeTrue()
+        ->and(AF::props($response)['target']['context'])->toBeNull()
+        ->and(AF::props($response)['can'])->toBe(['approve' => false, 'hide' => false, 'restore' => false, 'warn' => false, 'suspend' => false, 'dismiss' => false])
+        ->and(AF::propsJson($response))->not->toContain('Pwede po ba bukas?')
+        ->and(AF::sensitiveViews())->toBe(0);
 });

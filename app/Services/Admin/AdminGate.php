@@ -103,7 +103,7 @@ class AdminGate
             $subject instanceof Task => array_values(array_filter([$subject->poster_id, $subject->worker_id])),
             $subject instanceof Dispute => $this->taskParties($subject->task_id),
             $subject instanceof Verification => [$subject->user_id],
-            $subject instanceof Report => [$subject->reported_user_id, ...$this->reportedTaskParties($subject)],
+            $subject instanceof Report => array_values(array_filter([$subject->reported_user_id, $subject->reporter_id, ...$this->reportedTaskParties($subject)])),
         };
     }
 
@@ -112,9 +112,14 @@ class AdminGate
      */
     private function reportedTaskParties(Report $report): array
     {
+        if ($report->reportable_type === 'chat_message') {
+            $message = ChatMessage::query()->whereKey($report->reportable_id)->first(['task_id', 'worker_id']);
+
+            return $message === null ? [] : [...$this->taskParties($message->task_id), $message->worker_id];
+        }
+
         $taskId = match ($report->reportable_type) {
             'task' => $report->reportable_id,
-            'chat_message' => ChatMessage::query()->whereKey($report->reportable_id)->value('task_id'),
             'rating' => Rating::query()->whereKey($report->reportable_id)->value('task_id'),
             default => null,
         };

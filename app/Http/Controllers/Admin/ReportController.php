@@ -69,7 +69,8 @@ class ReportController extends Controller
             ->orderByDesc('id')
             ->get();
         $open = $reports->where('status', ReportStatus::Open)->count();
-        $ownAccount = $this->isSelf($staff, $gate, $model);
+        $ownAccount = $this->isSelf($staff, $gate, $model)
+            || ($staff->linked_user_id !== null && $reports->where('status', ReportStatus::Open)->contains('reporter_id', $staff->linked_user_id));
         $preview = $this->preview($model, $open > 0 && ! $ownAccount);
 
         if ($model instanceof ChatMessage && $preview['context'] !== null) {
@@ -139,7 +140,7 @@ class ReportController extends Controller
     {
         return match (true) {
             $target instanceof Task, $target instanceof User => $gate->isSelf($staff, $target),
-            $target instanceof ChatMessage => $gate->isSelf($staff, $target->task) || $staff->linked_user_id === $target->sender_id,
+            $target instanceof ChatMessage => $gate->isSelf($staff, $target->task) || in_array($staff->linked_user_id, [$target->sender_id, $target->worker_id], true),
             $target instanceof Rating => $gate->isSelf($staff, $target->task) || $staff->linked_user_id === $target->from_user_id,
             default => false,
         };
@@ -188,8 +189,14 @@ class ReportController extends Controller
         };
         $targets = $targets->keyBy(fn (Model $model) => $model->getKey());
         $cutoff = CarbonImmutable::now()->subHours(self::TARGET_HOURS);
+        $reportedByStaff = $staff->linked_user_id === null ? collect() : Report::query()
+            ->where('reportable_type', $type)
+            ->where('status', ReportStatus::Open)
+            ->where('reporter_id', $staff->linked_user_id)
+            ->whereIn('reportable_id', $ids)
+            ->pluck('reportable_id');
 
-        return $groups->map(function (object $group) use ($staff, $gate, $type, $targets, $cutoff): ?array {
+        return $groups->map(function (object $group) use ($staff, $gate, $type, $targets, $cutoff, $reportedByStaff): ?array {
             /** @var Model|null $target */
             $target = $targets->get($group->reportable_id);
 
@@ -207,7 +214,7 @@ class ReportController extends Controller
                 'reasons' => explode(',', (string) $group->reasons),
                 'oldest_at' => $firstAt->toIso8601ZuluString(),
                 'overdue' => $firstAt->lt($cutoff),
-                'own_account' => $this->isSelf($staff, $gate, $target),
+                'own_account' => $this->isSelf($staff, $gate, $target) || $reportedByStaff->contains($group->reportable_id),
             ];
         })->filter()->values()->all();
     }

@@ -326,3 +326,37 @@ it('writes nothing for a staff member without 2FA or an inactive one', function 
 
     expect(AF::state())->toBe($before);
 });
+
+it('refuses staff whose linked account filed an open report on the target or works the reported chat thread, and writes nothing (:dataset)', function (string $case) {
+    $own = A::worker();
+    $target = T::poster(0);
+    $message = W::chat($this->task, $this->poster, 'Ang reported na mensahe', ['worker_id' => $own->id]);
+
+    match ($case) {
+        'dismiss a user report they filed', 'warn from a user report they filed' => reportOn($target, $own),
+        'hide a task they reported' => reportOn($this->task, $own),
+        'restore a task they reported' => [reportOn($this->task, $own), DB::table('tasks')->where('id', $this->task->id)->update(['moderation' => 'hidden'])],
+        default => R::reportRow(T::poster(0, 2), 'chat_message', $message->id, $this->poster->id),
+    };
+    $call = match ($case) {
+        'dismiss a user report they filed' => fn ($s) => AF::post($s, "/admin/reports/user/{$target->ulid}/dismiss", ['reason' => MOD_REASON]),
+        'warn from a user report they filed' => fn ($s) => AF::post($s, "/admin/users/{$target->ulid}/warn", ['message' => 'Huwag po ulitin.', 'report_type' => 'user', 'report_target' => $target->ulid]),
+        'hide a task they reported' => fn ($s) => moderate($s, $this->task, 'hide'),
+        'restore a task they reported' => fn ($s) => moderate($s, $this->task, 'restore'),
+        'dismiss a message in their thread' => fn ($s) => AF::post($s, "/admin/reports/chat_message/{$message->ulid}/dismiss", ['reason' => MOD_REASON]),
+        'warn the sender from a message in their thread' => fn ($s) => AF::post($s, "/admin/users/{$this->poster->ulid}/warn", ['message' => 'Huwag po ulitin.', 'report_type' => 'chat_message', 'report_target' => $message->ulid]),
+    };
+    $staff = AF::staff('owner', linked: $own);
+    $before = AF::state();
+
+    AF::assertSelfRefused($call($staff));
+
+    expect(AF::state())->toBe($before);
+})->with([
+    'dismiss a user report they filed',
+    'warn from a user report they filed',
+    'hide a task they reported',
+    'restore a task they reported',
+    'dismiss a message in their thread',
+    'warn the sender from a message in their thread',
+]);

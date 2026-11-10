@@ -71,8 +71,11 @@ class ModerationService
         return DB::transaction(function () use ($staff, $task, $reason): Task {
             $task = $this->lockTask($staff, $task, [TaskModeration::Hidden]);
 
+            $reports = $this->openReports('task', $task->id);
+            $reports->each(fn (Report $report) => $this->gate->assertNotSelf($staff, $report));
+
             $this->setModeration($task, TaskModeration::Clean);
-            $this->close($staff, $this->openReports('task', $task->id), ReportStatus::Dismissed, ReportAction::None);
+            $this->close($staff, $reports, ReportStatus::Dismissed, ReportAction::None);
             $this->logger->write($staff, AdminAction::TaskRestore, $task, $reason, ['moderation' => TaskModeration::Hidden->value], ['moderation' => TaskModeration::Clean->value]);
 
             return $task;
@@ -114,9 +117,11 @@ class ModerationService
         return DB::transaction(function () use ($staff, $task, $reason, $from): Task {
             $task = $this->lockTask($staff, $task, $from);
             $before = $task->moderation;
+            $reports = $this->openReports('task', $task->id);
+            $reports->each(fn (Report $report) => $this->gate->assertNotSelf($staff, $report));
 
             $this->setModeration($task, TaskModeration::Hidden);
-            $this->close($staff, $this->openReports('task', $task->id), ReportStatus::Actioned, ReportAction::Hidden);
+            $this->close($staff, $reports, ReportStatus::Actioned, ReportAction::Hidden);
             $this->logger->write($staff, AdminAction::TaskHide, $task, $reason, ['moderation' => $before->value], ['moderation' => TaskModeration::Hidden->value]);
 
             return $task;
