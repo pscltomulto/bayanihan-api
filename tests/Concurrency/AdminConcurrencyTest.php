@@ -226,3 +226,26 @@ it('leaves no pending application of a suspended worker when an apply races the 
             ->and($task->fresh()->applicant_count)->toBe(0);
     }
 })->repeat(3);
+
+it('leaves no pending application of a suspended applicant when a reopen races the suspension', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        $poster = T::poster(1000);
+        $worker = A::worker();
+        [$task] = A::assigned($poster, $worker, [], 1);
+        $applicant = User::query()->findOrFail(Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::NotSelected)->value('worker_id'));
+
+        return [[$task, $applicant], [
+            ['admin-suspend', (string) AF::staff('admin')->id, (string) $applicant->id],
+            ['withdraw-task', AuthFixtures::token($worker), $task->ulid],
+        ]];
+    }, adminReset());
+
+    [$task, $applicant] = $context;
+    expect($results[0]['ok'])->toBeTrue()
+        ->and($results[1]['ok'] ? $results[1]['status'] : $results[1]['code'])->toBe(200)
+        ->and($applicant->fresh()->status)->toBe(UserStatus::Suspended)
+        ->and($task->fresh()->status)->toBe(TaskStatus::Open)
+        ->and(Application::query()->where('worker_id', $applicant->id)->where('status', ApplicationStatus::Pending)->count())->toBe(0)
+        ->and(nonViewLogs('user_suspend'))->toBe(1);
+    A::assertInvariants($task);
+})->repeat(3);

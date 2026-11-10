@@ -510,9 +510,11 @@ class TaskService
      */
     public function releaseWorker(User $worker, Task $task, ?string $reason): Application
     {
-        return DB::transaction(function () use ($worker, $task, $reason): Application {
+        // Read before the transaction: a plain read inside it would fix the snapshot before the locks below wait, hiding a racing retry's commit.
+        $notSelected = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::NotSelected)->pluck('worker_id');
+
+        return DB::transaction(function () use ($worker, $task, $reason, $notSelected): Application {
             // Not-selected applicants' rows are locked with the poster's (users before tasks) so a suspension can't land between the status check and the restore.
-            $notSelected = Application::query()->where('task_id', $task->id)->where('status', ApplicationStatus::NotSelected)->pluck('worker_id');
             $users = User::withTrashed()->whereKey([$task->poster_id, ...$notSelected])->orderBy('id')->lockForUpdate()->get();
             $active = $users->filter(fn (User $user) => $user->status === UserStatus::Active && $user->deleted_at === null)->modelKeys();
             $task = Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
