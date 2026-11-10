@@ -40,6 +40,7 @@ const photoLabels = { task: 'Task photos', before: 'Start photos', proof: 'Proof
 const partyLabels = { poster: 'Poster', worker: 'Worker', platform: 'Platform fee', other: 'Other user' };
 
 const label = (value) => value.replaceAll('_', ' ');
+const meters = (value) => (value == null ? '—' : `${value} m`);
 const openReports = computed(() => props.reports.filter((report) => report.status === 'open').length);
 const photoGroups = computed(() =>
     Object.keys(photoLabels)
@@ -95,9 +96,9 @@ function remove(reason) {
                             <dt class="text-muted">Auto-release</dt>
                             <dd><ManilaTime :value="task.auto_release_at" /></dd>
                         </template>
-                        <template v-if="checkin">
+                        <template v-if="checkin && (checkin.start_distance_m != null || checkin.proof_distance_m != null)">
                             <dt class="text-muted">Check-in distance</dt>
-                            <dd class="tabular-nums">start {{ checkin.start_distance_m ?? '—' }} m · proof {{ checkin.proof_distance_m ?? '—' }} m</dd>
+                            <dd class="tabular-nums">start {{ meters(checkin.start_distance_m) }} · proof {{ meters(checkin.proof_distance_m) }}</dd>
                         </template>
                         <template v-if="task.proof_note">
                             <dt class="text-muted">Proof note</dt>
