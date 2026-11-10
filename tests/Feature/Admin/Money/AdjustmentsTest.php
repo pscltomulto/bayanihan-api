@@ -226,6 +226,7 @@ it('executes a pending request on another admin\'s approval: requester on the le
 });
 
 it('refuses the requester approving their own request with ADMIN_SELF_ACTION, writing nothing', function () {
+    AF::staff('owner');
     $request = adjPending($this->requester, $this->user, -1500);
     $before = adjMoneyState();
 
