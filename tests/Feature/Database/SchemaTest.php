@@ -278,6 +278,13 @@ function expectedSchema(): array
             'requested_by' => $big, 'status' => 'varchar(32)', 'decided_by' => $bigN, 'decided_at' => $tsN,
             'idempotency_key' => 'varchar(89)', 'expires_at' => $ts, ...$createdUpdated,
         ], unique: [['ulid'], ['idempotency_key']], index: [['status', 'created_at']]),
+
+        // Phase 8b (decision 0008, Q19): flags raised by the daily fraud job.
+        'fraud_flags' => $table([
+            'id' => $big, 'ulid' => $ulid, 'kind' => 'varchar(32)', 'user_id' => $big, 'other_user_id' => $bigN,
+            'details' => 'json', 'status' => 'varchar(32)', 'reviewed_by' => $bigN, 'reviewed_at' => $tsN,
+            'dedupe_key' => 'varchar(100)', ...$createdUpdated,
+        ], unique: [['ulid'], ['dedupe_key']], index: [['status', 'created_at']]),
     ];
 }
 
@@ -347,6 +354,9 @@ function expectedForeignKeys(): array
         ['adjustment_requests', 'user_id', 'users', 'id'],
         ['adjustment_requests', 'requested_by', 'admin_users', 'id'],
         ['adjustment_requests', 'decided_by', 'admin_users', 'id'],
+        ['fraud_flags', 'user_id', 'users', 'id'],
+        ['fraud_flags', 'other_user_id', 'users', 'id'],
+        ['fraud_flags', 'reviewed_by', 'admin_users', 'id'],
     ];
 }
 
@@ -488,8 +498,8 @@ dataset('foreign keys', function () {
 // Tables
 // ---------------------------------------------------------------------------
 
-it('defines 34 app tables: the 32 from database.md plus user_stats and adjustment_requests', function () {
-    expect(array_keys(expectedSchema()))->toHaveCount(34)->toContain('user_stats', 'notifications', 'adjustment_requests');
+it('defines 35 app tables: the 32 from database.md plus user_stats, adjustment_requests and fraud_flags', function () {
+    expect(array_keys(expectedSchema()))->toHaveCount(35)->toContain('user_stats', 'notifications', 'adjustment_requests', 'fraud_flags');
 });
 
 it('creates app table :table', function (string $table) {

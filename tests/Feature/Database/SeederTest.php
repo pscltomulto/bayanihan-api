@@ -88,10 +88,10 @@ it('seeds each barangay with a center point near Dumaguete and a positive radius
     }
 });
 
-it('seeds exactly the five settings keys', function () {
+it('seeds exactly the six settings keys', function () {
     $this->seed();
 
-    expect(DB::table('settings')->pluck('key')->all())->toEqualCanonicalizing(['fees', 'limits', 'timers', 'location', 'app']);
+    expect(DB::table('settings')->pluck('key')->all())->toEqualCanonicalizing(['fees', 'limits', 'timers', 'location', 'app', 'fraud']);
 });
 
 it('seeds the :key setting with the documented value', function (string $key, array $expected) {
@@ -106,6 +106,7 @@ it('seeds the :key setting with the documented value', function (string $key, ar
     'timers (reminder hours and chat image purge per decision 0006, rating, dispute and no-start timers per decision 0007, no-start floor and cancel-request cooldown per its fix round 1, adjustment request expiry per decision 0008)' => ['timers', ['auto_release_hours' => 24, 'dispute_hours' => 72, 'pick_reminder_hours' => 24, 'chat_lock_days' => 7, 'pin_hide_days' => 7, 'deadline_reminder_hours' => 6, 'auto_release_warning_hours' => 2, 'chat_image_purge_days' => 30, 'rating_window_days' => 14, 'rating_reveal_days' => 7, 'dispute_response_hours' => 24, 'no_start_hours' => 48, 'no_start_min_hours' => 2, 'cancel_request_cooldown_hours' => 12, 'adjustment_request_hours' => 72]],
     'location' => ['location', ['approx_offset_min_m' => 100, 'approx_offset_max_m' => 300, 'checkin_flag_m' => 500]],
     'app' => ['app', ['min_app_version' => '1.0.0', 'maintenance_mode' => false]],
+    'fraud (pair-trading rule per decision 0008, Q19)' => ['fraud', ['pair_tasks' => 3, 'pair_days' => 30]],
 ]);
 
 it('keeps the platform user phone in config', function () {

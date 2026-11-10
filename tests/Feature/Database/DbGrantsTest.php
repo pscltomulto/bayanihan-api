@@ -293,6 +293,13 @@ it('grants adjustment_requests SELECT, INSERT, UPDATE without DELETE (Phase 8b, 
     expect(Artisan::output())->toContain("GRANT SELECT, INSERT, UPDATE ON `{$database}`.`adjustment_requests` TO 'app_user'@'10.0.0.%';");
 });
 
+it('grants fraud_flags the default SELECT, INSERT, UPDATE, DELETE (Phase 8b)', function () {
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%']))->toBe(0);
+    $database = config('database.connections.'.config('database.default').'.database');
+
+    expect(Artisan::output())->toContain("GRANT SELECT, INSERT, UPDATE, DELETE ON `{$database}`.`fraud_flags` TO 'app_user'@'10.0.0.%';");
+});
+
 it('revokes a pre-existing :scope grant, so ledger_entries stays insert-only', function (string $scope) {
     $root = grantsRoot();
     $database = config('database.connections.'.config('database.default').'.database');

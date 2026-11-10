@@ -70,3 +70,56 @@ it('keeps an owner value, adds no row and changes nothing on a second migrate', 
     expect(phase8Stored('limits'))->toBe(['adjustment_approval_over' => 2000])
         ->and(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first);
 });
+
+/*
+| Plan task 13 (Q19): the fraud group, {pair_tasks: 3, pair_days: 30}, seeded
+| and added to an already seeded database by one *_add_fraud_settings
+| migration: it inserts the fraud row when other settings exist and it is
+| missing, adds missing keys to a stored fraud row, keeps every stored value,
+| and adds nothing to an empty settings table (the seeder fills that one).
+*/
+
+function fraudSettingsMigration(): string
+{
+    $files = glob(base_path('database/migrations/*_add_fraud_settings.php')) ?: [];
+    expect($files)->toHaveCount(1, 'Expected one *_add_fraud_settings migration');
+
+    return $files[0];
+}
+
+it('seeds a fresh database with fraud.pair_tasks 3 and fraud.pair_days 30', function () {
+    (new SettingSeeder)->run();
+    Settings::flush();
+
+    expect(phase8Stored('fraud'))->toBe(['pair_tasks' => 3, 'pair_days' => 30])
+        ->and(Settings::get('fraud.pair_tasks'))->toBe(3)
+        ->and(Settings::get('fraud.pair_days'))->toBe(30);
+});
+
+it('adds the fraud row to a seeded database on migrate and leaves the other groups alone', function () {
+    (new Setting)->forceFill(['key' => 'limits', 'value' => ['report_hide_count' => 4]])->save();
+
+    (require fraudSettingsMigration())->up();
+    Settings::flush();
+
+    expect(phase8Stored('fraud'))->toEqual(['pair_tasks' => 3, 'pair_days' => 30])
+        ->and(phase8Stored('limits'))->toEqual(['report_hide_count' => 4])
+        ->and(Settings::get('fraud.pair_days'))->toBe(30);
+});
+
+it('keeps stored fraud values, adds a missing key, and changes nothing on a second migrate', function () {
+    (new Setting)->forceFill(['key' => 'fraud', 'value' => ['pair_tasks' => 5]])->save();
+
+    (require fraudSettingsMigration())->up();
+    $first = DB::table('settings')->orderBy('key')->get(['key', 'value'])->all();
+    (require fraudSettingsMigration())->up();
+
+    expect(phase8Stored('fraud'))->toEqual(['pair_tasks' => 5, 'pair_days' => 30])
+        ->and(DB::table('settings')->orderBy('key')->get(['key', 'value'])->all())->toEqual($first);
+});
+
+it('adds no fraud row to an empty settings table', function () {
+    (require fraudSettingsMigration())->up();
+
+    expect(DB::table('settings')->count())->toBe(0);
+});
