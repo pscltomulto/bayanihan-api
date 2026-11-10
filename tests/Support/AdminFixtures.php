@@ -176,10 +176,17 @@ final class AdminFixtures
 
     /**
      * A signed-in console session for the staff member (as after a full sign-in).
+     * Switching to another staff member starts their own idle clock, as their own
+     * browser session would; the test session is otherwise shared.
      */
     public static function actingAs(AdminUser $staff): void
     {
         app('auth')->forgetGuards();
+
+        if (session()->get(self::guardKey()) !== $staff->id) {
+            session()->forget('admin.last_seen_at');
+        }
+
         test()->withSession([self::guardKey() => $staff->id]);
     }
 
