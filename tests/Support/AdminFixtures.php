@@ -220,6 +220,22 @@ final class AdminFixtures
     }
 
     /**
+     * Any write method (POST, PUT, DELETE) from $from as the staff member.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function send(?AdminUser $staff, string $method, string $uri, array $data = [], string $from = '/admin'): TestResponse
+    {
+        if ($staff !== null) {
+            self::actingAs($staff);
+        }
+
+        app('auth')->forgetGuards();
+
+        return test()->from($from)->call(strtoupper($method), $uri, $data);
+    }
+
+    /**
      * Password sign-in, then the TOTP challenge when the staff member has confirmed 2FA.
      */
     public static function signIn(AdminUser $staff, string $password = self::PASSWORD): TestResponse
@@ -450,6 +466,48 @@ final class AdminFixtures
             'verifications' => $rows('verifications', ['id', 'status', 'reject_reason', 'reviewed_by', 'revoked_at']),
             'applications' => $rows('applications', ['id', 'status']),
         ];
+    }
+
+    /**
+     * state() plus every row of the named tables (8b: adjustment_requests, fraud_flags,
+     * settings, moderation_words, categories, barangays, admin_users, ledger_entries).
+     * Kept apart from state() so the 8a tests never depend on 8b tables.
+     *
+     * @return array<string, mixed>
+     */
+    public static function stateWith(string ...$tables): array
+    {
+        $state = self::state();
+
+        foreach ($tables as $table) {
+            $order = $table === 'settings' ? 'key' : 'id';
+            $state["table:{$table}"] = DB::table($table)->orderBy($order)->get()->map(fn (object $r) => (array) $r)->all();
+        }
+
+        return $state;
+    }
+
+    /**
+     * Give the platform wallet spendable points the only legal way: a user's paid
+     * cash-in moved to the platform by an adjustment. The adjusting staff member is
+     * an inactive moderator, so they never count as an eligible approver.
+     */
+    public static function fundPlatform(int $points): void
+    {
+        $donor = User::factory()->tier1()->create();
+        WalletFixtures::fund($donor, $points);
+        $seeder = AdminUser::factory()->create(['role' => AdminRole::Moderator, 'active' => false]);
+        WalletFixtures::service()->adjust($donor, -$points, $seeder, 'Seed the platform wallet', 'seed-platform-'.$donor->id);
+    }
+
+    /**
+     * Count of admin_logs rows other than sensitive views, optionally of one action.
+     */
+    public static function writes(?string $action = null): int
+    {
+        $query = DB::table('admin_logs')->where('action', '!=', 'sensitive_view');
+
+        return ($action === null ? $query : $query->where('action', $action))->count();
     }
 
     /**
