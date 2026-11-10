@@ -164,6 +164,34 @@ it('refuses staff the chat of their own task', function () {
     expect(AF::sensitiveViews())->toBe(0);
 });
 
+it('refuses staff linked to a released former worker the task chat and logs nothing, while unrelated staff still read it', function () {
+    $former = T::poster(0, 2);
+    W::chat($this->task, $former, 'Pasensya po, hindi na ako makakapunta.', ['worker_id' => $former->id]);
+    W::chat($this->task, $this->worker, 'Ako na po ang bahala.');
+    R::disputeRow($this->task);
+
+    AF::assertSelfRefused(AF::get(AF::staff('owner', linked: $former), chatUrl($this->task)));
+    expect(AF::sensitiveViews())->toBe(0);
+
+    AF::assertPage(AF::get(AF::staff('moderator'), chatUrl($this->task)), 'Admin/Tasks/Chat');
+    expect(AF::sensitiveViews($this->task))->toBe(1);
+});
+
+it('offers staff linked to a released former worker no chat link on the task page', function () {
+    $former = T::poster(0, 2);
+    W::chat($this->task, $former, 'Pasensya po.', ['worker_id' => $former->id]);
+    R::disputeRow($this->task);
+
+    $own = AF::props(AF::get(AF::staff('admin', linked: $former), "/admin/tasks/{$this->task->ulid}"));
+    $other = AF::props(AF::get(AF::staff('admin'), "/admin/tasks/{$this->task->ulid}"));
+
+    expect($own['chat_open'])->toBeFalse()
+        ->and($own['own_chat'])->toBeTrue()
+        ->and($own['own_account'])->toBeFalse()
+        ->and($other['chat_open'])->toBeTrue()
+        ->and($other['own_chat'])->toBeFalse();
+});
+
 // --- work photos -----------------------------------------------------------------------
 
 it('streams a task\'s start and proof photos to every staff role, never cached (:dataset)', function (string $role) {

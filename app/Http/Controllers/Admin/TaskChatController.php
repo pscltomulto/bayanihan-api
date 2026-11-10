@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\Domain\AdminSelfAction;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Admin\ChatLineResource;
 use App\Models\AdminUser;
@@ -26,7 +27,7 @@ class TaskChatController extends Controller
         $staff = $request->user('admin');
         $model = Task::withTrashed()->where('ulid', strtolower($task))->firstOrFail();
 
-        $gate->assertNotSelf($staff, $model);
+        throw_if($gate->isInChat($staff, $model), AdminSelfAction::class);
         abort_unless($gate->chatOpen($model), 403);
 
         $messages = ChatMessage::query()

@@ -19,6 +19,7 @@ const props = defineProps({
     reports: { type: Array, required: true },
     ledger: { type: Array, default: null },
     chat_open: { type: Boolean, required: true },
+    own_chat: { type: Boolean, required: true },
     can_remove: { type: Boolean, required: true },
     own_account: { type: Boolean, required: true },
 });
@@ -224,11 +225,12 @@ function remove(reason) {
 
                 <div class="rounded-lg border border-line bg-white p-4 text-sm">
                     <h3 class="font-semibold">Chat</h3>
-                    <template v-if="chat_open && !own_account">
+                    <template v-if="chat_open">
                         <Link :href="`/admin/tasks/${task.ulid}/chat`" class="mt-1 inline-block font-semibold text-brand hover:underline">Read the chat</Link>
                         <p class="text-xs text-muted">Opening it is logged.</p>
                     </template>
                     <p v-else-if="own_account" class="mt-1 text-muted">Not available on your own task.</p>
+                    <p v-else-if="own_chat" class="mt-1 text-muted">Not available: your own account has a conversation on this task.</p>
                     <p v-else class="mt-1 text-muted">Readable only while a dispute or report is open, or for 30 days after a ruling.</p>
                 </div>
             </aside>

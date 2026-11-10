@@ -140,7 +140,7 @@ class ReportController extends Controller
     {
         return match (true) {
             $target instanceof Task, $target instanceof User => $gate->isSelf($staff, $target),
-            $target instanceof ChatMessage => $gate->isSelf($staff, $target->task) || in_array($staff->linked_user_id, [$target->sender_id, $target->worker_id], true),
+            $target instanceof ChatMessage => $gate->isInChat($staff, $target),
             $target instanceof Rating => $gate->isSelf($staff, $target->task) || $staff->linked_user_id === $target->from_user_id,
             default => false,
         };

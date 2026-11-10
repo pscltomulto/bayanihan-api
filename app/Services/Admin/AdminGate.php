@@ -58,6 +58,27 @@ class AdminGate
     }
 
     /**
+     * A party to the task, or the worker of a chat thread on it: a released
+     * former worker's thread stays theirs after they stop being a party.
+     */
+    public function isInChat(AdminUser $staff, Task|ChatMessage $subject): bool
+    {
+        $task = $subject instanceof ChatMessage ? $subject->task : $subject;
+
+        if ($this->isSelf($staff, $task)) {
+            return true;
+        }
+
+        if ($staff->linked_user_id === null) {
+            return false;
+        }
+
+        return $subject instanceof ChatMessage
+            ? (int) $subject->worker_id === (int) $staff->linked_user_id
+            : ChatMessage::query()->where('task_id', $task->id)->where('worker_id', $staff->linked_user_id)->exists();
+    }
+
+    /**
      * The exact pin and landmark reach owners and admins only, never a
      * moderator and never staff linked to a party (owner decision, fix round 1).
      * Not a matrix ability: the matrix has no read-only pin row.

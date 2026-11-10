@@ -42,6 +42,7 @@ class TaskController extends Controller
             ])
             ->firstOrFail();
         $ownAccount = $gate->isSelf($staff, $model);
+        $ownChat = $gate->isInChat($staff, $model);
         $dispute = Dispute::query()->where('task_id', $model->id)->latest('id')->first();
 
         $props = [
@@ -62,7 +63,8 @@ class TaskController extends Controller
                 'start_distance_m' => $model->location->start_distance_m,
                 'proof_distance_m' => $model->location->proof_distance_m,
             ],
-            'chat_open' => $gate->chatOpen($model),
+            'chat_open' => ! $ownChat && $gate->chatOpen($model),
+            'own_chat' => $ownChat,
             'can_remove' => ! $ownAccount
                 && $model->status === TaskStatus::Open
                 && $model->deleted_at === null
