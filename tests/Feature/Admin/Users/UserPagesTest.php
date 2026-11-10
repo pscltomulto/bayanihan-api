@@ -191,3 +191,19 @@ it('answers 429 to the 61st user page in a minute by one staff member, and not t
     AF::get($staff, "/admin/users/{$this->ben->ulid}")->assertStatus(429);
     AF::get(AF::staff('moderator'), "/admin/users/{$this->ben->ulid}")->assertOk();
 });
+
+it('sends staff opening their own linked account no internal notes and no staff history', function () {
+    $other = AF::staff('admin');
+    AF::assertFlashSuccess(AF::post($other, "/admin/users/{$this->rosa->ulid}/notes", ['note' => 'Tinawagan tungkol sa deposito.']));
+    AF::assertFlashSuccess(AF::post($other, "/admin/users/{$this->rosa->ulid}/warn", ['message' => 'Paalala tungkol sa oras.']));
+
+    $seen = AF::props(AF::get(AF::staff('moderator'), "/admin/users/{$this->rosa->ulid}"));
+    $response = AF::get(AF::staff('owner', linked: $this->rosa), "/admin/users/{$this->rosa->ulid}");
+    $own = AF::props($response);
+
+    expect($seen['notes'])->toHaveCount(1)
+        ->and($seen['history'])->toHaveCount(1)
+        ->and($own['notes'])->toBe([])
+        ->and($own['history'])->toBe([])
+        ->and(AF::propsJson($response))->not->toContain('Tinawagan tungkol sa deposito.');
+});

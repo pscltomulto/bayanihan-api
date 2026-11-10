@@ -45,11 +45,11 @@ class TaskController extends Controller
         $dispute = Dispute::query()->where('task_id', $model->id)->latest('id')->first();
 
         $props = [
-            'task' => $this->task($model, $dispute),
+            'task' => $this->task($model, $dispute, $ownAccount),
             'poster' => $this->person($model->poster),
             'worker' => $this->person($model->worker),
-            'applications' => $this->applications($model),
-            'photos' => $this->photos($model),
+            'applications' => $ownAccount ? [] : $this->applications($model),
+            'photos' => $ownAccount ? [] : $this->photos($model),
             'dispute' => $dispute === null ? null : [
                 'ulid' => $dispute->ulid,
                 'status' => $dispute->status->value,
@@ -94,7 +94,7 @@ class TaskController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function task(Task $task, ?Dispute $dispute): array
+    private function task(Task $task, ?Dispute $dispute, bool $ownAccount): array
     {
         return [
             'ulid' => $task->ulid,
@@ -113,7 +113,7 @@ class TaskController extends Controller
             'reopen_count' => $task->reopen_count,
             'report_count' => $task->report_count,
             'checkin_flag' => $task->checkin_flag,
-            'proof_note' => $task->proof_note,
+            'proof_note' => $ownAccount ? null : $task->proof_note,
             'deadline_at' => $task->deadline_at->toIso8601ZuluString(),
             'auto_release_at' => $task->auto_release_at?->toIso8601ZuluString(),
             'timeline' => array_filter([

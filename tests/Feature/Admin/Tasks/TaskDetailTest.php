@@ -223,3 +223,24 @@ it('refuses staff linked to the poster or the worker a task photo and logs nothi
 
     expect(AF::sensitiveViews())->toBe(0);
 })->with(['poster', 'worker']);
+
+it('sends staff linked to a party no proof note, applications or photos on the task page (:dataset)', function (string $party) {
+    Storage::fake('proofs');
+    $task = W::proofSubmitted($this->poster, A::worker(), ['proof_note' => 'Tapos na po, nilinis ang buong bakuran.']);
+    A::application($task, A::worker(), ['note' => 'Kaya ko po ito bukas.']);
+    W::workPhotos($task, TaskPhotoKind::Proof, 1);
+    $linked = $party === 'poster' ? $this->poster : $task->worker;
+
+    $seen = AF::props(AF::get(AF::staff('moderator'), "/admin/tasks/{$task->ulid}"));
+    $response = AF::get(AF::staff('owner', linked: $linked), "/admin/tasks/{$task->ulid}");
+    $own = AF::props($response);
+
+    expect($seen['task']['proof_note'])->toBe('Tapos na po, nilinis ang buong bakuran.')
+        ->and($seen['applications'])->not->toBe([])
+        ->and($seen['photos'])->not->toBe([])
+        ->and($own['own_account'])->toBeTrue()
+        ->and($own['task']['proof_note'])->toBeNull()
+        ->and($own['applications'])->toBe([])
+        ->and($own['photos'])->toBe([])
+        ->and(AF::propsJson($response))->not->toContain('nilinis ang buong bakuran')->not->toContain('Kaya ko po ito bukas');
+})->with(['poster', 'worker']);

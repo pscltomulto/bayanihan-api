@@ -102,8 +102,8 @@ class UserController extends Controller
             'reports_received' => $this->reports(Report::query()->where('reported_user_id', $model->id)),
             'reports_made' => $this->reports(Report::query()->where('reporter_id', $model->id)),
             'disputes' => $this->disputes($model),
-            'notes' => $this->logs($model, $seesMoney, notes: true),
-            'history' => $this->logs($model, $seesMoney, notes: false),
+            'notes' => $ownAccount ? [] : $this->logs($model, $seesMoney, notes: true),
+            'history' => $ownAccount ? [] : $this->logs($model, $seesMoney, notes: false),
             'own_account' => $ownAccount,
             'can' => [
                 'warn' => $writable && $gate->allows($staff, AdminAbility::UsersWarn),
