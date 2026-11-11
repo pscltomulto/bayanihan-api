@@ -39,5 +39,6 @@ enum AdminAction: string
     case StaffLink = 'staff_link';
     case StaffUnlink = 'staff_unlink';
     case StaffPasswordReset = 'staff_password_reset';
+    case StaffPasswordChange = 'staff_password_change';
     case SensitiveView = 'sensitive_view';
 }

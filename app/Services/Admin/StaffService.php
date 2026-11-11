@@ -60,7 +60,7 @@ class StaffService
                 'password_changed_at' => null,
             ])->save();
             $this->logger->write($owner, AdminAction::StaffCreate, $staff, $reason, [], [
-                'name' => $name, 'role' => $role->value, 'linked_user' => $linked?->ulid,
+                'name' => $name, 'email' => $email, 'role' => $role->value, 'linked_user' => $linked?->ulid,
             ]);
             $this->alert($owner, $staff, "New {$role->value} account");
 
@@ -232,6 +232,7 @@ class StaffService
         return DB::transaction(function () use ($staff, $password): int {
             $row = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
             $row->forceFill(['password' => $password, 'password_changed_at' => now(), 'session_version' => $row->session_version + 1])->save();
+            $this->logger->write($row, AdminAction::StaffPasswordChange, $row, 'Changed their own password');
 
             return $row->session_version;
         }, 3);
