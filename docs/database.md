@@ -2,7 +2,7 @@
 
 Exported from the Bayanihan spec doc on Oct 23, 2026. The doc is the source of truth; re-export this file when it changes.
 
-MySQL 8 schema for the Bayanihan Laravel API and admin: 32 app tables plus Laravel's own, with every money movement recorded in `ledger_entries` inside a database transaction.
+MySQL 8 schema for the Bayanihan Laravel API and admin: 34 app tables (plus `user_stats`, decision 0001 #4) and Laravel's own, with every money movement recorded in `ledger_entries` inside a database transaction.
 
 ## Conventions
 
@@ -266,7 +266,7 @@ Starting values:
 
 | Key | Value |
 | --- | --- |
-| `fees` | `{"rate":0.05,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
+| `fees` | `{"rate_percent":5,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
 | `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3,"adjustment_approval_over":1000}` |
 | `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12,"adjustment_request_hours":72}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |

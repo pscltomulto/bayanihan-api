@@ -88,11 +88,16 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 - Dashboard cards; queues for ID verification, disputes, reports/held tasks, failed payouts, fraud flags; pages for users, tasks, ledger (read-only), cash-ins/outs, settings (owner), moderation words, categories, barangays, admin logs (read-only).
 - Every action calls a service and writes `admin_logs`; adjustments over ₱1,000 need a second admin's approval; admins cannot act on their linked app account.
 
+**As built (decision 0008):** Phase 8 ran in two halves on one branch. 8a: sign-in with mandatory 2FA, the role matrix, the self-action guard, the audit-log writer, dashboard, ID verification, disputes, reports and held tasks, users, task detail, audit log. 8b: ledger and cash-in/cash-out pages, failed-payouts queue, adjustments with a second approval, fraud flags with the daily pair-trading job, cash-out freeze, settings, moderation words, categories, barangays, staff accounts and the hourly dispute SLA e-mail. Every bullet above is met, with these refinements and moves:
+- The second approval applies when at least one other eligible approver exists (spec §5.10), and the self-action guard covers the linked account's tasks, disputes, reports and chats as well as the account itself.
+- Moved to Phase 9, because they need a live payment provider: retry a failed payout (the button is shown disabled), the fast cash-in → cash-out fraud rule, and comparing daily totals with the provider's settlement report. The cash-in, cash-out and failed-payout pages are read-only and empty until then.
+
 ## Phase 9 — Payments (behind the interface)
 
 - `PaymentGateway` interface: `createCheckout`, `verifyWebhook`, `parseWebhook`, `sendPayout`.
 - `FakeGateway` for local/staging with a fake checkout page and a signed fake webhook.
 - `POST /wallet/cash-ins`, `POST /webhooks/{provider}`, `POST /wallet/cash-outs`, `GET /wallet`, `GET /wallet/history`, payout accounts CRUD.
+- Admin console items moved from Phase 8: retry a failed payout, the fast cash-in → cash-out fraud rule, daily totals versus the provider's settlement report.
 - Real PayMongo or Xendit driver ONLY after the legal review and provider onboarding are done.
 
 ## Phase 10 — Hardening
