@@ -85,9 +85,13 @@ class AdjustmentController extends Controller
             $request->string('idempotency_key')->toString(),
         );
 
-        return redirect()->route('admin.adjustments.index')->with('flash.success', $pending === null
-            ? 'Adjustment posted to the ledger.'
-            : 'Adjustment sent for a second approval. It expires if nobody decides it in time.');
+        return redirect()->route('admin.adjustments.index')->with('flash.success', match ($pending?->displayStatus()) {
+            null => 'Adjustment posted to the ledger.',
+            AdjustmentRequestStatus::Pending => 'Adjustment sent for a second approval. It expires if nobody decides it in time.',
+            AdjustmentRequestStatus::Executed => 'This adjustment was already approved and posted to the ledger.',
+            AdjustmentRequestStatus::Rejected => 'This adjustment request was already rejected. No points moved.',
+            AdjustmentRequestStatus::Expired => 'This adjustment request expired without a decision. No points moved.',
+        });
     }
 
     public function approve(Request $request, string $adjustment, AdjustmentService $service): RedirectResponse

@@ -52,7 +52,7 @@ class AdjustmentService
     ) {}
 
     /**
-     * The pending request, or null when the adjustment ran at once.
+     * The stored request (a replay returns it in whatever status it is now), or null when the adjustment ran at once.
      */
     public function request(AdminUser $staff, User $user, int $amount, string $reason, string $key): ?AdjustmentRequest
     {
