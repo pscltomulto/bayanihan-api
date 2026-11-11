@@ -10,7 +10,7 @@ import { bucketLabel, ledgerTypeLabel, points, signed } from './labels.js';
 
 const props = defineProps({
     groups: { type: Object, required: true },
-    daily_totals: { type: Array, required: true },
+    daily_totals: { type: Array, default: null },
     filters: { type: Object, required: true },
 });
 
@@ -47,7 +47,7 @@ const totalColumns = [
 ];
 
 const groupTotals = computed(() =>
-    props.daily_totals.reduce(
+    (props.daily_totals ?? []).reduce(
         (sum, row) => ({ credit: sum.credit + row.credit, debit: sum.debit + row.debit }),
         { credit: 0, debit: 0 },
     ),
@@ -91,7 +91,7 @@ function groupTitle(group) {
             <Link v-if="filters.user || filters.task" href="/admin/ledger" class="rounded-md border border-line bg-white px-3 py-2 text-sm font-semibold">Clear</Link>
         </form>
 
-        <section class="mb-6">
+        <section v-if="daily_totals" class="mb-6">
             <h2 class="mb-2 font-semibold">Daily totals <span class="text-sm font-normal text-muted">· all wallets · {{ filters.from }} to {{ filters.to }}</span></h2>
             <DataTable :columns="totalColumns" :rows="daily_totals.map((row) => ({ ...row, key: `${row.date}-${row.type}` }))" row-key="key" empty="No money moved in these days.">
                 <template #date="{ row }"><span class="tabular-nums">{{ row.date }}</span></template>

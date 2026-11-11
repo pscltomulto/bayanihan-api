@@ -16,8 +16,8 @@ use Inertia\Response;
 
 /**
  * The read-only ledger (plan task 11): ledger groups with every leg, for one
- * user or one task or the whole ledger, newest first, and the daily totals
- * per type over a range of Manila days.
+ * user or one task or the whole ledger, newest first, and, on the whole
+ * ledger only, the daily totals per type over a range of Manila days.
  */
 class LedgerController extends Controller
 {
@@ -51,7 +51,7 @@ class LedgerController extends Controller
                 'next' => $next === null ? null : $request->fullUrlWithQuery(['before' => $next]),
                 'first' => $before === '' ? null : $request->fullUrlWithoutQuery(['before']),
             ],
-            'daily_totals' => $this->dailyTotals($from, $to),
+            'daily_totals' => $user === null && $task === null ? $this->dailyTotals($from, $to) : null,
             'filters' => [
                 'user' => $user === null ? null : ['ulid' => $user->ulid, 'display_name' => $user->display_name],
                 'task' => $task === null ? null : ['ulid' => $task->ulid, 'title' => $task->title],

@@ -164,7 +164,7 @@ Insert-only. Each business event writes rows sharing one `group_ulid`; amounts i
 | `idempotency_key` | VARCHAR(100) UNIQUE | | e.g. `release:task:123:worker` |
 | `created_at` | TIMESTAMP | | No `updated_at` |
 
-Indexes: (`wallet_user_id`, `created_at`) for history; `task_id`. The database user the app runs as gets no `UPDATE` or `DELETE` on this table.
+Indexes: (`wallet_user_id`, `created_at`) for history; `task_id`; (`created_at`, `type`) for the console's daily totals; (`wallet_user_id`, `group_ulid`) for a wallet's group list newest first (the platform wallet's included). The database user the app runs as gets no `UPDATE` or `DELETE` on this table.
 
 **Example, ₱200 task completed:** `escrow_release` −200 from the poster's locked; `task_payout` +190 to the worker's available; `platform_fee` +10 to the platform's available.
 

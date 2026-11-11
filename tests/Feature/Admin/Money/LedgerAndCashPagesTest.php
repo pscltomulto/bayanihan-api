@@ -288,3 +288,22 @@ it('writes no admin log itself: logging belongs to the console service', functio
 
     AF::assertNotLogged();
 });
+
+it('leaves the all-wallet daily totals off the user and task views, without computing them (fix round 1, E8)', function () {
+    $user = T::poster(500);
+    $task = T::lockedTask($user, 100);
+    $totalsQueries = 0;
+    DB::listen(function ($query) use (&$totalsQueries) {
+        $totalsQueries += str_contains($query->sql, 'CONVERT_TZ') ? 1 : 0;
+    });
+
+    foreach (["/admin/ledger?user={$user->ulid}", "/admin/ledger?task={$task->ulid}"] as $uri) {
+        $props = AF::props(AF::get($this->admin, $uri));
+        expect($props)->toHaveKey('daily_totals')
+            ->and($props['daily_totals'])->toBeNull();
+    }
+
+    expect($totalsQueries)->toBe(0)
+        ->and(AF::props(AF::get($this->admin, '/admin/ledger'))['daily_totals'])->toBeArray()
+        ->and($totalsQueries)->toBe(1);
+});
