@@ -57,6 +57,7 @@ class FortifyServiceProvider extends ServiceProvider
         Event::listen(function (Login $event): void {
             if ($event->guard === 'admin' && $event->user instanceof AdminUser) {
                 $event->user->forceFill(['last_login_at' => now()])->save();
+                session()->put(AdminUser::SESSION_VERSION_KEY, $event->user->session_version);
             }
         });
 

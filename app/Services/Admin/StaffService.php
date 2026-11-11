@@ -164,7 +164,8 @@ class StaffService
     }
 
     /**
-     * Their next request goes to the 2FA setup page (RequireTwoFactor).
+     * Their sessions end (session_version); after signing in again they go to
+     * the 2FA setup page (RequireTwoFactor).
      */
     public function resetTwoFactor(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
     {
@@ -176,6 +177,7 @@ class StaffService
                 'two_factor_secret' => null,
                 'two_factor_recovery_codes' => null,
                 'two_factor_confirmed_at' => null,
+                'session_version' => $target->session_version + 1,
             ])->save();
             $this->logger->write($owner, AdminAction::StaffTwoFactorReset, $target, $reason);
 
@@ -201,16 +203,25 @@ class StaffService
             }
 
             $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
-            $target->forceFill(['password' => $password, 'password_changed_at' => null])->save();
+            $target->forceFill(['password' => $password, 'password_changed_at' => null, 'session_version' => $target->session_version + 1])->save();
             $this->logger->write($owner, AdminAction::StaffPasswordReset, $target, $reason);
         }, 3);
 
         return $password;
     }
 
-    public function changePassword(AdminUser $staff, string $password): void
+    /**
+     * Ends the staff member's other sessions; the caller keeps its own by
+     * storing the returned session version.
+     */
+    public function changePassword(AdminUser $staff, string $password): int
     {
-        $staff->forceFill(['password' => $password, 'password_changed_at' => now()])->save();
+        return DB::transaction(function () use ($staff, $password): int {
+            $row = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+            $row->forceFill(['password' => $password, 'password_changed_at' => now(), 'session_version' => $row->session_version + 1])->save();
+
+            return $row->session_version;
+        }, 3);
     }
 
     /**

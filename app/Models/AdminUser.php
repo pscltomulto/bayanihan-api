@@ -23,6 +23,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property Carbon|null $password_changed_at
+ * @property int $session_version
  * @property int|null $linked_user_id
  * @property bool $active
  * @property Carbon|null $last_login_at
@@ -45,6 +46,8 @@ class AdminUser extends Authenticatable
      */
     protected $rememberTokenName = '';
 
+    public const SESSION_VERSION_KEY = 'admin.session_version';
+
     /**
      * @return array<string, string>
      */
@@ -59,6 +62,7 @@ class AdminUser extends Authenticatable
             'last_login_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'password_changed_at' => 'datetime',
+            'session_version' => 'integer',
         ];
     }
 

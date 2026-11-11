@@ -28,8 +28,9 @@ class PasswordChangeController extends Controller
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
-        $service->changePassword($staff, $request->string('password')->toString());
+        $version = $service->changePassword($staff, $request->string('password')->toString());
         $request->session()->regenerate();
+        $request->session()->put(AdminUser::SESSION_VERSION_KEY, $version);
 
         return redirect()->route('admin.dashboard')->with('flash.success', 'Password changed.');
     }

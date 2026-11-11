@@ -564,6 +564,7 @@ Admins sign in to the admin console (Vue 3 + Inertia) with email, password and t
 | `email` | VARCHAR(191) UNIQUE | | |
 | `password` | VARCHAR(255) | | Hashed |
 | `password_changed_at` | TIMESTAMP | Yes | Null while the password is a temporary one the owner set (new staff, or an owner reset): every console page then sends them to `/admin/password/change` first. The seeded owner starts with it set |
+| `session_version` | INT UNSIGNED, default 0 | | Stored in the console session at sign-in; a session holding another value is signed out on its next request. Bumped by the staff member's own password change (the session that made it keeps going), and by the owner's password reset and 2FA reset of them |
 | `role` | VARCHAR(16) | | `owner`, `admin`, `moderator` |
 | `two_factor_secret` / `two_factor_recovery_codes` | TEXT | Yes | Encrypted (Laravel Fortify); 8 one-time recovery codes |
 | `two_factor_confirmed_at` | TIMESTAMP | Yes | Set when the staff member confirms a code from their authenticator; until then only the 2FA setup page and sign-out are reachable |
