@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FreezeCashOutRequest;
 use App\Http\Requests\Admin\MarkFraudFlagActionedRequest;
 use App\Http\Requests\Admin\ModerationReasonRequest;
+use App\Http\Resources\Admin\FraudFlagResource;
 use App\Models\AdminUser;
 use App\Models\FraudFlag;
 use App\Models\Task;
@@ -45,43 +46,7 @@ class FraudFlagController extends Controller
             ->keyBy('ulid');
 
         return Inertia::render('Admin/FraudFlags/Index', [
-            'flags' => $flags->map(function (FraudFlag $flag) use ($staff, $gate, $users, $tasks): array {
-                $ownAccount = $gate->isSelf($staff, $flag);
-
-                return [
-                    'ulid' => $flag->ulid,
-                    'kind' => $flag->kind->value,
-                    'status' => $flag->status->value,
-                    'count' => (int) ($flag->details['count'] ?? 0),
-                    'created_at' => $flag->created_at?->toIso8601ZuluString(),
-                    'due_at' => $flag->created_at?->addHours(FraudService::TARGET_HOURS)->toIso8601ZuluString(),
-                    'overdue' => $flag->created_at !== null && $flag->created_at->addHours(FraudService::TARGET_HOURS)->isPast(),
-                    'own_account' => $ownAccount,
-                    'users' => collect($flag->userIds())
-                        ->map(fn (int $id) => $users->get($id))
-                        ->filter()
-                        ->map(fn (User $user) => [
-                            'ulid' => $user->ulid,
-                            'display_name' => $user->display_name,
-                            'status' => $user->trashed() ? 'deleted' : $user->status->value,
-                            'cash_out_frozen' => (bool) $user->wallet?->cash_out_frozen,
-                        ])
-                        ->values()
-                        ->all(),
-                    'tasks' => collect($flag->details['task_ulids'] ?? [])
-                        ->map(fn (string $ulid) => $tasks->get($ulid))
-                        ->filter()
-                        ->map(fn (Task $task) => [
-                            'ulid' => $task->ulid,
-                            'title' => $task->title,
-                            'status' => $task->status->value,
-                            'poster_ulid' => $users->get($task->poster_id)?->ulid,
-                            'completed_at' => $task->completed_at?->toIso8601ZuluString(),
-                        ])
-                        ->values()
-                        ->all(),
-                ];
-            })->values()->all(),
+            'flags' => $flags->map(fn (FraudFlag $flag) => (new FraudFlagResource($flag, $gate->isSelf($staff, $flag), $users, $tasks))->resolve($request))->values()->all(),
             'target_hours' => FraudService::TARGET_HOURS,
         ]);
     }

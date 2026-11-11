@@ -6,6 +6,7 @@ use App\Enums\AdjustmentRequestStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ModerationReasonRequest;
 use App\Http\Requests\Admin\StoreAdjustmentRequest;
+use App\Http\Resources\Admin\AdjustmentRequestResource;
 use App\Models\AdjustmentRequest;
 use App\Models\AdminUser;
 use App\Models\User;
@@ -46,8 +47,8 @@ class AdjustmentController extends Controller
             ->get();
 
         return Inertia::render('Admin/Adjustments/Index', [
-            'pending' => $pending->map(fn (AdjustmentRequest $row) => $this->row($row, $staff, $service))->values()->all(),
-            'done' => $done->map(fn (AdjustmentRequest $row) => $this->row($row, $staff, $service))->values()->all(),
+            'pending' => $pending->map(fn (AdjustmentRequest $row) => $this->row($row, $staff, $service, $request))->values()->all(),
+            'done' => $done->map(fn (AdjustmentRequest $row) => $this->row($row, $staff, $service, $request))->values()->all(),
             'approval_over' => $service->approvalOver(),
         ]);
     }
@@ -111,26 +112,12 @@ class AdjustmentController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function row(AdjustmentRequest $row, AdminUser $staff, AdjustmentService $service): array
+    private function row(AdjustmentRequest $row, AdminUser $staff, AdjustmentService $service, Request $request): array
     {
         /** @var User $user */
         $user = $row->user;
 
-        return [
-            'ulid' => $row->ulid,
-            'status' => $row->displayStatus()->value,
-            'amount' => $row->amount,
-            'reason' => $row->reason,
-            'user' => ['ulid' => $user->ulid, 'display_name' => $user->display_name, 'available' => $user->wallet->available ?? 0],
-            'requested_by' => $row->requester?->name,
-            'own_request' => $row->requested_by === $staff->id,
-            'decided_by' => $row->decider?->name,
-            'created_at' => $row->created_at?->toIso8601ZuluString(),
-            'expires_at' => $row->expires_at->toIso8601ZuluString(),
-            'decided_at' => $row->decided_at?->toIso8601ZuluString(),
-            'can_approve' => $service->canApprove($staff, $row, $user),
-            'can_reject' => $service->canDecide($staff, $row, $user),
-        ];
+        return (new AdjustmentRequestResource($row, $service->canApprove($staff, $row, $user), $service->canDecide($staff, $row, $user)))->resolve($request);
     }
 
     /**
