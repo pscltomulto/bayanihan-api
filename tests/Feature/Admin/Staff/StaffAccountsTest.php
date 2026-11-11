@@ -288,8 +288,8 @@ it('refuses admins and moderators every staff page and action with 403 (:dataset
     expect(staffState())->toBe($before);
 })->with(['admin', 'moderator']);
 
-it('switches the adjustment approval rule on once a second eligible admin exists', function () {
-    $user = T::poster(5000);
+it('switches the adjustment approval rule on once a second admin has 2FA and a password of their own', function () {
+    $user = T::poster(7000);
     $adjust = fn (string $key) => AF::post($this->owner, '/admin/adjustments', ['user' => $user->ulid, 'amount' => -1500, 'reason' => 'Duplicate cash-in', 'idempotency_key' => $key], '/admin/adjustments/create');
 
     AF::assertFlashSuccess($adjust('staff-rule-1'));
@@ -301,6 +301,10 @@ it('switches the adjustment approval rule on once a second eligible admin exists
 
     AF::enableTwoFactor($admin);
     AF::assertFlashSuccess($adjust('staff-rule-3'));
+    expect(DB::table('adjustment_requests')->where('status', 'pending')->count())->toBe(0);
+
+    $admin->forceFill(['password_changed_at' => now()])->save();
+    AF::assertFlashSuccess($adjust('staff-rule-4'));
     expect(DB::table('adjustment_requests')->where('status', 'pending')->count())->toBe(1);
 });
 
