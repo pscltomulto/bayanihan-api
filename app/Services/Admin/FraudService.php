@@ -17,6 +17,7 @@ use App\Models\Wallet;
 use App\Services\WalletService;
 use App\Support\Settings;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -38,10 +39,11 @@ class FraudService
     ) {}
 
     /**
-     * One pair_trading flag per pair of users who completed at least
+     * A pair_trading flag for a pair of users who completed at least
      * fraud.pair_tasks tasks with each other, either one posting, within
-     * fraud.pair_days. The dedupe key is the pair, so a reviewed pair is not
-     * flagged again. Returns the number of new flags.
+     * fraud.pair_days. A pair with an open flag gets none; a reviewed pair
+     * only counts tasks completed after its last review (owner decision O4).
+     * Returns the number of new flags.
      */
     public function detectPairTrading(): int
     {
@@ -50,7 +52,7 @@ class FraudService
             ->where('status', TaskStatus::Completed->value)
             ->whereNotNull('worker_id')
             ->where('completed_at', '>=', $since)
-            ->selectRaw('LEAST(poster_id, worker_id) AS low_id, GREATEST(poster_id, worker_id) AS high_id, ulid')
+            ->selectRaw('LEAST(poster_id, worker_id) AS low_id, GREATEST(poster_id, worker_id) AS high_id, ulid, completed_at')
             ->orderBy('completed_at')
             ->orderBy('id')
             ->get()
@@ -59,13 +61,19 @@ class FraudService
         $created = 0;
 
         foreach ($tasks as $pair => $rows) {
-            if ($rows->count() < (int) Settings::get('fraud.pair_tasks')) {
+            $key = FraudFlagKind::PairTrading->value.':'.$pair;
+            $last = FraudFlag::query()->where('dedupe_key', $key)->orderByDesc('id')->first();
+
+            if ($last?->status === FraudFlagStatus::Open) {
                 continue;
             }
 
-            $key = FraudFlagKind::PairTrading->value.':'.$pair;
+            if ($last !== null) {
+                $reviewedAt = $last->reviewed_at ?? $last->created_at;
+                $rows = $rows->filter(fn (object $task) => Carbon::parse((string) $task->completed_at)->greaterThan($reviewedAt))->values();
+            }
 
-            if (FraudFlag::query()->where('dedupe_key', $key)->exists()) {
+            if ($rows->count() < (int) Settings::get('fraud.pair_tasks')) {
                 continue;
             }
 

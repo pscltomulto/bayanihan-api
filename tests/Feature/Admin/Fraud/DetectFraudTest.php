@@ -6,7 +6,9 @@ use App\Models\User;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
@@ -167,4 +169,114 @@ it('is a queued job scheduled daily at 02:00 Manila, without overlapping, on one
         ->and($event->nextRunDate(now()->addDay())->diffInHours($event->nextRunDate(now()->addDays(2))))->toEqual(24.0)
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->onOneServer)->toBeTrue();
+});
+
+/*
+| Owner decision O4 (8b fix round 1): a cleared or actioned pair is flagged
+| again once it completes another fraud.pair_tasks tasks together with
+| completed_at after the previous flag's reviewed_at, still within
+| fraud.pair_days. At most one open flag per pair, enforced by a unique
+| index, so overlapping runs never add a second one.
+*/
+
+function fraudReview(object $flag, string $status, int $daysAgo): void
+{
+    DB::table('fraud_flags')->where('id', $flag->id)->update([
+        'status' => $status,
+        'reviewed_by' => AF::staff('owner')->id,
+        'reviewed_at' => now()->subDays($daysAgo),
+    ]);
+}
+
+it('flags a reviewed pair again after another three tasks completed since the review (:dataset)', function (string $status) {
+    foreach ([20, 19, 18] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+    fraudRun();
+    fraudReview(fraudFlags()[0], $status, 15);
+    $new = [fraudCompleted($this->ben, $this->ana, 3), fraudCompleted($this->ana, $this->ben, 2), fraudCompleted($this->ana, $this->ben, 1)];
+
+    fraudRun();
+
+    $flags = fraudFlags();
+    expect($flags)->toHaveCount(2)
+        ->and($flags[0]->status)->toBe($status)
+        ->and($flags[1]->status)->toBe('open')
+        ->and([(int) $flags[1]->user_id, (int) $flags[1]->other_user_id])->toEqualCanonicalizing([$this->ana->id, $this->ben->id])
+        ->and(json_decode((string) $flags[1]->details, true)['task_ulids'])->toEqualCanonicalizing(array_map(fn (Task $t) => $t->ulid, $new))
+        ->and(json_decode((string) $flags[1]->details, true)['count'])->toBe(3);
+})->with(['cleared', 'actioned']);
+
+it('does not flag a reviewed pair again with only two tasks since the review', function () {
+    foreach ([20, 19, 18] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+    fraudRun();
+    fraudReview(fraudFlags()[0], 'cleared', 15);
+    fraudCompleted($this->ben, $this->ana, 2);
+    fraudCompleted($this->ana, $this->ben, 1);
+
+    fraudRun();
+
+    expect(fraudFlags())->toHaveCount(1);
+});
+
+it('does not count tasks completed before the review towards a new flag', function () {
+    foreach ([20, 19, 18, 17] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+    fraudRun();
+    fraudReview(fraudFlags()[0], 'cleared', 10);
+    fraudCompleted($this->ana, $this->ben, 12);
+    fraudCompleted($this->ben, $this->ana, 2);
+    fraudCompleted($this->ana, $this->ben, 1);
+
+    fraudRun();
+
+    expect(fraudFlags())->toHaveCount(1);
+});
+
+it('does not flag a pair again while its flag is open, however many tasks follow', function () {
+    foreach ([20, 19, 18] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+    fraudRun();
+    foreach ([3, 2, 1] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+
+    fraudRun();
+
+    expect(fraudFlags())->toHaveCount(1)
+        ->and(fraudFlags()[0]->status)->toBe('open');
+});
+
+it('adds no duplicate when it runs again after a re-flag', function () {
+    foreach ([20, 19, 18] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+    fraudRun();
+    fraudReview(fraudFlags()[0], 'cleared', 15);
+    foreach ([3, 2, 1] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+    fraudRun();
+
+    fraudRun();
+
+    expect(fraudFlags())->toHaveCount(2)
+        ->and(collect(fraudFlags())->where('status', 'open'))->toHaveCount(1);
+});
+
+it('refuses a second open flag for the same pair at the database', function () {
+    foreach ([3, 2, 1] as $day) {
+        fraudCompleted($this->ana, $this->ben, $day);
+    }
+    fraudRun();
+    $flag = fraudFlags()[0];
+
+    expect(fn () => DB::table('fraud_flags')->insert([
+        'ulid' => strtolower((string) Str::ulid()), 'kind' => 'pair_trading', 'user_id' => $flag->user_id, 'other_user_id' => $flag->other_user_id,
+        'details' => '{}', 'status' => 'open', 'dedupe_key' => $flag->dedupe_key,
+    ]))->toThrow(UniqueConstraintViolationException::class);
 });

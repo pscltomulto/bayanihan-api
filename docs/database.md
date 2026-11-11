@@ -649,10 +649,11 @@ Patterns raised by the daily `DetectFraud` job (02:00 Manila) for staff review (
 | `status` | VARCHAR(32) | | `open`, `cleared` (staff found nothing wrong, log `fraud_clear`), `actioned` (a cash-out freeze or a suspension was taken from the flag, or staff marked it actioned for a user already frozen or suspended, log `fraud_action`) |
 | `reviewed_by` | FK → admin_users | Yes | |
 | `reviewed_at` | TIMESTAMP | Yes | |
-| `dedupe_key` | VARCHAR(100) UNIQUE | | `pair_trading:{user_id}:{other_user_id}`: one flag per pair, so a rerun or a reviewed pair adds no second flag |
+| `dedupe_key` | VARCHAR(100) | | `pair_trading:{user_id}:{other_user_id}`, the pair. A reviewed (cleared or actioned) pair is flagged again once it completes another `fraud.pair_tasks` tasks together after the last flag's `reviewed_at`, within `fraud.pair_days` (owner decision O4) |
+| `open_key` | VARCHAR(100) UNIQUE, generated | Yes | `dedupe_key` while `status` is `open`, else null (virtual): at most one open flag per pair, so a rerun or two overlapping runs add no second one |
 | `created_at` / `updated_at` | TIMESTAMP | | Open flags have a 48-hour review target |
 
-Index: (`status`, `created_at`).
+Indexes: (`status`, `created_at`), (`dedupe_key`).
 
 ### Laravel system tables
 
