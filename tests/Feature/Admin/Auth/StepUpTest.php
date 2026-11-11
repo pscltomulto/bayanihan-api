@@ -9,7 +9,7 @@ use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
 
 /*
-| Fix round 1 (8b) E5: staff, settings and approval writes need a password
+| Fix round 1 (8b) E5: staff, settings and adjustment writes need a password
 | confirmed in the last 15 minutes (the console's own window, not the 3-hour
 | default). Without one the request is sent to the confirm-password page and
 | nothing is written; within the window it runs; once the window has passed
@@ -25,6 +25,7 @@ beforeEach(function () {
     $this->inactive = AF::staff('moderator', active: false);
     AF::staff('admin');
     $user = T::poster(3000);
+    $this->user = $user;
     $this->request = DB::table('adjustment_requests')->where('id', DB::table('adjustment_requests')->insertGetId([
         'ulid' => strtolower((string) Str::ulid()), 'user_id' => $user->id, 'amount' => -1500, 'reason' => 'Duplicate cash-in',
         'requested_by' => AF::staff('admin')->id, 'status' => 'pending', 'idempotency_key' => 'step-up-1',
@@ -33,7 +34,7 @@ beforeEach(function () {
 });
 
 /**
- * @return array<string, array{0: string, 1: Closure(object): string, 2: array<string, mixed>}>
+ * @return array<string, array{0: string, 1: Closure(object): string, 2: array<string, mixed>|Closure(object): array<string, mixed>}>
  */
 function stepUpRoutes(): array
 {
@@ -47,6 +48,7 @@ function stepUpRoutes(): array
         'staff 2FA reset' => ['POST', fn ($t) => "/admin/staff/{$t->member->id}/reset-two-factor", ['reason' => $r]],
         'staff password reset' => ['POST', fn ($t) => "/admin/staff/{$t->member->id}/password", ['reason' => $r]],
         'settings edit' => ['PUT', fn () => '/admin/settings/fees', ['value' => ['min' => 15], 'reason' => $r]],
+        'adjustment create' => ['POST', fn () => '/admin/adjustments', fn ($t) => ['user' => $t->user->ulid, 'amount' => -100, 'reason' => $r, 'idempotency_key' => 'step-up-create']],
         'adjustment approve' => ['POST', fn ($t) => "/admin/adjustments/{$t->request->ulid}/approve", []],
         'adjustment reject' => ['POST', fn ($t) => "/admin/adjustments/{$t->request->ulid}/reject", ['reason' => $r]],
     ];
@@ -56,7 +58,7 @@ function stepUpHit(AdminUser $staff, string $route): TestResponse
 {
     [$method, $uri, $body] = stepUpRoutes()[$route];
 
-    return AF::send($staff, $method, $uri(test()), $body, '/admin/staff');
+    return AF::send($staff, $method, $uri(test()), $body instanceof Closure ? $body(test()) : $body, '/admin/staff');
 }
 
 function stepUpState(): array

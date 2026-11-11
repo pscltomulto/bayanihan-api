@@ -44,7 +44,7 @@ use Laravel\Fortify\Http\Controllers\ConfirmablePasswordController;
 | two pages also a confirmed 2FA.
 */
 
-// Step-up for staff, settings and approval writes: a password confirmed in the last 15 minutes, not the 3-hour default.
+// Step-up for staff, settings and adjustment writes: a password confirmed in the last 15 minutes, not the 3-hour default.
 $stepUp = RequirePassword::using('password.confirm', 900);
 
 Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class])
@@ -132,7 +132,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                 Route::middleware('can:admin.adjustments.request')->prefix('adjustments')->name('adjustments.')->group(function () use ($stepUp) {
                     Route::get('/', [AdjustmentController::class, 'index'])->name('index');
                     Route::get('create', [AdjustmentController::class, 'create'])->name('create');
-                    Route::post('/', [AdjustmentController::class, 'store'])->name('store');
+                    Route::post('/', [AdjustmentController::class, 'store'])->middleware($stepUp)->name('store');
                     Route::post('{adjustment}/approve', [AdjustmentController::class, 'approve'])->middleware(['can:admin.adjustments.approve', $stepUp])->name('approve');
                     Route::post('{adjustment}/reject', [AdjustmentController::class, 'reject'])->middleware(['can:admin.adjustments.approve', $stepUp])->name('reject');
                 });
