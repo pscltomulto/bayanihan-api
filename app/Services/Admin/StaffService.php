@@ -106,10 +106,9 @@ class StaffService
     public function link(AdminUser $owner, AdminUser $staff, ?User $user, string $reason): AdminUser
     {
         return $this->unique(fn () => DB::transaction(function () use ($owner, $staff, $user, $reason): AdminUser {
-            $this->gate->authorize($owner, AdminAbility::StaffManage);
-            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+            [$actor, $target] = $this->lockStaff($owner, $staff);
 
-            if ($target->id === $owner->id && $target->linked_user_id !== null) {
+            if ($target->id === $actor->id && $target->linked_user_id !== null) {
                 throw new AdminSelfAction;
             }
 
@@ -121,13 +120,13 @@ class StaffService
             $target->forceFill(['linked_user_id' => $user?->id])->save();
 
             if ($user === null) {
-                $this->logger->write($owner, AdminAction::StaffUnlink, $target, $reason, ['linked_user' => $previous]);
+                $this->logger->write($actor, AdminAction::StaffUnlink, $target, $reason, ['linked_user' => $previous]);
             } else {
-                $this->logger->write($owner, AdminAction::StaffLink, $target, $reason, $previous === null ? [] : ['linked_user' => $previous], ['linked_user' => $user->ulid]);
+                $this->logger->write($actor, AdminAction::StaffLink, $target, $reason, $previous === null ? [] : ['linked_user' => $previous], ['linked_user' => $user->ulid]);
             }
 
-            if ($target->id !== $owner->id) {
-                $this->alert($owner, $target, $user === null ? 'App account unlinked' : 'App account linked');
+            if ($target->id !== $actor->id) {
+                $this->alert($actor, $target, $user === null ? 'App account unlinked' : 'App account linked');
             }
 
             return $target;
@@ -160,15 +159,14 @@ class StaffService
     public function reactivate(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
     {
         return DB::transaction(function () use ($owner, $staff, $reason): AdminUser {
-            $this->gate->authorize($owner, AdminAbility::StaffManage);
-            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+            [$actor, $target] = $this->lockStaff($owner, $staff);
 
             if ($target->active) {
                 throw new InvalidTransition('active', 'This staff member is already active.');
             }
 
             $target->forceFill(['active' => true])->save();
-            $this->logger->write($owner, AdminAction::StaffReactivate, $target, $reason, ['active' => false], ['active' => true]);
+            $this->logger->write($actor, AdminAction::StaffReactivate, $target, $reason, ['active' => false], ['active' => true]);
 
             return $target;
         }, 3);
@@ -181,8 +179,7 @@ class StaffService
     public function resetTwoFactor(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
     {
         return DB::transaction(function () use ($owner, $staff, $reason): AdminUser {
-            $this->gate->authorize($owner, AdminAbility::StaffManage);
-            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+            [$actor, $target] = $this->lockStaff($owner, $staff);
 
             $target->forceFill([
                 'two_factor_secret' => null,
@@ -190,8 +187,8 @@ class StaffService
                 'two_factor_confirmed_at' => null,
                 'session_version' => $target->session_version + 1,
             ])->save();
-            $this->logger->write($owner, AdminAction::StaffTwoFactorReset, $target, $reason);
-            $this->alert($owner, $target, 'Two-factor authentication reset');
+            $this->logger->write($actor, AdminAction::StaffTwoFactorReset, $target, $reason);
+            $this->alert($actor, $target, 'Two-factor authentication reset');
 
             return $target;
         }, 3);
@@ -208,16 +205,15 @@ class StaffService
         $password = $this->temporaryPassword();
 
         DB::transaction(function () use ($owner, $staff, $password, $reason): void {
-            $this->gate->authorize($owner, AdminAbility::StaffManage);
+            [$actor, $target] = $this->lockStaff($owner, $staff);
 
-            if ($staff->id === $owner->id) {
+            if ($target->id === $actor->id) {
                 throw new AdminSelfAction;
             }
 
-            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
             $target->forceFill(['password' => $password, 'password_changed_at' => null, 'session_version' => $target->session_version + 1])->save();
-            $this->logger->write($owner, AdminAction::StaffPasswordReset, $target, $reason);
-            $this->alert($owner, $target, 'Password reset');
+            $this->logger->write($actor, AdminAction::StaffPasswordReset, $target, $reason);
+            $this->alert($actor, $target, 'Password reset');
         }, 3);
 
         return $password;
@@ -241,22 +237,35 @@ class StaffService
     /**
      * Every owner row is locked with the target, the acting owner's own row
      * included (unlike the console lock order), so two owners demoting or
-     * deactivating each other can't both pass the last-owner check. The actor
-     * is re-read under the lock: one deactivated a moment ago is refused.
+     * deactivating each other can't both pass the last-owner check.
      *
      * @return array{0: AdminUser, 1: AdminUser, 2: Collection<int, AdminUser>}
      */
     private function lockForOwnerChange(AdminUser $owner, AdminUser $staff): array
     {
+        return $this->lockStaff($owner, $staff, AdminUser::query()->where('role', AdminRole::Owner)->pluck('id')->all());
+    }
+
+    /**
+     * Locks the actor and target rows (and any others named) by primary key
+     * in id order, and re-reads the actor under the lock: an owner
+     * deactivated or demoted a moment ago is refused. An owner id read
+     * before the lock can only miss a newer owner, which makes the
+     * last-owner count err towards refusing.
+     *
+     * @param  list<int>  $others
+     * @return array{0: AdminUser, 1: AdminUser, 2: Collection<int, AdminUser>}
+     */
+    private function lockStaff(AdminUser $owner, AdminUser $staff, array $others = []): array
+    {
         $rows = AdminUser::query()
-            ->whereKey($staff->id)
-            ->orWhere('role', AdminRole::Owner)
+            ->whereKey(array_values(array_unique([$owner->id, $staff->id, ...$others])))
             ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->keyBy('id');
 
-        $actor = $rows->get($owner->id) ?? AdminUser::query()->findOrFail($owner->id);
+        $actor = $rows->get($owner->id) ?? throw (new ModelNotFoundException)->setModel(AdminUser::class, [$owner->id]);
         $this->gate->authorize($actor, AdminAbility::StaffManage);
 
         $target = $rows->get($staff->id) ?? throw (new ModelNotFoundException)->setModel(AdminUser::class, [$staff->id]);
