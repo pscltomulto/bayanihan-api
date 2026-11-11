@@ -119,7 +119,7 @@ it('runs the seeders outside db:seed, without Model::unguarded', function () {
     (new PlatformUserSeeder)->run();
     (new OwnerAdminSeeder)->run();
 
-    expect(Setting::query()->count())->toBe(5)
+    expect(Setting::query()->count())->toBe(6)
         ->and(User::query()->count())->toBe(1)
         ->and(AdminUser::query()->where('email', 'owner@example.test')->value('role')?->value)->toBe('owner');
 });
