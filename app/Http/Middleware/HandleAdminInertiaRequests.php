@@ -7,6 +7,7 @@ use App\Models\AdminUser;
 use App\Queries\Admin\DashboardStats;
 use App\Services\Admin\AdminGate;
 use Closure;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Inertia\Inertia;
@@ -62,7 +63,15 @@ class HandleAdminInertiaRequests extends Middleware
     {
         $sealed = $request->session()->get('flash.temporary_password');
 
-        return is_string($sealed) ? ['temporary_password' => Crypt::decryptString($sealed)] : [];
+        if (! is_string($sealed)) {
+            return [];
+        }
+
+        try {
+            return ['temporary_password' => Crypt::decryptString($sealed)];
+        } catch (DecryptException) {
+            return [];
+        }
     }
 
     /**

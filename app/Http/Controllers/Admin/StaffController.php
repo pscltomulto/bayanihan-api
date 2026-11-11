@@ -96,7 +96,7 @@ class StaffController extends Controller
     {
         $password = $service->resetPassword($this->owner($request), $staff, $request->string('reason')->toString());
 
-        return redirect()->back()
+        return redirect()->route('admin.staff.show', $staff)
             ->with('flash.success', "Give {$staff->name} the temporary password below; it is shown only this once and must be changed at their next sign-in.")
             ->with('flash.temporary_password', Crypt::encryptString($password));
     }

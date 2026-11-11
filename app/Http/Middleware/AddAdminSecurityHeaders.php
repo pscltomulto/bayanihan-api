@@ -8,7 +8,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Console-only security headers. style-src keeps 'unsafe-inline' because
+ * Console-only security headers; no console response is cached, the page
+ * showing a temporary password included. style-src keeps 'unsafe-inline' because
  * Inertia's progress bar injects a <style> element and Vue may insert static
  * markup with style attributes; scripts stay 'self' only. While the Vite dev
  * server runs (hot file), its origin and socket are allowed too.
@@ -25,6 +26,7 @@ class AddAdminSecurityHeaders
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'same-origin');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Cache-Control', 'no-store, private');
 
         if (app()->environment('production')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
