@@ -9,6 +9,8 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\MailManager;
 use Illuminate\Mail\SendQueuedMailable;
+use Illuminate\Queue\Connectors\ConnectorInterface;
+use Illuminate\Queue\NullQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -245,5 +247,38 @@ it('claims nothing when no active owner or admin would receive the digest', func
     slaRun();
 
     expect(slaTo($this->admin->email))->toBe(1)
+        ->and(DB::table('disputes')->where('id', $dispute->id)->value('sla_alerted_at'))->not->toBeNull();
+});
+
+it('releases its claim when queueing a recipient\'s mail fails, so the next run alerts the dispute', function () {
+    $manager = new MailManager(app());
+    Mail::swap($manager);
+    app()->instance('mail.manager', $manager);
+    Queue::extend('unreachable', fn () => new class implements ConnectorInterface
+    {
+        public function connect(array $config): NullQueue
+        {
+            return new class extends NullQueue
+            {
+                public function push($job, $data = '', $queue = null)
+                {
+                    throw new RuntimeException('Queue unreachable.');
+                }
+            };
+        }
+    });
+    config(['queue.connections.unreachable' => ['driver' => 'unreachable'], 'queue.default' => 'unreachable']);
+    $dispute = slaDispute('Unang gawain', ['status' => 'open', 'decision_due_at' => '2026-11-09 02:00:00']);
+
+    expect(fn () => slaRun())->toThrow(RuntimeException::class, 'Queue unreachable.');
+    expect(DB::table('disputes')->where('id', $dispute->id)->value('sla_alerted_at'))->toBeNull();
+
+    Queue::fake();
+    $manager = new MailManager(app());
+    Mail::swap($manager);
+    app()->instance('mail.manager', $manager);
+    slaRun();
+
+    expect(Queue::pushed(SendQueuedMailable::class))->toHaveCount(2)
         ->and(DB::table('disputes')->where('id', $dispute->id)->value('sla_alerted_at'))->not->toBeNull();
 });

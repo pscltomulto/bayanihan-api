@@ -286,7 +286,9 @@ class DisputeService
      * overlap; response-overdue ones are only listed, never stamped, so they
      * ride along with a digest and never send one alone. Each recipient's
      * mail is its own queued job, retried on its own, so the claim stands
-     * once the mails are queued; with no recipient nothing is claimed.
+     * once the mails are queued; with no recipient nothing is claimed, and if
+     * queueing any mail fails the claim is released for the next run (a
+     * recipient already queued then gets the digest twice).
      * Returns the number of disputes alerted.
      */
     public function alertOverdue(): int
@@ -337,7 +339,13 @@ class DisputeService
         ])->values()->all();
         $mail = new OverdueDisputesDigest($digest($claimed), $digest($responseOverdue));
 
-        $recipients->each(fn (AdminUser $staff) => Mail::to($staff)->queue(clone $mail));
+        try {
+            $recipients->each(fn (AdminUser $staff) => Mail::to($staff)->queue(clone $mail));
+        } catch (Throwable $e) {
+            DB::table('disputes')->whereIn('id', $claimed->pluck('id'))->update(['sla_alerted_at' => null]);
+
+            throw $e;
+        }
 
         return $claimed->count();
     }
