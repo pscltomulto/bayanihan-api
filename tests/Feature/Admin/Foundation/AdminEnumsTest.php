@@ -21,8 +21,8 @@ const PHASE_8_ADMIN_ACTIONS = [
 /** Added in the 8b build (lead decisions on plan task 16, Q4): staff link, unlink, reactivate and password reset. */
 const PHASE_8B_STAFF_ADMIN_ACTIONS = ['staff_reactivate', 'staff_link', 'staff_unlink', 'staff_password_reset'];
 
-/** Added in 8b fix round 1 (E2): a flag marked actioned for a user already frozen or suspended. */
-const PHASE_8B_FIX_ADMIN_ACTIONS = ['fraud_action'];
+/** Added in 8b fix round 1: a flag marked actioned for a user already frozen or suspended (E2), a staff member's own password change (F1). */
+const PHASE_8B_FIX_ADMIN_ACTIONS = ['fraud_action', 'staff_password_change'];
 
 const PHASE_1_ADMIN_ACTIONS = [
     'verify_approve', 'verify_reject', 'dispute_resolve', 'report_dismiss', 'task_hide', 'task_restore', 'user_warn',
