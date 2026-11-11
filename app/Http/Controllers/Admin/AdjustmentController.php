@@ -20,10 +20,6 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * Point adjustments: the pending and decided requests, the request form and
- * the second staff member's approve or reject (decision 0008, Q17).
- */
 class AdjustmentController extends Controller
 {
     private const DONE = 50;

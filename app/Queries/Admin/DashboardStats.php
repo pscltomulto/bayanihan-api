@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The dashboard numbers (plan task 4), cached for a minute. "Today" is the
+ * The dashboard numbers, cached for a minute. "Today" is the
  * Manila day. Money numbers are always computed; the controller drops them
  * for roles without money.view, and the fraud queue for roles without
  * fraud.manage. Cash-ins and cash-outs stay 0 until payments are live

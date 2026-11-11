@@ -14,11 +14,6 @@ use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * The read-only ledger (plan task 11): ledger groups with every leg, for one
- * user or one task or the whole ledger, newest first, and, on the whole
- * ledger only, the daily totals per type over a range of Manila days.
- */
 class LedgerController extends Controller
 {
     private const PER_PAGE = 50;

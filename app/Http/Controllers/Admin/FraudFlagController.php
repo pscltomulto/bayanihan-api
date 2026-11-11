@@ -19,11 +19,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * The fraud flags queue (decision 0008, Q19), oldest first against a 48-hour
- * target, and the review actions: clear a flag, freeze or unfreeze a user's
- * cash-out. Owner and admin only (fraud.manage).
- */
 class FraudFlagController extends Controller
 {
     public function index(Request $request, AdminGate $gate): Response

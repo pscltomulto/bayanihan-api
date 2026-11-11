@@ -3,7 +3,10 @@
 namespace App\Exceptions\Domain;
 
 /**
- * The task's current status does not allow this change (task state machine).
+ * The current state does not allow this change: a task's status (task state
+ * machine), a user's status or tier, a wallet's cash-out freeze, or a staff
+ * account's active flag. currentStatus names that state; the default message
+ * is the task one, so every other caller passes its own.
  */
 class InvalidTransition extends DomainException
 {

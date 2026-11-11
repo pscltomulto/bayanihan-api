@@ -14,10 +14,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * The settings page (decision 0008, Q21): every group for owner and admin,
- * editable by the owner only.
- */
 class SettingController extends Controller
 {
     private const ORDER = ['fees', 'limits', 'timers', 'fraud', 'app', 'location'];

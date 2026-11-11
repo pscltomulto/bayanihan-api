@@ -8,9 +8,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/**
- * Read-only cash-ins, newest first. Empty until payments go live in Phase 9 (Q18).
- */
 class CashInController extends Controller
 {
     private const PER_PAGE = 50;
