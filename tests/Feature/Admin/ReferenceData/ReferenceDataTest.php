@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Requests\Admin\BarangayRequest;
 use App\Models\AdminUser;
 use App\Models\Barangay;
 use App\Models\Category;
@@ -248,6 +249,31 @@ it('validates a barangay (:dataset)', function (array $body, string $field) {
     'radius 0' => [['radius_m' => 0], 'radius_m'],
     'no name' => [['name' => ''], 'name'],
 ]);
+
+it('refuses a barangay centre outside the Negros Oriental envelope, on create and on edit (:dataset)', function (array $centre, string $field) {
+    $before = refState();
+
+    refSend($this->admin, 'POST', '/admin/barangays', $centre + ['key' => 'bantayan', 'name' => 'Bantayan', 'lat' => 9.31, 'lng' => 123.30, 'radius_m' => 900, 'active' => true], '/admin/barangays')->assertSessionHasErrors($field);
+    refSend($this->admin, 'PUT', '/admin/barangays/daro', $centre + ['lat' => 9.31, 'lng' => 123.30], '/admin/barangays')->assertSessionHasErrors($field);
+
+    expect(refState())->toBe($before);
+})->with([
+    'Manila latitude' => [['lat' => 14.6], 'lat'],
+    'south of Mindanao coast' => [['lat' => 8.0], 'lat'],
+    'Iloilo longitude' => [['lng' => 122.0], 'lng'],
+    'east of Cebu' => [['lng' => 124.5], 'lng'],
+    'null island' => [['lat' => 0, 'lng' => 0], 'lat'],
+]);
+
+it('keeps every seeded barangay centre inside the envelope a staff edit is held to', function () {
+    $barangays = Barangay::query()->get();
+
+    expect($barangays)->not->toBeEmpty();
+    foreach ($barangays as $barangay) {
+        expect($barangay->center->latitude)->toBeGreaterThanOrEqual(BarangayRequest::LAT_RANGE[0])->toBeLessThanOrEqual(BarangayRequest::LAT_RANGE[1])
+            ->and($barangay->center->longitude)->toBeGreaterThanOrEqual(BarangayRequest::LNG_RANGE[0])->toBeLessThanOrEqual(BarangayRequest::LNG_RANGE[1]);
+    }
+});
 
 it('offers no delete for categories or barangays', function () {
     $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => preg_match('#^admin/(categories|barangays)(/|$)#', $r->uri()) === 1);

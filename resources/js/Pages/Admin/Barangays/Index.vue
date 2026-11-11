@@ -8,6 +8,8 @@ import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
 const props = defineProps({
     barangays: { type: Array, required: true },
     max_radius_m: { type: Number, required: true },
+    lat_range: { type: Array, required: true },
+    lng_range: { type: Array, required: true },
 });
 
 const FIELDS = ['name', 'lat', 'lng', 'radius_m'];
@@ -103,8 +105,8 @@ const input = 'block w-full rounded-md border border-line px-2 py-1 text-ink foc
                         <td class="px-3 py-2 font-mono text-xs">{{ barangay.key }}</td>
                         <template v-if="editing === barangay.key">
                             <td class="px-2 py-1"><input v-model="draft.name" maxlength="60" :class="input" aria-label="Name" /></td>
-                            <td class="px-2 py-1"><input v-model.number="draft.lat" type="number" step="0.000001" min="-90" max="90" :class="[input, 'w-28 text-right tabular-nums']" aria-label="Latitude" /></td>
-                            <td class="px-2 py-1"><input v-model.number="draft.lng" type="number" step="0.000001" min="-180" max="180" :class="[input, 'w-28 text-right tabular-nums']" aria-label="Longitude" /></td>
+                            <td class="px-2 py-1"><input v-model.number="draft.lat" type="number" step="0.000001" :min="lat_range[0]" :max="lat_range[1]" :class="[input, 'w-28 text-right tabular-nums']" aria-label="Latitude" /></td>
+                            <td class="px-2 py-1"><input v-model.number="draft.lng" type="number" step="0.000001" :min="lng_range[0]" :max="lng_range[1]" :class="[input, 'w-28 text-right tabular-nums']" aria-label="Longitude" /></td>
                             <td class="px-2 py-1"><input v-model.number="draft.radius_m" type="number" min="1" :max="max_radius_m" :class="[input, 'w-24 text-right tabular-nums']" aria-label="Radius in metres" /></td>
                         </template>
                         <template v-else>
@@ -150,12 +152,12 @@ const input = 'block w-full rounded-md border border-line px-2 py-1 text-ink foc
                 </label>
                 <label class="block text-sm text-muted">
                     Centre latitude
-                    <input v-model.number="addForm.lat" type="number" step="0.000001" min="-90" max="90" required :class="[input, 'mt-1 tabular-nums']" />
+                    <input v-model.number="addForm.lat" type="number" step="0.000001" :min="lat_range[0]" :max="lat_range[1]" required :class="[input, 'mt-1 tabular-nums']" />
                     <span v-if="addForm.errors.lat" class="mt-1 block text-sm text-danger">{{ addForm.errors.lat }}</span>
                 </label>
                 <label class="block text-sm text-muted">
                     Centre longitude
-                    <input v-model.number="addForm.lng" type="number" step="0.000001" min="-180" max="180" required :class="[input, 'mt-1 tabular-nums']" />
+                    <input v-model.number="addForm.lng" type="number" step="0.000001" :min="lng_range[0]" :max="lng_range[1]" required :class="[input, 'mt-1 tabular-nums']" />
                     <span v-if="addForm.errors.lng" class="mt-1 block text-sm text-danger">{{ addForm.errors.lng }}</span>
                 </label>
                 <label class="block text-sm text-muted">

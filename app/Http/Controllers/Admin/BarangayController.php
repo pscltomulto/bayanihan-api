@@ -27,6 +27,8 @@ class BarangayController extends Controller
                 'tasks_count' => (int) $barangay->getAttribute('tasks_count'),
             ])->all(),
             'max_radius_m' => BarangayRequest::MAX_RADIUS_M,
+            'lat_range' => BarangayRequest::LAT_RANGE,
+            'lng_range' => BarangayRequest::LNG_RANGE,
         ]);
     }
 
