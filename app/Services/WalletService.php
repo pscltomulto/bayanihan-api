@@ -74,7 +74,7 @@ class WalletService
      * Prefix of every stored adjustment key, so a caller key can never collide
      * with a derived record key such as settle:task:{id} or cashin:{id}.
      */
-    public const ADJUST_PREFIX = 'adjust:';
+    private const ADJUST_PREFIX = 'adjust:';
 
     /**
      * Largest adjustment, either way, in points.
@@ -352,6 +352,11 @@ class WalletService
                 [$platform, LedgerType::Adjustment, LedgerBucket::Available, -$amount],
             ],
         ]);
+    }
+
+    public function adjustmentRan(string $key): bool
+    {
+        return LedgerEntry::query()->where('idempotency_key', self::ADJUST_PREFIX.strtolower($key).':1')->exists();
     }
 
     /**

@@ -196,7 +196,7 @@ class AdjustmentService
                 return $same ? $existing : throw new IdempotencyConflict;
             }
 
-            if (LedgerEntry::query()->where('idempotency_key', WalletService::ADJUST_PREFIX.$key.':1')->exists()) {
+            if ($this->wallets->adjustmentRan($key)) {
                 $this->execute($staff, $user, $amount, $reason, $key, null);
 
                 return null;
