@@ -39,7 +39,8 @@ class AdminLogger
             'role' => $staff->role,
             'action' => $action,
             'subject_type' => $subject->getMorphClass(),
-            'subject_id' => $subject->getKey(),
+            // A setting's key is its group name: its logs carry a null subject_id (decision 0001 #11).
+            'subject_id' => $subject->getKeyType() === 'int' ? $subject->getKey() : null,
             'before' => $before === [] ? null : $before,
             'after' => $after === [] ? null : $after,
             'amount' => $amount,

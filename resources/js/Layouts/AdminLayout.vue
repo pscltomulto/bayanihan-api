@@ -33,7 +33,13 @@ const groups = [
             { label: 'Adjustments', href: '/admin/adjustments', ability: 'adjustments.request' },
         ],
     },
-    { label: 'Staff', items: [{ label: 'Audit log', href: '/admin/logs', ability: 'logs.view' }] },
+    {
+        label: 'Staff',
+        items: [
+            { label: 'Settings', href: '/admin/settings', ability: 'settings.view' },
+            { label: 'Audit log', href: '/admin/logs', ability: 'logs.view' },
+        ],
+    },
 ];
 
 const menu = computed(() => {

@@ -269,6 +269,8 @@ Starting values:
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
 | `fraud` | `{"pair_tasks":3,"pair_days":30}` |
 
+The owner edits `fees`, `limits`, `timers`, `fraud` and `app` on the console settings page (`PUT /admin/settings/{group}`, one `setting_change` log per save); `location` is read-only there. Rules: every number a whole number from 0 to 1,000,000; `fees.rate_percent` 0–20; `timers.*` and `fraud.pair_days` at least 1; `fraud.pair_tasks` at least 2; `app.min_app_version` `MAJOR.MINOR.PATCH`; `app.maintenance_mode` true or false.
+
 ### `moderation_words`
 
 Never exposed through the API.

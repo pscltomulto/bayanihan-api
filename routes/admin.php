@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\DisputePhotoController;
 use App\Http\Controllers\Admin\FraudFlagController;
 use App\Http\Controllers\Admin\LedgerController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\TaskChatController;
 use App\Http\Controllers\Admin\TaskController;
 use App\Http\Controllers\Admin\TaskPhotoController;
@@ -124,6 +125,11 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
             Route::middleware('can:admin.fraud.manage')->prefix('fraud-flags')->name('fraud-flags.')->group(function () {
                 Route::get('/', [FraudFlagController::class, 'index'])->name('index');
                 Route::post('{flag}/clear', [FraudFlagController::class, 'clear'])->name('clear');
+            });
+
+            Route::middleware('can:admin.settings.view')->prefix('settings')->name('settings.')->group(function () {
+                Route::get('/', [SettingController::class, 'index'])->name('index');
+                Route::put('{group}', [SettingController::class, 'update'])->middleware('can:admin.settings.edit')->name('update');
             });
         });
     });
