@@ -7,14 +7,18 @@ use App\Enums\AdminAction;
 use App\Enums\FraudFlagKind;
 use App\Enums\FraudFlagStatus;
 use App\Enums\TaskStatus;
+use App\Enums\UserStatus;
 use App\Exceptions\Domain\FraudFlagNotOpen;
+use App\Exceptions\Domain\InvalidTransition;
 use App\Models\AdminUser;
 use App\Models\FraudFlag;
 use App\Models\User;
+use App\Models\Wallet;
 use App\Services\WalletService;
 use App\Support\Settings;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Fraud flags (decision 0008, Q19): the pair-trading rule the daily job runs,
@@ -101,6 +105,55 @@ class FraudService
 
             return $flag;
         }, 3);
+    }
+
+    /**
+     * For a user already frozen or suspended, where no new freeze or
+     * suspension can carry the flag. Lock order: users row → flag → wallet.
+     */
+    public function markActioned(AdminUser $staff, FraudFlag $flag, User $user, string $reason): FraudFlag
+    {
+        return DB::transaction(function () use ($staff, $flag, $user, $reason): FraudFlag {
+            $this->gate->authorize($staff, AdminAbility::FraudManage);
+            $user = User::withTrashed()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $flag = $this->lockFlag($staff, $flag->id);
+
+            if ($flag->status !== FraudFlagStatus::Open) {
+                throw new FraudFlagNotOpen;
+            }
+
+            if (! in_array($user->id, $flag->userIds(), true)) {
+                throw ValidationException::withMessages(['user' => 'This flag does not name that user.']);
+            }
+
+            $frozen = (bool) Wallet::query()->whereKey($user->id)->lockForUpdate()->value('cash_out_frozen');
+
+            if (! $frozen && $user->status !== UserStatus::Suspended) {
+                throw new InvalidTransition($user->status->value, 'Freeze this user\'s cash-out or suspend them first.');
+            }
+
+            $this->review($staff, $flag, FraudFlagStatus::Actioned);
+            $this->logger->write($staff, AdminAction::FraudAction, $flag, $reason,
+                ['status' => FraudFlagStatus::Open->value],
+                ['status' => FraudFlagStatus::Actioned->value, 'user' => $user->ulid, 'cash_out_frozen' => $frozen, 'user_status' => $user->status->value],
+            );
+
+            return $flag;
+        }, 3);
+    }
+
+    /**
+     * The flag a user page was opened from, when it is open and names the user.
+     */
+    public function openFlagFor(User $user, ?string $flagUlid): ?FraudFlag
+    {
+        if ($flagUlid === null || $flagUlid === '') {
+            return null;
+        }
+
+        $flag = FraudFlag::query()->where('ulid', strtolower($flagUlid))->where('status', FraudFlagStatus::Open)->first();
+
+        return $flag !== null && in_array($user->id, $flag->userIds(), true) ? $flag : null;
     }
 
     public function freezeCashOut(AdminUser $staff, User $user, string $reason, ?string $flagUlid = null): User

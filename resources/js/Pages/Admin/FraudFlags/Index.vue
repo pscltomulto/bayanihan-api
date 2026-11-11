@@ -29,13 +29,20 @@ const dialog = computed(() => {
         clear: { title: 'Clear this flag?', confirm: 'Clear flag', danger: false, label: 'Why these users are not a concern' },
         freeze: { title: `Freeze cash-out for ${name}?`, confirm: 'Freeze cash-out', danger: true, label: 'Why cash-out is frozen' },
         unfreeze: { title: `Unfreeze cash-out for ${name}?`, confirm: 'Unfreeze cash-out', danger: false, label: 'Why cash-out is allowed again' },
+        action: { title: 'Mark this flag actioned?', confirm: 'Mark actioned', danger: false, label: `What was done about ${name}` },
     }[kind];
 });
 
 function submit(reason) {
     const { kind, flag, user } = acting.value;
-    const url = kind === 'clear' ? `/admin/fraud-flags/${flag.ulid}/clear` : `/admin/users/${user.ulid}/cash-out-${kind}`;
-    const body = kind === 'freeze' ? { reason, fraud_flag: flag.ulid } : { reason };
+    const url = {
+        clear: `/admin/fraud-flags/${flag.ulid}/clear`,
+        action: `/admin/fraud-flags/${flag.ulid}/action`,
+    }[kind] ?? `/admin/users/${user.ulid}/cash-out-${kind}`;
+    const body = {
+        freeze: { reason, fraud_flag: flag.ulid },
+        action: { reason, user: user?.ulid },
+    }[kind] ?? { reason };
 
     form.transform(() => body).post(url, {
         preserveScroll: true,
@@ -50,7 +57,7 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
     <AdminLayout title="Fraud flags" :subtitle="subtitle">
         <p class="mb-4 text-sm text-muted">
             Raised daily by the pair-trading rule: the same two users completing several tasks with each other in a short time.
-            Clear a flag when the pair checks out; freeze cash-out (or suspend from the user page) when it does not.
+            Clear a flag when the pair checks out; freeze cash-out, or open the user to suspend them, when it does not.
         </p>
 
         <EmptyState v-if="flags.length === 0" message="No open fraud flags." />
@@ -77,11 +84,17 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
                         <h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Users</h3>
                         <ul class="flex flex-col gap-2">
                             <li v-for="user in flag.users" :key="user.ulid" class="flex flex-wrap items-center gap-2 text-sm">
-                                <Link :href="`/admin/users/${user.ulid}`" class="font-medium hover:underline">{{ user.display_name ?? user.ulid }}</Link>
+                                <Link :href="`/admin/users/${user.ulid}?fraud_flag=${flag.ulid}`" class="font-medium hover:underline">{{ user.display_name ?? user.ulid }}</Link>
                                 <Badge v-if="user.status !== 'active'" tone="grey">{{ user.status }}</Badge>
                                 <Badge v-if="user.cash_out_frozen" tone="red">cash-out frozen</Badge>
                                 <span class="flex-1" />
                                 <template v-if="!flag.own_account">
+                                    <button
+                                        v-if="user.cash_out_frozen || user.status === 'suspended'"
+                                        type="button"
+                                        class="rounded-md border border-line px-2 py-0.5 text-xs font-semibold hover:bg-brand-soft"
+                                        @click="acting = { kind: 'action', flag, user }"
+                                    >Mark actioned</button>
                                     <button
                                         v-if="!user.cash_out_frozen"
                                         type="button"
@@ -127,6 +140,7 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
             @cancel="acting = null"
         >
             <p v-if="acting?.kind === 'freeze'" class="text-sm text-muted">The flag is marked actioned. The user keeps their points and can still post and work; only cash-out is refused until unfrozen.</p>
+            <p v-if="acting?.kind === 'action'" class="text-sm text-muted">This user is already frozen or suspended. The flag closes; nothing else changes.</p>
         </ConfirmDialog>
     </AdminLayout>
 </template>

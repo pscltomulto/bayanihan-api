@@ -20,6 +20,7 @@ const props = defineProps({
     notes: { type: Array, required: true },
     history: { type: Array, required: true },
     own_account: { type: Boolean, required: true },
+    fraud_flag: { type: String, default: null },
     can: { type: Object, required: true },
 });
 
@@ -40,7 +41,9 @@ const pending = ref(null);
 const pendingField = computed(() => pending.value?.field ?? 'reason');
 
 function run(text) {
-    form.transform(() => ({ [pendingField.value]: text })).post(`${base.value}/${pending.value.key}`, {
+    const fromFlag = pending.value.key === 'suspend' && props.fraud_flag ? { fraud_flag: props.fraud_flag } : {};
+
+    form.transform(() => ({ [pendingField.value]: text, ...fromFlag })).post(`${base.value}/${pending.value.key}`, {
         preserveScroll: true,
         onSuccess: () => (pending.value = null),
     });
@@ -245,6 +248,7 @@ function changes(entry) {
             @cancel="pending = null"
         >
             <p class="text-sm text-muted">{{ pending?.hint }}</p>
+            <p v-if="pending?.key === 'suspend' && fraud_flag" class="text-sm text-muted">Opened from a fraud flag: suspending marks the flag actioned.</p>
             <div v-if="pending?.key === 'suspend' && in_flight_tasks.length" class="rounded-md bg-caution-soft px-3 py-2 text-sm">
                 <p class="font-semibold text-caution">These tasks stay as they are — handle each one:</p>
                 <ul class="mt-1 list-disc pl-5">

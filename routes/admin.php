@@ -136,6 +136,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                 Route::middleware('can:admin.fraud.manage')->prefix('fraud-flags')->name('fraud-flags.')->group(function () {
                     Route::get('/', [FraudFlagController::class, 'index'])->name('index');
                     Route::post('{flag}/clear', [FraudFlagController::class, 'clear'])->name('clear');
+                    Route::post('{flag}/action', [FraudFlagController::class, 'action'])->name('action');
                 });
 
                 Route::middleware('can:admin.settings.view')->prefix('settings')->name('settings.')->group(function () {

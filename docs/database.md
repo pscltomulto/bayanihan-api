@@ -581,7 +581,7 @@ Insert-only, like the ledger.
 | `id` | BIGINT UNSIGNED PK | | |
 | `admin_user_id` | FK → admin_users | | |
 | `role` | VARCHAR(16) | | Role at the time |
-| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `staff_reactivate`, `staff_link`, `staff_unlink`, `staff_password_reset` (the owner set a new temporary password; the password is never logged), `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat, a reported chat message, or a task page showing the exact pin) |
+| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `fraud_action` (an open flag marked actioned for a user already frozen or suspended), `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `staff_reactivate`, `staff_link`, `staff_unlink`, `staff_password_reset` (the owner set a new temporary password; the password is never logged), `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat, a reported chat message, or a task page showing the exact pin) |
 | `subject_type` / `subject_id` | VARCHAR / BIGINT | | What was acted on |
 | `before` / `after` | JSON | Yes | Changed fields only |
 | `amount` | INT | Yes | Money actions |
@@ -646,7 +646,7 @@ Patterns raised by the daily `DetectFraud` job (02:00 Manila) for staff review (
 | `user_id` | FK → users | | For `pair_trading`, the lower user id of the pair |
 | `other_user_id` | FK → users | Yes | The other user of the pair |
 | `details` | JSON | | `{"task_ulids":[…],"count":3}`: the completed tasks found in the window |
-| `status` | VARCHAR(32) | | `open`, `cleared` (staff found nothing wrong, log `fraud_clear`), `actioned` (a cash-out freeze or a suspension was taken from the flag) |
+| `status` | VARCHAR(32) | | `open`, `cleared` (staff found nothing wrong, log `fraud_clear`), `actioned` (a cash-out freeze or a suspension was taken from the flag, or staff marked it actioned for a user already frozen or suspended, log `fraud_action`) |
 | `reviewed_by` | FK → admin_users | Yes | |
 | `reviewed_at` | TIMESTAMP | Yes | |
 | `dedupe_key` | VARCHAR(100) UNIQUE | | `pair_trading:{user_id}:{other_user_id}`: one flag per pair, so a rerun or a reviewed pair adds no second flag |

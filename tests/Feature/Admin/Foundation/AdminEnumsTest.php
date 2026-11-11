@@ -21,15 +21,18 @@ const PHASE_8_ADMIN_ACTIONS = [
 /** Added in the 8b build (lead decisions on plan task 16, Q4): staff link, unlink, reactivate and password reset. */
 const PHASE_8B_STAFF_ADMIN_ACTIONS = ['staff_reactivate', 'staff_link', 'staff_unlink', 'staff_password_reset'];
 
+/** Added in 8b fix round 1 (E2): a flag marked actioned for a user already frozen or suspended. */
+const PHASE_8B_FIX_ADMIN_ACTIONS = ['fraud_action'];
+
 const PHASE_1_ADMIN_ACTIONS = [
     'verify_approve', 'verify_reject', 'dispute_resolve', 'report_dismiss', 'task_hide', 'task_restore', 'user_warn',
     'user_suspend', 'user_reinstate', 'user_note', 'refund', 'adjustment', 'payout_retry', 'cash_out_freeze',
     'setting_change', 'role_change',
 ];
 
-it('has the 16 original admin actions, the 15 Phase 8 ones and the 4 staff ones of 8b, and nothing else', function () {
+it('has the 16 original admin actions, the 15 Phase 8 ones, the 4 staff ones of 8b and the 8b fix round ones, and nothing else', function () {
     expect(array_map(fn (AdminAction $a) => $a->value, AdminAction::cases()))
-        ->toEqualCanonicalizing([...PHASE_1_ADMIN_ACTIONS, ...PHASE_8_ADMIN_ACTIONS, ...PHASE_8B_STAFF_ADMIN_ACTIONS]);
+        ->toEqualCanonicalizing([...PHASE_1_ADMIN_ACTIONS, ...PHASE_8_ADMIN_ACTIONS, ...PHASE_8B_STAFF_ADMIN_ACTIONS, ...PHASE_8B_FIX_ADMIN_ACTIONS]);
 });
 
 it('keeps every admin action within the VARCHAR(32) action column', function () {

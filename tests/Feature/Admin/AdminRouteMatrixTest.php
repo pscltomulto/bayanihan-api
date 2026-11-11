@@ -133,6 +133,10 @@ function matrixWorld8b(): array
     ]);
     $frozen = T::poster(0);
     WF::freezeCashOut($frozen);
+    $frozenFlag = DB::table('fraud_flags')->insertGetId([
+        'ulid' => strtolower((string) Str::ulid()), 'kind' => 'pair_trading', 'user_id' => $frozen->id, 'other_user_id' => T::poster(0)->id,
+        'details' => json_encode(['task_ulids' => []]), 'status' => 'open', 'dedupe_key' => 'matrix-flag-2', 'created_at' => now(), 'updated_at' => now(),
+    ]);
     $word = ModerationWord::factory()->create(['word' => 'matrixword', 'language' => 'en', 'action' => 'review']);
     $staffTarget = AF::staff('moderator');
     $inactiveStaff = AF::staff('moderator', active: false);
@@ -142,6 +146,7 @@ function matrixWorld8b(): array
         'request' => DB::table('adjustment_requests')->where('id', $request)->first(),
         'flag' => DB::table('fraud_flags')->where('id', $flag)->first(),
         'frozen' => $frozen,
+        'frozenFlag' => DB::table('fraud_flags')->where('id', $frozenFlag)->first(),
         'word' => $word,
         'staffTarget' => $staffTarget,
         'inactiveStaff' => $inactiveStaff,
@@ -170,6 +175,7 @@ function consoleRoutes8b(): array
         'adjustment reject' => ['POST', fn ($w) => "/admin/adjustments/{$w['request']->ulid}/reject", ['reason' => $r], 'adjustments.approve', '8b'],
         'fraud flags' => ['GET', fn () => '/admin/fraud-flags', [], 'fraud.manage', '8b'],
         'fraud clear' => ['POST', fn ($w) => "/admin/fraud-flags/{$w['flag']->ulid}/clear", ['reason' => $r], 'fraud.manage', '8b'],
+        'fraud mark actioned' => ['POST', fn ($w) => "/admin/fraud-flags/{$w['frozenFlag']->ulid}/action", fn ($w) => ['user' => $w['frozen']->ulid, 'reason' => $r], 'fraud.manage', '8b'],
         'cash-out freeze' => ['POST', fn ($w) => "/admin/users/{$w['plain']->ulid}/cash-out-freeze", ['reason' => $r], 'fraud.manage', '8b'],
         'cash-out unfreeze' => ['POST', fn ($w) => "/admin/users/{$w['frozen']->ulid}/cash-out-unfreeze", ['reason' => $r], 'fraud.manage', '8b'],
         'settings' => ['GET', fn () => '/admin/settings', [], 'settings.view', '8b'],

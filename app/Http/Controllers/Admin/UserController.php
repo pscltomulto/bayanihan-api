@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Queries\Admin\DashboardStats;
 use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
+use App\Services\Admin\FraudService;
 use App\Services\Admin\UserAdminService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -85,7 +86,7 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $user, AdminGate $gate, AdminLogger $logger): Response
+    public function show(Request $request, string $user, AdminGate $gate, AdminLogger $logger, FraudService $fraud): Response
     {
         $staff = $this->staff($request);
         $model = $this->user($user)->load(['stats', 'barangay', 'wallet']);
@@ -93,6 +94,10 @@ class UserController extends Controller
         $writable = ! $ownAccount && $model->status !== UserStatus::Closed && $model->deleted_at === null;
         $seesMoney = $gate->allows($staff, AdminAbility::MoneyView);
         $flagged = ChatMessage::query()->where('sender_id', $model->id)->where('flagged', true)->count();
+        $fromFlag = $request->query('fraud_flag');
+        $fraudFlag = $writable && is_string($fromFlag) && $gate->allows($staff, AdminAbility::UsersSuspend) && $gate->allows($staff, AdminAbility::FraudManage)
+            ? $fraud->openFlagFor($model, $fromFlag)
+            : null;
 
         $props = [
             'user' => (new UserProfileResource($model, $flagged))->resolve($request),
@@ -105,6 +110,7 @@ class UserController extends Controller
             'notes' => $ownAccount ? [] : $this->logs($model, $seesMoney, notes: true),
             'history' => $ownAccount ? [] : $this->logs($model, $seesMoney, notes: false),
             'own_account' => $ownAccount,
+            'fraud_flag' => $fraudFlag?->ulid,
             'can' => [
                 'warn' => $writable && $gate->allows($staff, AdminAbility::UsersWarn),
                 'suspend' => $writable && $model->status === UserStatus::Active && $gate->allows($staff, AdminAbility::UsersSuspend),

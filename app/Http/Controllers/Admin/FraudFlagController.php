@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\FraudFlagStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FreezeCashOutRequest;
+use App\Http\Requests\Admin\MarkFraudFlagActionedRequest;
 use App\Http\Requests\Admin\ModerationReasonRequest;
 use App\Models\AdminUser;
 use App\Models\FraudFlag;
@@ -90,6 +91,13 @@ class FraudFlagController extends Controller
         $service->clear($this->staff($request), $this->flag($flag), $request->string('reason')->toString());
 
         return redirect()->back()->with('flash.success', 'Flag cleared. Nothing else changed for these users.');
+    }
+
+    public function action(MarkFraudFlagActionedRequest $request, string $flag, FraudService $service): RedirectResponse
+    {
+        $service->markActioned($this->staff($request), $this->flag($flag), $this->user($request->string('user')->toString()), $request->string('reason')->toString());
+
+        return redirect()->back()->with('flash.success', 'Flag marked actioned.');
     }
 
     public function freeze(FreezeCashOutRequest $request, string $user, FraudService $service): RedirectResponse

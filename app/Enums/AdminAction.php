@@ -28,6 +28,7 @@ enum AdminAction: string
     case AdjustmentApprove = 'adjustment_approve';
     case AdjustmentReject = 'adjustment_reject';
     case FraudClear = 'fraud_clear';
+    case FraudAction = 'fraud_action';
     case ModerationWordChange = 'moderation_word_change';
     case CategoryChange = 'category_change';
     case BarangayChange = 'barangay_change';
