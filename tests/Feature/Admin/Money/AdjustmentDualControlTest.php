@@ -26,6 +26,7 @@ beforeEach(function () {
     R::boot();
     $this->requester = AF::staff('admin');
     $this->user = T::poster(5000);
+    AF::confirmPassword();
 });
 
 function dualRequest(AdminUser $staff, User $user, int $amount): TestResponse

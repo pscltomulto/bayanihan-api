@@ -190,6 +190,15 @@ final class AdminFixtures
         test()->withSession([self::guardKey() => $staff->id]);
     }
 
+    /**
+     * The session confirmed the staff member's password just now (Fortify's
+     * confirm-password step), as the step-up routes require.
+     */
+    public static function confirmPassword(): void
+    {
+        test()->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+    }
+
     public static function signOut(): void
     {
         app('auth')->forgetGuards();

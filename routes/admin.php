@@ -31,6 +31,7 @@ use App\Http\Middleware\HandleAdminInertiaRequests;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Middleware\RequireTwoFactor;
 use App\Services\ReportService;
+use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\ConfirmablePasswordController;
 
@@ -42,6 +43,9 @@ use Laravel\Fortify\Http\Controllers\ConfirmablePasswordController;
 | the change-password page a password of their own; everything but those
 | two pages also a confirmed 2FA.
 */
+
+// Step-up for staff, settings and approval writes: a password confirmed in the last 15 minutes, not the 3-hour default.
+$stepUp = RequirePassword::using('password.confirm', 900);
 
 Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class])
     ->prefix('admin')
@@ -59,14 +63,14 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
 Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'auth:admin'])
     ->prefix('admin')
     ->name('admin.')
-    ->group(function () {
+    ->group(function () use ($stepUp) {
         Route::get('password/change', [PasswordChangeController::class, 'show'])->name('password.change');
         Route::post('password/change', [PasswordChangeController::class, 'update'])->middleware('throttle:admin-confirm-password')->name('password.update');
 
-        Route::middleware(RequirePasswordChange::class)->group(function () {
+        Route::middleware(RequirePasswordChange::class)->group(function () use ($stepUp) {
             Route::get('two-factor/setup', TwoFactorSetupController::class)->name('two-factor.setup');
 
-            Route::middleware(RequireTwoFactor::class)->group(function () {
+            Route::middleware(RequireTwoFactor::class)->group(function () use ($stepUp) {
                 Route::get('/', DashboardController::class)->middleware('can:admin.dashboard')->name('dashboard');
 
                 Route::middleware('can:admin.verifications.review')->prefix('verifications')->name('verifications.')->group(function () {
@@ -125,12 +129,12 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::get('cash-outs', [CashOutController::class, 'index'])->name('cash-outs.index');
                 });
 
-                Route::middleware('can:admin.adjustments.request')->prefix('adjustments')->name('adjustments.')->group(function () {
+                Route::middleware('can:admin.adjustments.request')->prefix('adjustments')->name('adjustments.')->group(function () use ($stepUp) {
                     Route::get('/', [AdjustmentController::class, 'index'])->name('index');
                     Route::get('create', [AdjustmentController::class, 'create'])->name('create');
                     Route::post('/', [AdjustmentController::class, 'store'])->name('store');
-                    Route::post('{adjustment}/approve', [AdjustmentController::class, 'approve'])->middleware('can:admin.adjustments.approve')->name('approve');
-                    Route::post('{adjustment}/reject', [AdjustmentController::class, 'reject'])->middleware('can:admin.adjustments.approve')->name('reject');
+                    Route::post('{adjustment}/approve', [AdjustmentController::class, 'approve'])->middleware(['can:admin.adjustments.approve', $stepUp])->name('approve');
+                    Route::post('{adjustment}/reject', [AdjustmentController::class, 'reject'])->middleware(['can:admin.adjustments.approve', $stepUp])->name('reject');
                 });
 
                 Route::middleware('can:admin.fraud.manage')->prefix('fraud-flags')->name('fraud-flags.')->group(function () {
@@ -139,9 +143,9 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::post('{flag}/action', [FraudFlagController::class, 'action'])->name('action');
                 });
 
-                Route::middleware('can:admin.settings.view')->prefix('settings')->name('settings.')->group(function () {
+                Route::middleware('can:admin.settings.view')->prefix('settings')->name('settings.')->group(function () use ($stepUp) {
                     Route::get('/', [SettingController::class, 'index'])->name('index');
-                    Route::put('{group}', [SettingController::class, 'update'])->middleware('can:admin.settings.edit')->name('update');
+                    Route::put('{group}', [SettingController::class, 'update'])->middleware(['can:admin.settings.edit', $stepUp])->name('update');
                 });
 
                 Route::middleware('can:admin.moderation_words.edit')->prefix('moderation-words')->name('moderation-words.')->group(function () {
@@ -165,15 +169,18 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     });
                 });
 
-                Route::middleware('can:admin.staff.manage')->prefix('staff')->name('staff.')->group(function () {
+                Route::middleware('can:admin.staff.manage')->prefix('staff')->name('staff.')->group(function () use ($stepUp) {
                     Route::get('/', [StaffController::class, 'index'])->name('index');
-                    Route::post('/', [StaffController::class, 'store'])->name('store');
                     Route::get('{staff}', [StaffController::class, 'show'])->whereNumber('staff')->name('show');
-                    Route::put('{staff}', [StaffController::class, 'update'])->whereNumber('staff')->name('update');
-                    Route::post('{staff}/deactivate', [StaffController::class, 'deactivate'])->whereNumber('staff')->name('deactivate');
-                    Route::post('{staff}/reactivate', [StaffController::class, 'reactivate'])->whereNumber('staff')->name('reactivate');
-                    Route::post('{staff}/reset-two-factor', [StaffController::class, 'resetTwoFactor'])->whereNumber('staff')->name('reset-two-factor');
-                    Route::post('{staff}/password', [StaffController::class, 'resetPassword'])->whereNumber('staff')->name('reset-password');
+
+                    Route::middleware($stepUp)->group(function () {
+                        Route::post('/', [StaffController::class, 'store'])->name('store');
+                        Route::put('{staff}', [StaffController::class, 'update'])->whereNumber('staff')->name('update');
+                        Route::post('{staff}/deactivate', [StaffController::class, 'deactivate'])->whereNumber('staff')->name('deactivate');
+                        Route::post('{staff}/reactivate', [StaffController::class, 'reactivate'])->whereNumber('staff')->name('reactivate');
+                        Route::post('{staff}/reset-two-factor', [StaffController::class, 'resetTwoFactor'])->whereNumber('staff')->name('reset-two-factor');
+                        Route::post('{staff}/password', [StaffController::class, 'resetPassword'])->whereNumber('staff')->name('reset-password');
+                    });
                 });
             });
         });
