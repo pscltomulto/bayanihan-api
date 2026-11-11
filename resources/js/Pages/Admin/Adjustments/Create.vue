@@ -30,7 +30,8 @@ const amount = computed(() => {
     return Number.isNaN(value) || value <= 0 ? 0 : direction.value === 'debit' ? -value : value;
 });
 const newBalance = computed(() => (props.user ? props.user.available + amount.value : 0));
-const overLimit = computed(() => Math.abs(amount.value) > props.approval_over);
+const overLimit = computed(() => Math.abs(amount.value) + (props.user?.recent_total ?? 0) > props.approval_over);
+const blocked = computed(() => overLimit.value && !props.user?.second_approver && props.user?.staff_linked);
 
 function submit() {
     form.transform(() => ({ user: props.user.ulid, amount: amount.value, reason: reason.value.trim(), idempotency_key: props.idempotency_key })).post('/admin/adjustments', { preserveScroll: true });
@@ -111,14 +112,15 @@ function submit() {
                     <div class="rounded-md bg-canvas px-3 py-2" :class="newBalance < 0 ? 'bg-danger-soft' : ''"><dt class="text-xs text-muted">After</dt><dd class="font-semibold tabular-nums" :class="newBalance < 0 ? 'text-danger' : ''">{{ points.format(newBalance) }}</dd></div>
                 </dl>
                 <p v-if="newBalance < 0" class="text-sm text-danger">The user doesn't have that many points available.</p>
-                <p v-else-if="overLimit && user.second_approver" class="text-sm text-caution">Over ₱{{ points.format(approval_over) }}: this waits for a second staff member's approval.</p>
+                <p v-else-if="overLimit && user.second_approver" class="text-sm text-caution">Over ₱{{ points.format(approval_over) }}<template v-if="user.recent_total > 0"> with your ₱{{ points.format(user.recent_total) }} of adjustments to this user in the last 24 hours</template>: this waits for a second staff member's approval.</p>
+                <p v-else-if="blocked" class="text-sm text-danger">Over ₱{{ points.format(approval_over) }}, no other staff member can approve it, and this user is linked to a staff account: it can't be posted.</p>
                 <p v-else-if="overLimit" class="text-sm text-caution">Over ₱{{ points.format(approval_over) }}, but no other staff member can approve it: it posts at once and the audit log records that.</p>
 
                 <div class="flex justify-end gap-2">
                     <Link href="/admin/adjustments" class="rounded-md border border-line bg-white px-3 py-1.5 text-sm font-semibold">Cancel</Link>
                     <button
                         type="submit"
-                        :disabled="form.processing || amount === 0 || reason.trim() === '' || newBalance < 0"
+                        :disabled="form.processing || amount === 0 || reason.trim() === '' || newBalance < 0 || blocked"
                         class="rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
                     >{{ overLimit && user.second_approver ? 'Ask for approval' : 'Post adjustment' }}</button>
                 </div>

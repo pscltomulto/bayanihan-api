@@ -6,7 +6,9 @@ use App\Enums\AdjustmentRequestStatus;
 use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
 use App\Enums\AdminRole;
+use App\Enums\LedgerType;
 use App\Exceptions\Domain\AdjustmentExpired;
+use App\Exceptions\Domain\AdjustmentNeedsApprover;
 use App\Exceptions\Domain\AdjustmentNotPending;
 use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\IdempotencyConflict;
@@ -24,10 +26,14 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Point adjustments from the console (decision 0008, Q17). An adjustment runs
- * at once when |amount| is at most limits.adjustment_approval_over, or when no
- * other eligible approver exists; otherwise it waits as a pending request for
- * a second staff member, until timers.adjustment_request_hours pass.
+ * Point adjustments from the console (decision 0008, Q17; owner decision O3).
+ * The limit test counts |amount| plus what the same requester adjusted on the
+ * same user in the last 24 hours (executed) and still has pending, so a split
+ * can't stay under limits.adjustment_approval_over. Within the limit it runs
+ * at once; over it, it waits as a pending request for a second staff member
+ * until timers.adjustment_request_hours pass. With no other eligible approver
+ * it runs at once, unless the user is linked to any staff row: then it is
+ * refused.
  *
  * The ledger rows always carry the requester; the second staff member is the
  * log's approved_by. The caller's idempotency key is the request's key and
@@ -120,9 +126,31 @@ class AdjustmentService
             ->exists();
     }
 
-    public function needsApproval(AdminUser $staff, User $user, int $amount): bool
+    /**
+     * |amount| of the requester's adjustments to the user executed in the
+     * last 24 hours, plus those still pending.
+     */
+    public function recentTotal(AdminUser $staff, User $user): int
     {
-        return abs($amount) > $this->approvalOver() && $this->hasOtherApprover($staff, $user);
+        $executed = LedgerEntry::query()
+            ->where('wallet_user_id', $user->id)
+            ->where('created_at', '>=', now()->subDay())
+            ->where('type', LedgerType::Adjustment)
+            ->where('admin_user_id', $staff->id)
+            ->sum(DB::raw('ABS(amount)'));
+        $pending = AdjustmentRequest::query()
+            ->where('user_id', $user->id)
+            ->where('requested_by', $staff->id)
+            ->where('status', AdjustmentRequestStatus::Pending)
+            ->where('expires_at', '>', now())
+            ->sum(DB::raw('ABS(amount)'));
+
+        return (int) $executed + (int) $pending;
+    }
+
+    public function linkedToStaff(User $user): bool
+    {
+        return AdminUser::query()->where('linked_user_id', $user->id)->exists();
     }
 
     public function canApprove(AdminUser $staff, AdjustmentRequest $request, User $user): bool
@@ -147,6 +175,7 @@ class AdjustmentService
         return DB::transaction(function () use ($staff, $user, $amount, $reason, $key): ?AdjustmentRequest {
             $this->gate->authorize($staff, AdminAbility::AdjustmentsRequest);
             $this->gate->assertNotSelf($staff, $user);
+            User::withTrashed()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             if ($amount === 0 || abs($amount) > WalletService::MAX_ADJUSTMENT || trim($reason) === '' || mb_strlen($reason) > 255) {
                 throw new InvalidWalletOperation('An adjustment must be between 1 and '.WalletService::MAX_ADJUSTMENT.' points either way, with a reason of at most 255 characters.');
@@ -160,11 +189,27 @@ class AdjustmentService
                 return $same ? $existing : throw new IdempotencyConflict;
             }
 
-            $overLimit = abs($amount) > $this->approvalOver();
-            $ran = LedgerEntry::query()->where('idempotency_key', WalletService::ADJUST_PREFIX.$key.':1')->exists();
+            if (LedgerEntry::query()->where('idempotency_key', WalletService::ADJUST_PREFIX.$key.':1')->exists()) {
+                $this->execute($staff, $user, $amount, $reason, $key, null);
 
-            if ($ran || ! $overLimit || ! $this->hasOtherApprover($staff, $user)) {
-                $this->execute($staff, $user, $amount, $reason, $key, null, $overLimit ? ['second_approval' => self::NO_ELIGIBLE_APPROVER] : []);
+                return null;
+            }
+
+            $recent = $this->recentTotal($staff, $user);
+            $overLimit = abs($amount) + $recent > $this->approvalOver();
+
+            if (! $overLimit) {
+                $this->execute($staff, $user, $amount, $reason, $key, null);
+
+                return null;
+            }
+
+            if (! $this->hasOtherApprover($staff, $user)) {
+                if ($this->linkedToStaff($user)) {
+                    throw new AdjustmentNeedsApprover;
+                }
+
+                $this->execute($staff, $user, $amount, $reason, $key, null, ['second_approval' => self::NO_ELIGIBLE_APPROVER] + ($recent > 0 ? ['recent_24h' => $recent] : []));
 
                 return null;
             }
@@ -185,7 +230,7 @@ class AdjustmentService
             ])->save();
 
             $this->logger->write($staff, AdminAction::AdjustmentRequest, $user, $reason, [],
-                ['status' => AdjustmentRequestStatus::Pending->value, 'request' => $request->ulid],
+                ['status' => AdjustmentRequestStatus::Pending->value, 'request' => $request->ulid] + ($recent > 0 ? ['recent_24h' => $recent] : []),
                 $amount,
             );
 

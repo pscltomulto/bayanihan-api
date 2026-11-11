@@ -43,6 +43,7 @@
 |   php tests/Support/task-op.php admin-suspend {adminUserId} {userId}
 |   php tests/Support/task-op.php admin-approve-adjustment {adminUserId} {adjustmentRequestId}
 |   php tests/Support/task-op.php admin-reject-adjustment {adminUserId} {adjustmentRequestId}
+|   php tests/Support/task-op.php admin-request-adjustment {adminUserId} {userId} {signed amount}
 |   php tests/Support/task-op.php admin-freeze-cash-out {adminUserId} {userId}
 |   php tests/Support/task-op.php admin-word-action {adminUserId} {moderationWordId} {block|review}
 |   php tests/Support/task-op.php admin-deactivate-staff {adminUserId} {targetAdminUserId}
@@ -197,7 +198,7 @@ try {
         'cancel-request' => Request::create("/api/v1/tasks/{$arg}/cancel-request", 'POST', [], [], [], $server),
         'cancel-accept' => Request::create("/api/v1/tasks/{$arg}/cancel-request/accept", 'POST', [], [], [], $server),
         'admin-resolve', 'admin-hide', 'admin-restore', 'admin-approve-verification', 'admin-suspend',
-        'admin-approve-adjustment', 'admin-reject-adjustment', 'admin-freeze-cash-out', 'admin-word-action', 'admin-deactivate-staff', 'debit-cash-out',
+        'admin-approve-adjustment', 'admin-reject-adjustment', 'admin-request-adjustment', 'admin-freeze-cash-out', 'admin-word-action', 'admin-deactivate-staff', 'debit-cash-out',
         'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
     };
@@ -231,6 +232,7 @@ try {
                 'admin-suspend' => $app->make(UserAdminService::class)->suspend($staff, User::query()->findOrFail((int) $arg), 'Race test suspend'),
                 'admin-approve-adjustment' => $app->make(AdjustmentService::class)->approve($staff, AdjustmentRequest::query()->findOrFail((int) $arg)),
                 'admin-reject-adjustment' => $app->make(AdjustmentService::class)->reject($staff, AdjustmentRequest::query()->findOrFail((int) $arg), 'Race test reject'),
+                'admin-request-adjustment' => $app->make(AdjustmentService::class)->request($staff, User::query()->findOrFail((int) $arg), (int) $key, 'Race test split', 'race-'.bin2hex(random_bytes(8))),
                 'admin-freeze-cash-out' => $app->make(FraudService::class)->freezeCashOut($staff, User::query()->findOrFail((int) $arg), 'Race test freeze'),
                 'admin-word-action' => $app->make(ReferenceDataService::class)->changeWord($staff, ModerationWord::query()->findOrFail((int) $arg), ModerationAction::from((string) $key), 'Race test word'),
                 'admin-deactivate-staff' => $app->make(StaffService::class)->deactivate($staff, AdminUser::query()->findOrFail((int) $arg), 'Race test deactivate'),

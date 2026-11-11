@@ -65,6 +65,8 @@ class AdjustmentController extends Controller
                 'available' => $user->wallet->available ?? 0,
                 'own_account' => $gate->isSelf($staff, $user),
                 'second_approver' => $service->hasOtherApprover($staff, $user),
+                'staff_linked' => $service->linkedToStaff($user),
+                'recent_total' => $service->recentTotal($staff, $user),
             ],
             'q' => $search,
             'matches' => $user === null && $search !== '' ? $this->matches($search) : [],

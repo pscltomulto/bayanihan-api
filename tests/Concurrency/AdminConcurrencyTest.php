@@ -304,6 +304,27 @@ it('executes an adjustment once when two staff members approve it together', fun
     W::assertLedgerClean();
 })->repeat(3);
 
+it('sends one half of a 600 + 600 split racing to one user for approval, never runs both (owner decision O3)', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        $user = T::poster(3000);
+        $requester = AF::staff('admin');
+        AF::staff('owner');
+
+        return [$user, [
+            ['admin-request-adjustment', (string) $requester->id, (string) $user->id, '-600'],
+            ['admin-request-adjustment', (string) $requester->id, (string) $user->id, '-600'],
+        ]];
+    }, adminReset());
+
+    expect(adminOutcomes($results))->toBe(['ok' => 2])
+        ->and(raceAdjustmentGroups($context->id))->toBe(1)
+        ->and(DB::table('adjustment_requests')->where('status', 'pending')->count())->toBe(1)
+        ->and(WF::wallet($context)->available)->toBe(2400)
+        ->and(nonViewLogs('adjustment'))->toBe(1)
+        ->and(nonViewLogs('adjustment_request'))->toBe(1);
+    W::assertLedgerClean();
+})->repeat(3);
+
 it('lets either an approval or a rejection win, never both', function () {
     [$context, $results] = TaskRace::overlapping(function () {
         [$request, $user] = racePendingAdjustment();
