@@ -12,6 +12,11 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 class OverdueDisputesDigest extends Mailable
 {
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
+
     /**
      * @param  list<array{title: string, ulid: string, due: string}>  $decisionOverdue
      * @param  list<array{title: string, ulid: string, due: string}>  $responseOverdue

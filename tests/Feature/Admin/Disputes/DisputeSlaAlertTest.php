@@ -7,10 +7,16 @@ use App\Models\Task;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\MailManager;
+use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WorkFixtures as W;
@@ -155,4 +161,89 @@ it('is a queued job scheduled hourly, without overlapping, on one server', funct
     expect($event->expression)->toBe('0 * * * *')
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->onOneServer)->toBeTrue();
+});
+
+it('queues one mail per recipient, each a job of its own with retries', function () {
+    slaDispute('Unang gawain', ['status' => 'open', 'decision_due_at' => '2026-11-09 02:00:00']);
+
+    slaRun();
+
+    Mail::assertNothingSent();
+    Mail::assertQueued(OverdueDisputesDigest::class, 2);
+    Mail::assertQueued(OverdueDisputesDigest::class, fn (OverdueDisputesDigest $mail) => count($mail->to) === 1 && $mail->tries > 1);
+});
+
+it('keeps delivering to the other recipients when one transport send fails, and the failed one succeeds on retry', function () {
+    $manager = new MailManager(app());
+    Mail::swap($manager);
+    app()->instance('mail.manager', $manager);
+    $transport = new class extends AbstractTransport
+    {
+        /** @var list<string> */
+        public array $failFor = [];
+
+        /** @var list<string> */
+        public array $delivered = [];
+
+        protected function doSend(SentMessage $message): void
+        {
+            $to = $message->getEnvelope()->getRecipients()[0]->getAddress();
+
+            if (in_array($to, $this->failFor, true)) {
+                throw new TransportException("Mailbox for {$to} unreachable.");
+            }
+
+            $this->delivered[] = $to;
+        }
+
+        public function __toString(): string
+        {
+            return 'flaky://';
+        }
+    };
+    $manager->extend('flaky', fn () => $transport);
+    config(['mail.mailers.flaky' => ['transport' => 'flaky'], 'mail.default' => 'flaky']);
+    Queue::fake();
+    $transport->failFor = [$this->owner->email];
+    $dispute = slaDispute('Unang gawain', ['status' => 'open', 'decision_due_at' => '2026-11-09 02:00:00']);
+
+    slaRun();
+
+    $jobs = Queue::pushed(SendQueuedMailable::class)->values();
+    expect($jobs)->toHaveCount(2)
+        ->and(DB::table('disputes')->where('id', $dispute->id)->value('sla_alerted_at'))->not->toBeNull();
+
+    $failed = [];
+    foreach ($jobs as $job) {
+        try {
+            app()->call([$job, 'handle']);
+        } catch (TransportException) {
+            $failed[] = $job;
+        }
+    }
+
+    expect($transport->delivered)->toBe([$this->admin->email])
+        ->and($failed)->toHaveCount(1)
+        ->and($failed[0]->tries)->toBeGreaterThan(1);
+
+    $transport->failFor = [];
+    app()->call([$failed[0], 'handle']);
+
+    expect($transport->delivered)->toBe([$this->admin->email, $this->owner->email]);
+});
+
+it('claims nothing when no active owner or admin would receive the digest', function () {
+    DB::table('admin_users')->whereIn('role', ['owner', 'admin'])->update(['active' => false]);
+    $dispute = slaDispute('Unang gawain', ['status' => 'open', 'decision_due_at' => '2026-11-09 02:00:00']);
+
+    slaRun();
+
+    expect(slaDigests())->toHaveCount(0)
+        ->and(DB::table('disputes')->where('id', $dispute->id)->value('sla_alerted_at'))->toBeNull();
+
+    DB::table('admin_users')->where('id', $this->admin->id)->update(['active' => true]);
+    slaRun();
+
+    expect(slaTo($this->admin->email))->toBe(1)
+        ->and(DB::table('disputes')->where('id', $dispute->id)->value('sla_alerted_at'))->not->toBeNull();
 });

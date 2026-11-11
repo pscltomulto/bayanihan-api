@@ -284,12 +284,24 @@ class DisputeService
      * response_due_at. Each dispute is claimed by a conditional UPDATE on a
      * null sla_alerted_at, so a dispute is mailed once even if two runs
      * overlap; response-overdue ones are only listed, never stamped, so they
-     * ride along with a digest and never send one alone. Returns the number
-     * of disputes alerted.
+     * ride along with a digest and never send one alone. Each recipient's
+     * mail is its own queued job, retried on its own, so the claim stands
+     * once the mails are queued; with no recipient nothing is claimed.
+     * Returns the number of disputes alerted.
      */
     public function alertOverdue(): int
     {
         $now = now();
+        $recipients = AdminUser::query()
+            ->where('active', true)
+            ->whereIn('role', [AdminRole::Owner->value, AdminRole::Admin->value])
+            ->orderBy('id')
+            ->get();
+
+        if ($recipients->isEmpty()) {
+            return 0;
+        }
+
         $unresolved = [DisputeStatus::Open->value, DisputeStatus::AwaitingResponse->value];
         $rows = fn () => DB::table('disputes')
             ->join('tasks', 'tasks.id', '=', 'disputes.task_id')
@@ -325,12 +337,7 @@ class DisputeService
         ])->values()->all();
         $mail = new OverdueDisputesDigest($digest($claimed), $digest($responseOverdue));
 
-        AdminUser::query()
-            ->where('active', true)
-            ->whereIn('role', [AdminRole::Owner->value, AdminRole::Admin->value])
-            ->orderBy('id')
-            ->get()
-            ->each(fn (AdminUser $staff) => Mail::to($staff)->send(clone $mail));
+        $recipients->each(fn (AdminUser $staff) => Mail::to($staff)->queue(clone $mail));
 
         return $claimed->count();
     }
