@@ -10,6 +10,7 @@ use App\Enums\LedgerType;
 use App\Exceptions\Domain\AdjustmentExpired;
 use App\Exceptions\Domain\AdjustmentNeedsApprover;
 use App\Exceptions\Domain\AdjustmentNotPending;
+use App\Exceptions\Domain\AdjustmentRequesterInactive;
 use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\IdempotencyConflict;
 use App\Exceptions\Domain\InsufficientPoints;
@@ -80,6 +81,11 @@ class AdjustmentService
             $this->assertPending($request);
 
             $requester = AdminUser::query()->findOrFail($request->requested_by);
+
+            if (! $requester->active || ! $requester->role->can(AdminAbility::AdjustmentsRequest)) {
+                throw new AdjustmentRequesterInactive;
+            }
+
             $this->execute($requester, $user, $request->amount, $request->reason, $request->idempotency_key, $approver);
 
             $request->forceFill(['status' => AdjustmentRequestStatus::Executed, 'decided_by' => $approver->id, 'decided_at' => now()])->save();
@@ -110,8 +116,8 @@ class AdjustmentService
     }
 
     /**
-     * An active owner or admin with confirmed 2FA, other than the requester
-     * and not linked to the target.
+     * An active owner or admin with confirmed 2FA and a password of their
+     * own, other than the requester and not linked to the target.
      */
     public function hasOtherApprover(AdminUser $staff, User $user): bool
     {
@@ -121,6 +127,7 @@ class AdjustmentService
             ->where('active', true)
             ->whereIn('role', $roles)
             ->whereNotNull('two_factor_confirmed_at')
+            ->whereNotNull('password_changed_at')
             ->whereKeyNot($staff->id)
             ->where(fn (Builder $query) => $query->whereNull('linked_user_id')->orWhere('linked_user_id', '!=', $user->id))
             ->exists();
