@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $admin_user_id
  * @property string|null $admin_note
  * @property Carbon|null $resolved_at
+ * @property Carbon|null $sla_alerted_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -65,6 +66,7 @@ class Dispute extends Model
             'outcome' => DisputeOutcome::class,
             'worker_share' => 'integer',
             'resolved_at' => 'datetime',
+            'sla_alerted_at' => 'datetime',
         ];
     }
 

@@ -516,6 +516,7 @@ Status: starts `awaiting_response`; becomes `open` (ready for the admin) once th
 | `admin_user_id` | FK → admin_users | Yes | |
 | `admin_note` | TEXT | Yes | Shown to both parties |
 | `resolved_at` | TIMESTAMP | Yes | |
+| `sla_alerted_at` | TIMESTAMP | Yes | Set when the hourly `AlertOverdueDisputes` job mails owners and admins that the dispute is past `decision_due_at` (Phase 8b, decision 0008 Q20); claimed by a conditional UPDATE so each dispute is alerted once. Disputes awaiting a response past `response_due_at` are listed in the same digest but not stamped. The job decides nothing. |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
 Indexes: (`status`, `decision_due_at`) for the admin queue; `task_id`.

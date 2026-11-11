@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
+use App\Enums\AdminRole;
 use App\Enums\DisputeOutcome;
 use App\Enums\DisputeReason;
 use App\Enums\DisputeStatus;
@@ -16,6 +17,7 @@ use App\Exceptions\Domain\DisputeWindowClosed;
 use App\Exceptions\Domain\InvalidSplit;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\StatementAlreadyGiven;
+use App\Mail\OverdueDisputesDigest;
 use App\Models\AdminUser;
 use App\Models\Dispute;
 use App\Models\DisputeEvidence;
@@ -29,7 +31,10 @@ use App\Support\Settings;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -270,6 +275,64 @@ class DisputeService
 
             return $dispute;
         }, 3);
+    }
+
+    /**
+     * The hourly SLA alert (decision 0008, Q20): one digest to every active
+     * owner and admin listing the unresolved disputes newly past
+     * decision_due_at, plus those still awaiting a response past
+     * response_due_at. Each dispute is claimed by a conditional UPDATE on a
+     * null sla_alerted_at, so a dispute is mailed once even if two runs
+     * overlap; response-overdue ones are only listed, never stamped, so they
+     * ride along with a digest and never send one alone. Returns the number
+     * of disputes alerted.
+     */
+    public function alertOverdue(): int
+    {
+        $now = now();
+        $unresolved = [DisputeStatus::Open->value, DisputeStatus::AwaitingResponse->value];
+        $rows = fn () => DB::table('disputes')
+            ->join('tasks', 'tasks.id', '=', 'disputes.task_id')
+            ->select('disputes.id', 'disputes.ulid', 'tasks.title');
+
+        $claimed = $rows()
+            ->addSelect('disputes.decision_due_at as due')
+            ->whereIn('disputes.status', $unresolved)
+            ->where('disputes.decision_due_at', '<', $now)
+            ->whereNull('disputes.sla_alerted_at')
+            ->orderBy('disputes.decision_due_at')->orderBy('disputes.id')
+            ->get()
+            ->filter(fn (object $row) => DB::table('disputes')->where('id', $row->id)->whereNull('sla_alerted_at')->update(['sla_alerted_at' => $now]) === 1)
+            ->values();
+
+        if ($claimed->isEmpty()) {
+            return 0;
+        }
+
+        $responseOverdue = $rows()
+            ->addSelect('disputes.response_due_at as due')
+            ->where('disputes.status', DisputeStatus::AwaitingResponse->value)
+            ->where('disputes.response_due_at', '<', $now)
+            ->whereNotIn('disputes.id', $claimed->pluck('id'))
+            ->orderBy('disputes.response_due_at')->orderBy('disputes.id')
+            ->get();
+
+        $timezone = (string) config('app.display_timezone');
+        $digest = fn (Collection $rows) => $rows->map(fn (object $row) => [
+            'title' => (string) $row->title,
+            'ulid' => (string) $row->ulid,
+            'due' => Carbon::parse((string) $row->due, 'UTC')->setTimezone($timezone)->format('Y-m-d H:i'),
+        ])->values()->all();
+        $mail = new OverdueDisputesDigest($digest($claimed), $digest($responseOverdue));
+
+        AdminUser::query()
+            ->where('active', true)
+            ->whereIn('role', [AdminRole::Owner->value, AdminRole::Admin->value])
+            ->orderBy('id')
+            ->get()
+            ->each(fn (AdminUser $staff) => Mail::to($staff)->send(clone $mail));
+
+        return $claimed->count();
     }
 
     /**

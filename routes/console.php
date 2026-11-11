@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\AlertOverdueDisputes;
 use App\Jobs\AutoReleaseTasks;
 use App\Jobs\DetectFraud;
 use App\Jobs\ExpireTasks;
@@ -30,3 +31,4 @@ Schedule::job(new PurgeApplicationPhotos)->dailyAt('03:00')->timezone((string) c
 Schedule::job(new PurgeChatImages)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new PruneNotifications)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new DetectFraud)->dailyAt('02:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
+Schedule::job(new AlertOverdueDisputes)->hourly()->withoutOverlapping()->onOneServer();
