@@ -8,6 +8,7 @@ use App\Enums\AdminRole;
 use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\LastOwner;
+use App\Mail\StaffAccountChanged;
 use App\Models\AdminUser;
 use App\Models\User;
 use Closure;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -60,6 +62,7 @@ class StaffService
             $this->logger->write($owner, AdminAction::StaffCreate, $staff, $reason, [], [
                 'name' => $name, 'role' => $role->value, 'linked_user' => $linked?->ulid,
             ]);
+            $this->alert($owner, $staff, "New {$role->value} account");
 
             return $staff;
         }, 3));
@@ -87,6 +90,10 @@ class StaffService
             $before = $target->role->value;
             $target->forceFill(['role' => $role])->save();
             $this->logger->write($actor, AdminAction::RoleChange, $target, $reason, ['role' => $before], ['role' => $role->value]);
+
+            if ($role === AdminRole::Owner) {
+                $this->alert($actor, $target, 'Role changed to owner');
+            }
 
             return $target;
         }, 3);
@@ -117,6 +124,10 @@ class StaffService
                 $this->logger->write($owner, AdminAction::StaffUnlink, $target, $reason, ['linked_user' => $previous]);
             } else {
                 $this->logger->write($owner, AdminAction::StaffLink, $target, $reason, $previous === null ? [] : ['linked_user' => $previous], ['linked_user' => $user->ulid]);
+            }
+
+            if ($target->id !== $owner->id) {
+                $this->alert($owner, $target, $user === null ? 'App account unlinked' : 'App account linked');
             }
 
             return $target;
@@ -180,6 +191,7 @@ class StaffService
                 'session_version' => $target->session_version + 1,
             ])->save();
             $this->logger->write($owner, AdminAction::StaffTwoFactorReset, $target, $reason);
+            $this->alert($owner, $target, 'Two-factor authentication reset');
 
             return $target;
         }, 3);
@@ -205,6 +217,7 @@ class StaffService
             $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
             $target->forceFill(['password' => $password, 'password_changed_at' => null, 'session_version' => $target->session_version + 1])->save();
             $this->logger->write($owner, AdminAction::StaffPasswordReset, $target, $reason);
+            $this->alert($owner, $target, 'Password reset');
         }, 3);
 
         return $password;
@@ -248,6 +261,26 @@ class StaffService
         $target = $rows->get($staff->id) ?? throw (new ModelNotFoundException)->setModel(AdminUser::class, [$staff->id]);
 
         return [$actor, $target, $rows];
+    }
+
+    /**
+     * Once the change commits: one queued mail to every active owner and to
+     * the staff member changed, so an owner taking over an account is seen.
+     */
+    private function alert(AdminUser $actor, AdminUser $target, string $change): void
+    {
+        $at = now()->setTimezone((string) config('app.display_timezone'))->format('Y-m-d H:i');
+
+        DB::afterCommit(function () use ($actor, $target, $change, $at): void {
+            AdminUser::query()
+                ->where('active', true)
+                ->where('role', AdminRole::Owner)
+                ->whereKeyNot($target->id)
+                ->orderBy('id')
+                ->get()
+                ->push($target)
+                ->each(fn (AdminUser $recipient) => Mail::to($recipient)->queue(new StaffAccountChanged($change, "{$target->name} <{$target->email}>", $actor->name, $at)));
+        });
     }
 
     /**
