@@ -52,6 +52,7 @@ beforeEach(function () {
     R::boot();
     $this->requester = AF::staff('admin');
     $this->user = T::poster(2000);
+    AF::confirmPassword();
 });
 
 const ADJ_REASON = 'Duplicate GCash cash-in on 2026-11-08, refunded by the provider';
@@ -282,6 +283,7 @@ it('refuses an expired request with ADJUSTMENT_EXPIRED and shows it as expired, 
     $approver = AF::staff('owner');
     $request = adjPending($this->requester, $this->user, -1500);
     $this->travel(73)->hours();
+    AF::confirmPassword();
     $before = AF::stateWith('ledger_entries');
 
     AF::assertFlashError(adjApprove($approver, $request), 'ADJUSTMENT_EXPIRED');
@@ -298,6 +300,7 @@ it('still approves a request just before its 72 hours run out', function () {
     $approver = AF::staff('owner');
     $request = adjPending($this->requester, $this->user, -1500);
     $this->travel(71)->hours();
+    AF::confirmPassword();
 
     AF::assertFlashSuccess(adjApprove($approver, $request));
 
@@ -309,6 +312,7 @@ it('reads the expiry from timers.adjustment_request_hours', function () {
     $approver = AF::staff('owner');
     $request = adjPending($this->requester, $this->user, -1500);
     $this->travel(3)->hours();
+    AF::confirmPassword();
 
     AF::assertFlashError(adjApprove($approver, $request), 'ADJUSTMENT_EXPIRED');
     expect(adjGroups($this->user))->toBe(0);

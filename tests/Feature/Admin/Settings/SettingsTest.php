@@ -35,6 +35,7 @@ use Tests\Support\WalletFixtures as WF;
 beforeEach(function () {
     R::boot();
     $this->owner = AF::staff('owner');
+    AF::confirmPassword();
 });
 
 /**

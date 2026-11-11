@@ -24,6 +24,7 @@ beforeEach(function () {
     R::boot();
     $this->owner = AF::staff('owner');
     $this->admin = AF::staff('admin');
+    AF::confirmPassword();
 });
 
 function staffPasswordReset(?AdminUser $staff, AdminUser $target, array $body = ['reason' => 'Forgot the password']): TestResponse

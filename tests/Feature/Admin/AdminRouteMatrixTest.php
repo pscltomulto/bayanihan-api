@@ -43,6 +43,7 @@ use Tests\Support\WorkFixtures as W;
 function matrixWorld(): array
 {
     R::boot();
+    AF::confirmPassword();
     Storage::fake('private');
     [$poster, $worker] = R::pair();
 

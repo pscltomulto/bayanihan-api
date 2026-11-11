@@ -43,6 +43,7 @@ const STAFF_NEW_PASSWORD = 'Bagong-Password-Para-Sa-2027';
 beforeEach(function () {
     R::boot();
     $this->owner = AF::staff('owner');
+    AF::confirmPassword();
 });
 
 function staffSend(?AdminUser $staff, string $method, string $uri, array $body = []): TestResponse
@@ -231,6 +232,7 @@ it('deactivates a staff member, who is signed out on their next request, and rea
     AF::assertRedirectsToLogin(AF::get($admin, '/admin'));
     expect(AF::signedInId())->toBeNull();
 
+    AF::confirmPassword();
     AF::assertFlashSuccess(staffSend($this->owner, 'POST', "/admin/staff/{$admin->id}/reactivate"));
     expect($admin->fresh()->active)->toBeTrue()
         ->and(AF::writes())->toBe(2);

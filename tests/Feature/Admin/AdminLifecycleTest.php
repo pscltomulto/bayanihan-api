@@ -68,6 +68,7 @@ it('runs a staff account from creation to a second-approved ₱1,500 adjustment'
     $newPassword = 'Bagong-Password-Para-Sa-2027';
 
     AF::signIn($owner)->assertRedirect('/admin');
+    AF::post(null, '/admin/user/confirm-password', ['password' => AF::PASSWORD], '/admin/staff')->assertRedirect();
     $created = AF::post(null, '/admin/staff', ['name' => 'Mara Santos', 'email' => 'mara@bayanihan.test', 'role' => 'admin', 'reason' => 'Second admin for the pilot'], '/admin/staff');
     $created->assertRedirect();
     $temporary = AF::props(AF::get(null, (string) $created->headers->get('Location')))['flash']['temporary_password'];
@@ -96,6 +97,7 @@ it('runs a staff account from creation to a second-approved ₱1,500 adjustment'
     // The owner signs in again inside the same 30-second TOTP window, and Fortify refuses a code used before.
     Cache::forget('fortify.2fa_codes.'.md5(AF::totp($owner)));
     AF::signIn($owner)->assertRedirect('/admin');
+    AF::post(null, '/admin/user/confirm-password', ['password' => AF::PASSWORD], '/admin/adjustments')->assertRedirect();
     AF::assertFlashSuccess(AF::post(null, "/admin/adjustments/{$request->ulid}/approve", [], '/admin/adjustments'));
 
     expect(WF::wallet($user)->available)->toBe(2500)
