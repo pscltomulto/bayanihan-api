@@ -52,6 +52,7 @@ it('answers a replay with what became of the request (:dataset)', function (stri
         'reject' => AF::post($this->approver, "/admin/adjustments/{$ulid}/reject", ['reason' => 'The provider already refunded it'], '/admin/adjustments')->assertRedirect(),
         'expire' => $this->travel(73)->hours(),
     };
+    AF::confirmPassword();
     AF::signOut();
     $writes = AF::writes();
     $ledger = DB::table('ledger_entries')->count();

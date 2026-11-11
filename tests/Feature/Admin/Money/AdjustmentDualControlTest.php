@@ -135,6 +135,7 @@ it('does not sum an adjustment executed more than 24 hours ago', function () {
     $this->travel(24)->hours();
     $this->travel(1)->minutes();
     session()->forget('admin.last_seen_at');
+    AF::confirmPassword();
     AF::assertFlashSuccess(dualRequest($this->requester, $this->user, -600));
 
     expect(dualGroups($this->user))->toBe(2)
