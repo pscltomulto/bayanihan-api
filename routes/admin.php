@@ -4,13 +4,16 @@ use App\Http\Controllers\Admin\AdjustmentController;
 use App\Http\Controllers\Admin\AdminLogController;
 use App\Http\Controllers\Admin\Auth\AuthPageController;
 use App\Http\Controllers\Admin\Auth\TwoFactorSetupController;
+use App\Http\Controllers\Admin\BarangayController;
 use App\Http\Controllers\Admin\CashInController;
 use App\Http\Controllers\Admin\CashOutController;
+use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DisputeController;
 use App\Http\Controllers\Admin\DisputePhotoController;
 use App\Http\Controllers\Admin\FraudFlagController;
 use App\Http\Controllers\Admin\LedgerController;
+use App\Http\Controllers\Admin\ModerationWordController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\TaskChatController;
@@ -130,6 +133,27 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
             Route::middleware('can:admin.settings.view')->prefix('settings')->name('settings.')->group(function () {
                 Route::get('/', [SettingController::class, 'index'])->name('index');
                 Route::put('{group}', [SettingController::class, 'update'])->middleware('can:admin.settings.edit')->name('update');
+            });
+
+            Route::middleware('can:admin.moderation_words.edit')->prefix('moderation-words')->name('moderation-words.')->group(function () {
+                Route::get('/', [ModerationWordController::class, 'index'])->name('index');
+                Route::post('/', [ModerationWordController::class, 'store'])->name('store');
+                Route::put('{word}', [ModerationWordController::class, 'update'])->whereNumber('word')->name('update');
+                Route::delete('{word}', [ModerationWordController::class, 'destroy'])->whereNumber('word')->name('destroy');
+            });
+
+            Route::middleware('can:admin.reference_data.edit')->group(function () {
+                Route::prefix('categories')->name('categories.')->group(function () {
+                    Route::get('/', [CategoryController::class, 'index'])->name('index');
+                    Route::post('/', [CategoryController::class, 'store'])->name('store');
+                    Route::put('{category}', [CategoryController::class, 'update'])->name('update');
+                });
+
+                Route::prefix('barangays')->name('barangays.')->group(function () {
+                    Route::get('/', [BarangayController::class, 'index'])->name('index');
+                    Route::post('/', [BarangayController::class, 'store'])->name('store');
+                    Route::put('{barangay}', [BarangayController::class, 'update'])->name('update');
+                });
             });
         });
     });

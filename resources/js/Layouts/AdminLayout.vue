@@ -34,6 +34,14 @@ const groups = [
         ],
     },
     {
+        label: 'Reference data',
+        items: [
+            { label: 'Moderation words', href: '/admin/moderation-words', ability: 'moderation_words.edit' },
+            { label: 'Categories', href: '/admin/categories', ability: 'reference_data.edit' },
+            { label: 'Barangays', href: '/admin/barangays', ability: 'reference_data.edit' },
+        ],
+    },
+    {
         label: 'Staff',
         items: [
             { label: 'Settings', href: '/admin/settings', ability: 'settings.view' },

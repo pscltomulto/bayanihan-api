@@ -235,17 +235,21 @@ Seeded by migrations and edited in the admin console.
 | `sort` | SMALLINT UNSIGNED | | |
 | `active` | BOOLEAN | | |
 
+Owner and admin add and edit categories on the console (`POST /admin/categories`, `PUT /admin/categories/{key}`, one `category_change` log each). The key is permanent and never deleted: a deactivated category is refused for new tasks, skills and the feed filter, and tasks already posted keep it.
+
 ### `barangays`
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id` | BIGINT UNSIGNED PK | | |
-| `municipality` | VARCHAR(40) | | `bongao` in V1 |
+| `municipality` | VARCHAR(40) | | `dumaguete` in V1 |
 | `key` | VARCHAR(40) | | UNIQUE with `municipality` |
 | `name` | VARCHAR(60) | | |
 | `center` | POINT SRID 4326 | | SPATIAL INDEX; nearest center fills in a task's barangay |
 | `radius_m` | INT UNSIGNED | | Rough size |
 | `active` | BOOLEAN | | Only active barangays accept tasks |
+
+Owner and admin add and edit barangays on the console (`POST /admin/barangays`, `PUT /admin/barangays/{key}`, one `barangay_change` log each; the centre is sent as `lat`/`lng` and logged that way). New rows get `municipality` `dumaguete`; radius 1–20,000 m. Never deleted: deactivate instead. The cached service-area box is rebuilt after each committed change.
 
 ### `settings`
 
@@ -282,6 +286,8 @@ Never exposed through the API.
 | `language` | VARCHAR(8) | | `en`, `fil`, `ceb` |
 | `action` | VARCHAR(16) | | `block` or `review` |
 | `created_at` / `updated_at` | TIMESTAMP | | |
+
+Every staff role adds, changes (block ↔ review) and deletes words on the console (`/admin/moderation-words`, one `moderation_word_change` log each). The filter's cache is flushed after commit, so the next post is checked against the new list.
 
 ## Tasks
 
