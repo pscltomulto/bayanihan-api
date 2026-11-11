@@ -98,6 +98,7 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 - `FakeGateway` for local/staging with a fake checkout page and a signed fake webhook.
 - `POST /wallet/cash-ins`, `POST /webhooks/{provider}`, `POST /wallet/cash-outs`, `GET /wallet`, `GET /wallet/history`, payout accounts CRUD.
 - Admin console items moved from Phase 8: retry a failed payout, the fast cash-in → cash-out fraud rule, daily totals versus the provider's settlement report.
+- The payout job checks the user's cash-out freeze under the wallet lock before paying out, so a freeze set after a cash-out was requested still stops it (Phase 8b security review L4).
 - Real PayMongo or Xendit driver ONLY after the legal review and provider onboarding are done.
 
 ## Phase 10 — Hardening
