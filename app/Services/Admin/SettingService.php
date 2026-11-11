@@ -125,6 +125,9 @@ class SettingService
     }
 
     /**
+     * A pair with a name missing from the stored group (a group seeded before
+     * that name existed) is skipped rather than failing the save.
+     *
      * @param  array<string, mixed>  $merged
      * @param  array<string, mixed>  $sent
      *
@@ -135,6 +138,10 @@ class SettingService
         $errors = [];
 
         foreach (self::ORDERED[$key] ?? [] as [$lower, $higher, $strict]) {
+            if (! array_key_exists($lower, $merged) || ! array_key_exists($higher, $merged)) {
+                continue;
+            }
+
             $ok = $strict ? $merged[$lower] < $merged[$higher] : $merged[$lower] <= $merged[$higher];
 
             if (! $ok) {
@@ -143,7 +150,8 @@ class SettingService
             }
         }
 
-        if ($key === 'limits' && $merged['task_deadline_min_minutes'] > $merged['task_deadline_max_days'] * 1440) {
+        if ($key === 'limits' && array_key_exists('task_deadline_min_minutes', $merged) && array_key_exists('task_deadline_max_days', $merged)
+            && $merged['task_deadline_min_minutes'] > $merged['task_deadline_max_days'] * 1440) {
             $name = array_key_exists('task_deadline_min_minutes', $sent) ? 'task_deadline_min_minutes' : 'task_deadline_max_days';
             $errors["value.{$name}"] = 'limits.task_deadline_min_minutes must fit within limits.task_deadline_max_days.';
         }

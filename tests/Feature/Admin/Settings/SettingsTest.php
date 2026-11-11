@@ -273,3 +273,17 @@ it('accepts names changed together that are in order only together', function ()
 it('accepts equal values where the order is not strict', function () {
     AF::assertFlashSuccess(settingsPut($this->owner, 'limits', ['max_shortlist' => 15]));
 });
+
+it('skips an order check whose other name is missing from the stored group (:dataset)', function (string $group, string $missing, array $value) {
+    $stored = settingsStored($group);
+    unset($stored[$missing]);
+    DB::table('settings')->where('key', $group)->update(['value' => json_encode($stored)]);
+    Settings::flush();
+
+    AF::assertFlashSuccess(settingsPut($this->owner, $group, $value));
+
+    expect(settingsStored($group))->toEqual($value + $stored);
+})->with([
+    'timers pair' => ['timers', 'auto_release_warning_hours', ['auto_release_hours' => 48]],
+    'limits deadline window' => ['limits', 'task_deadline_max_days', ['task_deadline_min_minutes' => 60]],
+]);
