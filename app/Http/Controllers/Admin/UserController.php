@@ -117,6 +117,7 @@ class UserController extends Controller
                 'reinstate' => $writable && $model->status === UserStatus::Suspended && $gate->allows($staff, AdminAbility::UsersSuspend),
                 'reset_tier' => $writable && $model->tier === Tier::IdVerified && $gate->allows($staff, AdminAbility::UsersResetTier),
                 'note' => $writable && $gate->allows($staff, AdminAbility::UsersNote),
+                'adjust' => ! $ownAccount && $gate->allows($staff, AdminAbility::AdjustmentsRequest),
             ],
         ];
 

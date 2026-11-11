@@ -207,3 +207,14 @@ it('sends staff opening their own linked account no internal notes and no staff 
         ->and($own['history'])->toBe([])
         ->and(AF::propsJson($response))->not->toContain('Tinawagan tungkol sa deposito.');
 });
+
+it('offers the points adjustment link only to roles that may request one, and never on the staff member\'s own account (:dataset)', function (string $role, bool $linked, bool $offered) {
+    $staff = AF::staff($role, linked: $linked ? $this->rosa : null);
+
+    expect(AF::props(AF::get($staff, "/admin/users/{$this->rosa->ulid}"))['can']['adjust'])->toBe($offered);
+})->with([
+    'owner' => ['owner', false, true],
+    'admin' => ['admin', false, true],
+    'moderator' => ['moderator', false, false],
+    'admin on own account' => ['admin', true, false],
+]);

@@ -499,3 +499,7 @@ it('opens the create form with the user\'s balance and a fresh key each time', f
         ->and($props['idempotency_key'])->toMatch('/\A[a-z0-9:_-]{1,89}\z/')
         ->and(AF::props($second)['idempotency_key'])->not->toBe($props['idempotency_key']);
 });
+
+it('sends the form the largest adjustment the server accepts', function () {
+    expect(AF::props(AF::get($this->requester, "/admin/adjustments/create?user={$this->user->ulid}"))['max_amount'])->toBe(1_000_000);
+});

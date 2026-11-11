@@ -12,6 +12,7 @@ use App\Models\AdminUser;
 use App\Models\User;
 use App\Services\Admin\AdjustmentService;
 use App\Services\Admin\AdminGate;
+use App\Services\WalletService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -72,6 +73,7 @@ class AdjustmentController extends Controller
             'q' => $search,
             'matches' => $user === null && $search !== '' ? $this->matches($search) : [],
             'approval_over' => $service->approvalOver(),
+            'max_amount' => WalletService::MAX_ADJUSTMENT,
             'idempotency_key' => 'adj-'.strtolower((string) Str::ulid()),
         ]);
     }

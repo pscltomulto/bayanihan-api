@@ -10,6 +10,7 @@ const props = defineProps({
     q: { type: String, default: '' },
     matches: { type: Array, required: true },
     approval_over: { type: Number, required: true },
+    max_amount: { type: Number, required: true },
     idempotency_key: { type: String, required: true },
 });
 
@@ -87,7 +88,7 @@ function submit() {
                         v-model="size"
                         type="number"
                         min="1"
-                        max="1000000"
+                        :max="max_amount"
                         step="1"
                         required
                         class="mt-1 block w-40 rounded-md border border-line px-3 py-2 text-ink tabular-nums focus:border-brand focus:outline-none"
