@@ -240,7 +240,7 @@ it('deactivates a staff member, who is signed out on their next request, and rea
     AF::signIn($admin)->assertRedirect('/admin');
 });
 
-it('resets a staff member\'s 2FA, sending them to setup on their next request', function () {
+it('resets a staff member\'s 2FA, signing them out on their next request and sending them to setup after they sign in again', function () {
     $admin = AF::staff('admin');
 
     AF::assertFlashSuccess(staffSend($this->owner, 'POST', "/admin/staff/{$admin->id}/reset-two-factor"));
@@ -250,7 +250,9 @@ it('resets a staff member\'s 2FA, sending them to setup on their next request', 
         ->and($admin->two_factor_recovery_codes)->toBeNull()
         ->and($admin->two_factor_confirmed_at)->toBeNull();
     AF::assertLogged($this->owner, 'staff_two_factor_reset', $admin);
-    AF::assertRedirectsToSetup(AF::get($admin, '/admin'));
+    AF::assertRedirectsToLogin(AF::get($admin, '/admin'));
+    AF::signIn($admin)->assertRedirect('/admin');
+    AF::assertRedirectsToSetup(AF::get(null, '/admin'));
 });
 
 // --- pages and roles --------------------------------------------------------------------------

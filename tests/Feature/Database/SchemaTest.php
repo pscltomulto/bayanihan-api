@@ -261,7 +261,7 @@ function expectedSchema(): array
             'id' => $big, 'name' => 'varchar(80)', 'email' => 'varchar(191)', 'password' => 'varchar(255)',
             'role' => 'varchar(16)', 'two_factor_secret' => 'text?', 'two_factor_recovery_codes' => 'text?',
             'linked_user_id' => $bigN, 'active' => $bool, 'last_login_at' => $tsN,
-            'two_factor_confirmed_at' => $tsN, 'password_changed_at' => $tsN,
+            'two_factor_confirmed_at' => $tsN, 'password_changed_at' => $tsN, 'session_version' => 'int unsigned',
             ...$createdUpdated,
         ], unique: [['email'], ['linked_user_id']]),
 
