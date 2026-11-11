@@ -22,6 +22,36 @@ class SettingService
 
     public const MAX_INTEGER = 1_000_000;
 
+    /** Names where 0 would switch the feature off by accident (no tasks, no sign-ins, no proof). */
+    private const AT_LEAST_ONE = [
+        'fees.cash_out_min', 'fees.cash_in_min', 'fees.cash_outs_per_day',
+        'limits.tier1_max_task', 'limits.tier2_max_task', 'limits.task_min', 'limits.max_applicants', 'limits.max_shortlist',
+        'limits.max_open_tasks_per_user', 'limits.otp_per_phone_hour', 'limits.otp_per_device_hour', 'limits.otp_per_ip_hour',
+        'limits.otp_verify_per_phone_hour', 'limits.otp_verify_per_ip_hour', 'limits.otp_verify_fail_per_phone_day',
+        'limits.otp_global_hour', 'limits.otp_global_day', 'limits.task_deadline_min_minutes', 'limits.task_deadline_max_days',
+        'limits.max_proof_photos', 'limits.report_hide_count',
+    ];
+
+    /**
+     * Within a group, after merging with the stored values: [lower, higher, lower must be strictly less].
+     *
+     * @var array<string, list<array{0: string, 1: string, 2: bool}>>
+     */
+    private const ORDERED = [
+        'fees' => [['cash_out_fee', 'cash_out_min', true]],
+        'limits' => [
+            ['task_min', 'tier1_max_task', false],
+            ['tier1_max_task', 'tier2_max_task', false],
+            ['max_shortlist', 'max_applicants', false],
+            ['otp_global_hour', 'otp_global_day', false],
+        ],
+        'timers' => [
+            ['auto_release_warning_hours', 'auto_release_hours', true],
+            ['no_start_min_hours', 'no_start_hours', false],
+            ['dispute_response_hours', 'dispute_hours', false],
+        ],
+    ];
+
     public function __construct(
         private readonly AdminGate $gate,
         private readonly AdminLogger $logger,
@@ -89,8 +119,38 @@ class SettingService
         }
 
         Validator::make(['value' => $value], $rules)->validate();
+        $this->assertConsistent($key, $value + $stored, $value);
 
         return $value;
+    }
+
+    /**
+     * @param  array<string, mixed>  $merged
+     * @param  array<string, mixed>  $sent
+     *
+     * @throws ValidationException
+     */
+    private function assertConsistent(string $key, array $merged, array $sent): void
+    {
+        $errors = [];
+
+        foreach (self::ORDERED[$key] ?? [] as [$lower, $higher, $strict]) {
+            $ok = $strict ? $merged[$lower] < $merged[$higher] : $merged[$lower] <= $merged[$higher];
+
+            if (! $ok) {
+                $name = array_key_exists($lower, $sent) ? $lower : $higher;
+                $errors["value.{$name}"] = "{$key}.{$lower} ({$merged[$lower]}) must be ".($strict ? 'less than' : 'at most')." {$key}.{$higher} ({$merged[$higher]}).";
+            }
+        }
+
+        if ($key === 'limits' && $merged['task_deadline_min_minutes'] > $merged['task_deadline_max_days'] * 1440) {
+            $name = array_key_exists('task_deadline_min_minutes', $sent) ? 'task_deadline_min_minutes' : 'task_deadline_max_days';
+            $errors["value.{$name}"] = 'limits.task_deadline_min_minutes must fit within limits.task_deadline_max_days.';
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /**
@@ -105,7 +165,7 @@ class SettingService
             'app.maintenance_mode' => ['required', 'boolean:strict'],
             'fees.rate_percent' => ['required', 'integer:strict', 'between:0,20'],
             'fraud.pair_tasks' => ['required', 'integer:strict', "between:2,{$max}"],
-            default => ['required', 'integer:strict', 'between:'.(in_array($key, ['timers', 'fraud'], true) ? 1 : 0).",{$max}"],
+            default => ['required', 'integer:strict', 'between:'.(in_array($key, ['timers', 'fraud'], true) || in_array("{$key}.{$name}", self::AT_LEAST_ONE, true) ? 1 : 0).",{$max}"],
         };
     }
 }

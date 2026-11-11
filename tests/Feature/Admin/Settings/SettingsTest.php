@@ -218,3 +218,58 @@ it('writes nothing for an owner without 2FA or an inactive one', function () {
 
     expect(settingsState())->toBe($before);
 });
+
+/*
+| Fix round 1 (8b) E7: lower bounds where 0 is meaningless, and the ordering
+| between related names, checked after merging the sent names with the
+| stored ones. Errors are keyed value.{name} on the name that was sent.
+*/
+
+it('refuses 0 where it would switch a feature off (:dataset)', function (string $group, string $name) {
+    $before = AF::stateWith('settings');
+
+    settingsPut($this->owner, $group, [$name => 0])->assertSessionHasErrors("value.{$name}");
+
+    expect(AF::stateWith('settings'))->toBe($before);
+})->with([
+    ['limits', 'task_min'], ['limits', 'tier1_max_task'], ['limits', 'max_applicants'], ['limits', 'max_shortlist'],
+    ['limits', 'max_open_tasks_per_user'], ['limits', 'otp_per_phone_hour'], ['limits', 'otp_global_day'],
+    ['limits', 'max_proof_photos'], ['limits', 'report_hide_count'], ['limits', 'task_deadline_max_days'],
+    ['fees', 'cash_out_min'], ['fees', 'cash_in_min'], ['fees', 'cash_outs_per_day'],
+]);
+
+it('still accepts 0 where it means none (:dataset)', function (string $group, string $name) {
+    AF::assertFlashSuccess(settingsPut($this->owner, $group, [$name => 0]));
+})->with([['fees', 'min'], ['fees', 'cash_out_fee'], ['limits', 'max_reopens'], ['limits', 'adjustment_approval_over']]);
+
+it('refuses a value out of order with the stored ones (:dataset)', function (string $group, array $value, string $error) {
+    $before = AF::stateWith('settings');
+
+    settingsPut($this->owner, $group, $value)->assertSessionHasErrors("value.{$error}");
+
+    expect(AF::stateWith('settings'))->toBe($before);
+})->with([
+    'task_min above tier 1' => ['limits', ['task_min' => 1001], 'task_min'],
+    'tier 1 above tier 2' => ['limits', ['tier1_max_task' => 6000], 'tier1_max_task'],
+    'tier 2 below tier 1' => ['limits', ['tier2_max_task' => 999], 'tier2_max_task'],
+    'tier 1 below task_min' => ['limits', ['tier1_max_task' => 49], 'tier1_max_task'],
+    'shortlist above applicants' => ['limits', ['max_shortlist' => 16], 'max_shortlist'],
+    'applicants below shortlist' => ['limits', ['max_applicants' => 4], 'max_applicants'],
+    'OTP hour above day' => ['limits', ['otp_global_hour' => 2001], 'otp_global_hour'],
+    'deadline minimum beyond the maximum' => ['limits', ['task_deadline_min_minutes' => 30 * 1440 + 1], 'task_deadline_min_minutes'],
+    'cash-out fee at the minimum' => ['fees', ['cash_out_fee' => 100], 'cash_out_fee'],
+    'cash-out minimum at the fee' => ['fees', ['cash_out_min' => 15], 'cash_out_min'],
+    'warning at auto-release' => ['timers', ['auto_release_warning_hours' => 24], 'auto_release_warning_hours'],
+    'no-start minimum above no-start' => ['timers', ['no_start_min_hours' => 49], 'no_start_min_hours'],
+    'response after the decision time' => ['timers', ['dispute_response_hours' => 73], 'dispute_response_hours'],
+]);
+
+it('accepts names changed together that are in order only together', function () {
+    AF::assertFlashSuccess(settingsPut($this->owner, 'limits', ['tier1_max_task' => 6000, 'tier2_max_task' => 8000]));
+
+    expect(DB::table('settings')->where('key', 'limits')->value('value'))->toContain('"tier2_max_task": 8000');
+});
+
+it('accepts equal values where the order is not strict', function () {
+    AF::assertFlashSuccess(settingsPut($this->owner, 'limits', ['max_shortlist' => 15]));
+});
