@@ -157,12 +157,20 @@ it('runs ₱1,001 at once when no other eligible approver exists, and the log sa
     expect($log->after['second_approval'] ?? null)->toBe('no_eligible_approver');
     W::assertLedgerClean();
 })->with([
-    'nobody else' => fn () => fn (User $u) => null,
-    'only a moderator' => fn () => fn (User $u) => AF::staff('moderator'),
-    'only an inactive admin' => fn () => fn (User $u) => AF::staff('admin', active: false),
-    'only an admin without confirmed 2FA' => fn () => fn (User $u) => AF::staff('admin', twoFactor: false),
-    'only an owner linked to the target' => fn () => fn (User $u) => AF::staff('owner', linked: $u),
+    'nobody else' => fn (User $u) => null,
+    'only a moderator' => fn (User $u) => AF::staff('moderator'),
+    'only an inactive admin' => fn (User $u) => AF::staff('admin', active: false),
+    'only an admin without confirmed 2FA' => fn (User $u) => AF::staff('admin', twoFactor: false),
 ]);
+
+it('refuses ₱1,001 with ADJUSTMENT_NEEDS_APPROVER when the only other approver is an owner linked to the target (owner decision O3)', function () {
+    AF::staff('owner', linked: $this->user);
+    $before = adjMoneyState();
+
+    AF::assertFlashError(adjRequest($this->requester, $this->user, -1001), 'ADJUSTMENT_NEEDS_APPROVER');
+
+    expect(adjMoneyState())->toBe($before);
+});
 
 // --- needs a second approval ---------------------------------------------------------
 
@@ -464,7 +472,7 @@ it('writes nothing for a staff member without 2FA or an inactive one', function 
 it('lists pending and done requests, offering approval only to eligible staff', function () {
     $owner = AF::staff('owner');
     $request = adjPending($this->requester, $this->user, -1500);
-    AF::assertFlashSuccess(adjRequest($this->requester, $this->user, -200));
+    AF::assertFlashSuccess(adjRequest($this->requester, T::poster(500), -200));
 
     $forOwner = AF::props(AF::get($owner, '/admin/adjustments'));
     $forRequester = AF::props(AF::get($this->requester, '/admin/adjustments'));
