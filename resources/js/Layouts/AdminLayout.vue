@@ -44,6 +44,7 @@ const groups = [
     {
         label: 'Staff',
         items: [
+            { label: 'Staff accounts', href: '/admin/staff', ability: 'staff.manage' },
             { label: 'Settings', href: '/admin/settings', ability: 'settings.view' },
             { label: 'Audit log', href: '/admin/logs', ability: 'logs.view' },
         ],

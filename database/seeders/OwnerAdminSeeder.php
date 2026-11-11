@@ -8,7 +8,8 @@ use Illuminate\Database\Seeder;
 
 /**
  * The owner admin account from ADMIN_OWNER_* (decision 0001 #6). Skipped
- * unless all three values are set; never duplicated or overwritten.
+ * unless all three values are set; never duplicated or overwritten. The
+ * owner chose this password, so no forced change (decision 0008, 8b #13).
  */
 class OwnerAdminSeeder extends Seeder
 {
@@ -34,6 +35,7 @@ class OwnerAdminSeeder extends Seeder
             'password' => $password,
             'role' => AdminRole::Owner,
             'active' => true,
+            'password_changed_at' => now(),
         ])->save();
     }
 }

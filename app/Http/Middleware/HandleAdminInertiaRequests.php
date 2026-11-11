@@ -8,6 +8,7 @@ use App\Queries\Admin\DashboardStats;
 use App\Services\Admin\AdminGate;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Inertia\Inertia;
 use Inertia\Middleware;
 
@@ -47,8 +48,21 @@ class HandleAdminInertiaRequests extends Middleware
             'flash' => [
                 'success' => $request->session()->get('flash.success'),
                 'error' => $request->session()->get('flash.error'),
+                ...$this->temporaryPassword($request),
             ],
         ];
+    }
+
+    /**
+     * Only on the one page that shows it: other pages carry no such key.
+     *
+     * @return array{temporary_password?: string}
+     */
+    private function temporaryPassword(Request $request): array
+    {
+        $sealed = $request->session()->get('flash.temporary_password');
+
+        return is_string($sealed) ? ['temporary_password' => Crypt::decryptString($sealed)] : [];
     }
 
     /**

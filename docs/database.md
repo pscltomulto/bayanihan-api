@@ -562,11 +562,11 @@ Admins sign in to the admin console (Vue 3 + Inertia) with email, password and t
 | `name` | VARCHAR(80) | | |
 | `email` | VARCHAR(191) UNIQUE | | |
 | `password` | VARCHAR(255) | | Hashed |
-| `password_changed_at` | TIMESTAMP | Yes | Null while the password is one the owner set; the forced change at the next sign-in comes with the staff pages (Phase 8b) |
+| `password_changed_at` | TIMESTAMP | Yes | Null while the password is a temporary one the owner set (new staff, or an owner reset): every console page then sends them to `/admin/password/change` first. The seeded owner starts with it set |
 | `role` | VARCHAR(16) | | `owner`, `admin`, `moderator` |
 | `two_factor_secret` / `two_factor_recovery_codes` | TEXT | Yes | Encrypted (Laravel Fortify); 8 one-time recovery codes |
 | `two_factor_confirmed_at` | TIMESTAMP | Yes | Set when the staff member confirms a code from their authenticator; until then only the 2FA setup page and sign-out are reachable |
-| `linked_user_id` | FK → users | Yes | Their own app account; blocks acting on it and on tasks it posted or works (403 `ADMIN_SELF_ACTION`) |
+| `linked_user_id` | FK → users, UNIQUE | Yes | Their own app account; blocks acting on it and on tasks it posted or works (403 `ADMIN_SELF_ACTION`). One app account links to at most one staff member |
 | `active` | BOOLEAN | | |
 | `last_login_at` | TIMESTAMP | Yes | |
 | `created_at` / `updated_at` | TIMESTAMP | | |
@@ -580,7 +580,7 @@ Insert-only, like the ledger.
 | `id` | BIGINT UNSIGNED PK | | |
 | `admin_user_id` | FK → admin_users | | |
 | `role` | VARCHAR(16) | | Role at the time |
-| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat, a reported chat message, or a task page showing the exact pin) |
+| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `staff_reactivate`, `staff_link`, `staff_unlink`, `staff_password_reset` (the owner set a new temporary password; the password is never logged), `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat, a reported chat message, or a task page showing the exact pin) |
 | `subject_type` / `subject_id` | VARCHAR / BIGINT | | What was acted on |
 | `before` / `after` | JSON | Yes | Changed fields only |
 | `amount` | INT | Yes | Money actions |

@@ -34,5 +34,9 @@ enum AdminAction: string
     case StaffCreate = 'staff_create';
     case StaffDeactivate = 'staff_deactivate';
     case StaffTwoFactorReset = 'staff_two_factor_reset';
+    case StaffReactivate = 'staff_reactivate';
+    case StaffLink = 'staff_link';
+    case StaffUnlink = 'staff_unlink';
+    case StaffPasswordReset = 'staff_password_reset';
     case SensitiveView = 'sensitive_view';
 }

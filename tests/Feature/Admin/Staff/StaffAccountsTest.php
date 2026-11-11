@@ -234,6 +234,7 @@ it('deactivates a staff member, who is signed out on their next request, and rea
     AF::assertFlashSuccess(staffSend($this->owner, 'POST', "/admin/staff/{$admin->id}/reactivate"));
     expect($admin->fresh()->active)->toBeTrue()
         ->and(AF::writes())->toBe(2);
+    AF::signOut();
     AF::signIn($admin)->assertRedirect('/admin');
 });
 

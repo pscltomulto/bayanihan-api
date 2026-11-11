@@ -1,0 +1,274 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Enums\AdminAbility;
+use App\Enums\AdminAction;
+use App\Enums\AdminRole;
+use App\Exceptions\Domain\AdminSelfAction;
+use App\Exceptions\Domain\InvalidTransition;
+use App\Exceptions\Domain\LastOwner;
+use App\Models\AdminUser;
+use App\Models\User;
+use Closure;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Staff accounts, owner only (decision 0008, Q4, Q23). An owner-set password
+ * is temporary: it is returned once for the screen, stored only as a hash,
+ * and password_changed_at stays null until the staff member replaces it.
+ */
+class StaffService
+{
+    public const TEMPORARY_PASSWORD_LENGTH = 16;
+
+    public const MIN_PASSWORD_LENGTH = 12;
+
+    public function __construct(
+        private readonly AdminGate $gate,
+        private readonly AdminLogger $logger,
+    ) {}
+
+    /**
+     * @return array{0: AdminUser, 1: string} the new staff member and their temporary password
+     */
+    public function create(AdminUser $owner, string $name, string $email, AdminRole $role, ?User $linked, string $reason): array
+    {
+        $password = $this->temporaryPassword();
+
+        $staff = $this->unique(fn () => DB::transaction(function () use ($owner, $name, $email, $role, $linked, $password, $reason): AdminUser {
+            $this->gate->authorize($owner, AdminAbility::StaffManage);
+
+            $staff = new AdminUser;
+            $staff->forceFill([
+                'name' => $name,
+                'email' => $email,
+                'password' => $password,
+                'role' => $role,
+                'linked_user_id' => $linked?->id,
+                'active' => true,
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+                'password_changed_at' => null,
+            ])->save();
+            $this->logger->write($owner, AdminAction::StaffCreate, $staff, $reason, [], [
+                'name' => $name, 'role' => $role->value, 'linked_user' => $linked?->ulid,
+            ]);
+
+            return $staff;
+        }, 3));
+
+        return [$staff, $password];
+    }
+
+    public function changeRole(AdminUser $owner, AdminUser $staff, AdminRole $role, string $reason): AdminUser
+    {
+        return DB::transaction(function () use ($owner, $staff, $role, $reason): AdminUser {
+            [$actor, $target, $owners] = $this->lockForOwnerChange($owner, $staff);
+
+            if ($actor->id === $target->id) {
+                throw new AdminSelfAction;
+            }
+
+            if ($target->role === $role) {
+                return $target;
+            }
+
+            if ($target->role === AdminRole::Owner && $target->active && $this->activeOwners($owners) <= 1) {
+                throw new LastOwner;
+            }
+
+            $before = $target->role->value;
+            $target->forceFill(['role' => $role])->save();
+            $this->logger->write($actor, AdminAction::RoleChange, $target, $reason, ['role' => $before], ['role' => $role->value]);
+
+            return $target;
+        }, 3);
+    }
+
+    /**
+     * An owner may link their own unlinked row, never unlink or relink it:
+     * that would lift the self-action guard off the account they hold.
+     */
+    public function link(AdminUser $owner, AdminUser $staff, ?User $user, string $reason): AdminUser
+    {
+        return $this->unique(fn () => DB::transaction(function () use ($owner, $staff, $user, $reason): AdminUser {
+            $this->gate->authorize($owner, AdminAbility::StaffManage);
+            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+
+            if ($target->id === $owner->id && $target->linked_user_id !== null) {
+                throw new AdminSelfAction;
+            }
+
+            if ($target->linked_user_id === $user?->id) {
+                return $target;
+            }
+
+            $previous = $target->linkedUser?->ulid;
+            $target->forceFill(['linked_user_id' => $user?->id])->save();
+
+            if ($user === null) {
+                $this->logger->write($owner, AdminAction::StaffUnlink, $target, $reason, ['linked_user' => $previous]);
+            } else {
+                $this->logger->write($owner, AdminAction::StaffLink, $target, $reason, $previous === null ? [] : ['linked_user' => $previous], ['linked_user' => $user->ulid]);
+            }
+
+            return $target;
+        }, 3));
+    }
+
+    /**
+     * The staff member's session ends on their next request (EnsureAdminActive).
+     */
+    public function deactivate(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
+    {
+        return DB::transaction(function () use ($owner, $staff, $reason): AdminUser {
+            [$actor, $target, $owners] = $this->lockForOwnerChange($owner, $staff);
+
+            if (! $target->active) {
+                throw new InvalidTransition('inactive', 'This staff member is already inactive.');
+            }
+
+            if ($target->role === AdminRole::Owner && $this->activeOwners($owners) <= 1) {
+                throw new LastOwner;
+            }
+
+            $target->forceFill(['active' => false])->save();
+            $this->logger->write($actor, AdminAction::StaffDeactivate, $target, $reason, ['active' => true], ['active' => false]);
+
+            return $target;
+        }, 3);
+    }
+
+    public function reactivate(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
+    {
+        return DB::transaction(function () use ($owner, $staff, $reason): AdminUser {
+            $this->gate->authorize($owner, AdminAbility::StaffManage);
+            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+
+            if ($target->active) {
+                throw new InvalidTransition('active', 'This staff member is already active.');
+            }
+
+            $target->forceFill(['active' => true])->save();
+            $this->logger->write($owner, AdminAction::StaffReactivate, $target, $reason, ['active' => false], ['active' => true]);
+
+            return $target;
+        }, 3);
+    }
+
+    /**
+     * Their next request goes to the 2FA setup page (RequireTwoFactor).
+     */
+    public function resetTwoFactor(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
+    {
+        return DB::transaction(function () use ($owner, $staff, $reason): AdminUser {
+            $this->gate->authorize($owner, AdminAbility::StaffManage);
+            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+
+            $target->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+            ])->save();
+            $this->logger->write($owner, AdminAction::StaffTwoFactorReset, $target, $reason);
+
+            return $target;
+        }, 3);
+    }
+
+    /**
+     * Q4: no self-service reset; the owner sets a new temporary password for
+     * someone else (their own goes through the change-password page).
+     *
+     * @return string the temporary password
+     */
+    public function resetPassword(AdminUser $owner, AdminUser $staff, string $reason): string
+    {
+        $password = $this->temporaryPassword();
+
+        DB::transaction(function () use ($owner, $staff, $password, $reason): void {
+            $this->gate->authorize($owner, AdminAbility::StaffManage);
+
+            if ($staff->id === $owner->id) {
+                throw new AdminSelfAction;
+            }
+
+            $target = AdminUser::query()->whereKey($staff->id)->lockForUpdate()->firstOrFail();
+            $target->forceFill(['password' => $password, 'password_changed_at' => null])->save();
+            $this->logger->write($owner, AdminAction::StaffPasswordReset, $target, $reason);
+        }, 3);
+
+        return $password;
+    }
+
+    public function changePassword(AdminUser $staff, string $password): void
+    {
+        $staff->forceFill(['password' => $password, 'password_changed_at' => now()])->save();
+    }
+
+    /**
+     * Every owner row is locked with the target, the acting owner's own row
+     * included (unlike the console lock order), so two owners demoting or
+     * deactivating each other can't both pass the last-owner check. The actor
+     * is re-read under the lock: one deactivated a moment ago is refused.
+     *
+     * @return array{0: AdminUser, 1: AdminUser, 2: Collection<int, AdminUser>}
+     */
+    private function lockForOwnerChange(AdminUser $owner, AdminUser $staff): array
+    {
+        $rows = AdminUser::query()
+            ->whereKey($staff->id)
+            ->orWhere('role', AdminRole::Owner)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $actor = $rows->get($owner->id) ?? AdminUser::query()->findOrFail($owner->id);
+        $this->gate->authorize($actor, AdminAbility::StaffManage);
+
+        $target = $rows->get($staff->id) ?? throw (new ModelNotFoundException)->setModel(AdminUser::class, [$staff->id]);
+
+        return [$actor, $target, $rows];
+    }
+
+    /**
+     * @param  Collection<int, AdminUser>  $rows
+     */
+    private function activeOwners(Collection $rows): int
+    {
+        return $rows->filter(fn (AdminUser $row) => $row->role === AdminRole::Owner && $row->active)->count();
+    }
+
+    private function temporaryPassword(): string
+    {
+        return Str::password(self::TEMPORARY_PASSWORD_LENGTH, symbols: false);
+    }
+
+    /**
+     * Two owners saving the same e-mail or app account at once: the unique
+     * index refuses the second, shown as the same validation error.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function unique(Closure $write): mixed
+    {
+        try {
+            return $write();
+        } catch (UniqueConstraintViolationException $e) {
+            throw str_contains($e->getMessage(), 'linked_user_id')
+                ? ValidationException::withMessages(['linked_user' => 'This app account is already linked to a staff member.'])
+                : ValidationException::withMessages(['email' => 'The email has already been taken.']);
+        }
+    }
+}

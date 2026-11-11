@@ -263,7 +263,7 @@ function expectedSchema(): array
             'linked_user_id' => $bigN, 'active' => $bool, 'last_login_at' => $tsN,
             'two_factor_confirmed_at' => $tsN, 'password_changed_at' => $tsN,
             ...$createdUpdated,
-        ], unique: [['email']]),
+        ], unique: [['email'], ['linked_user_id']]),
 
         'admin_logs' => $table([
             'id' => $big, 'admin_user_id' => $big, 'role' => 'varchar(16)', 'action' => 'varchar(32)',

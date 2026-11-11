@@ -3,6 +3,7 @@
 use App\Enums\TaskStatus;
 use App\Models\AdminLog;
 use App\Models\AdminUser;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\TaskFixtures as T;
@@ -92,6 +93,8 @@ it('runs a staff account from creation to a second-approved ₱1,500 adjustment'
         ->and(WF::wallet($user)->available)->toBe(4000);
     $this->post('/admin/logout');
 
+    // The owner signs in again inside the same 30-second TOTP window, and Fortify refuses a code used before.
+    Cache::forget('fortify.2fa_codes.'.md5(AF::totp($owner)));
     AF::signIn($owner)->assertRedirect('/admin');
     AF::assertFlashSuccess(AF::post(null, "/admin/adjustments/{$request->ulid}/approve", [], '/admin/adjustments'));
 
