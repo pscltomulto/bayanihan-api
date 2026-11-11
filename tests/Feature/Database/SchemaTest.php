@@ -106,7 +106,7 @@ function expectedSchema(): array
             'bucket' => 'varchar(16)', 'amount' => 'int', 'balance_after' => $uint, 'task_id' => $bigN,
             'cash_in_id' => $bigN, 'cash_out_id' => $bigN, 'dispute_id' => $bigN, 'admin_user_id' => $bigN,
             'reason' => 'varchar(255)?', 'idempotency_key' => 'varchar(100)', 'created_at' => $ts,
-        ], unique: [['idempotency_key']], index: [['group_ulid'], ['wallet_user_id', 'created_at'], ['task_id']]),
+        ], unique: [['idempotency_key']], index: [['group_ulid'], ['wallet_user_id', 'created_at'], ['task_id'], ['created_at', 'type'], ['wallet_user_id', 'group_ulid']]),
 
         'cash_ins' => $table([
             'id' => $big, 'ulid' => $ulid, 'user_id' => $big, 'points' => $uint, 'amount_charged_centavos' => $uint,
