@@ -283,8 +283,8 @@ function expectedSchema(): array
         'fraud_flags' => $table([
             'id' => $big, 'ulid' => $ulid, 'kind' => 'varchar(32)', 'user_id' => $big, 'other_user_id' => $bigN,
             'details' => 'json', 'status' => 'varchar(32)', 'reviewed_by' => $bigN, 'reviewed_at' => $tsN,
-            'dedupe_key' => 'varchar(100)', ...$createdUpdated,
-        ], unique: [['ulid'], ['dedupe_key']], index: [['status', 'created_at']]),
+            'dedupe_key' => 'varchar(100)', 'open_key' => 'varchar(100)?', ...$createdUpdated,
+        ], unique: [['ulid'], ['open_key']], index: [['status', 'created_at'], ['dedupe_key']]),
     ];
 }
 
