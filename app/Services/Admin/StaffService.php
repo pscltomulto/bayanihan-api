@@ -134,7 +134,8 @@ class StaffService
     }
 
     /**
-     * The staff member's session ends on their next request (EnsureAdminActive).
+     * Their sessions end on their next request (EnsureAdminActive), and the
+     * session_version bump keeps them ended after a reactivation.
      */
     public function deactivate(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
     {
@@ -149,7 +150,7 @@ class StaffService
                 throw new LastOwner;
             }
 
-            $target->forceFill(['active' => false])->save();
+            $target->forceFill(['active' => false, 'session_version' => $target->session_version + 1])->save();
             $this->logger->write($actor, AdminAction::StaffDeactivate, $target, $reason, ['active' => true], ['active' => false]);
 
             return $target;

@@ -92,3 +92,17 @@ it('leaves other staff members\' sessions alone', function () {
     expect($this->owner->fresh()->session_version)->toBe(0);
     AF::assertPage(AF::get($this->owner, '/admin'), 'Admin/Dashboard');
 });
+
+it('signs out a session left idle across a deactivation and reactivation', function () {
+    revokeSignedInAs($this->admin);
+    $stale = session('admin.session_version');
+
+    AF::assertFlashSuccess(AF::post($this->owner, "/admin/staff/{$this->admin->id}/deactivate", ['reason' => 'Left the team'], '/admin/staff'));
+    AF::assertFlashSuccess(AF::post($this->owner, "/admin/staff/{$this->admin->id}/reactivate", ['reason' => 'Rejoined the team'], '/admin/staff'));
+
+    expect($this->admin->fresh())->active->toBeTrue()->session_version->toBe($stale + 1);
+    AF::actingAs($this->admin);
+    session()->put('admin.session_version', $stale);
+    AF::assertRedirectsToLogin(AF::get(null, '/admin'));
+    expect(AF::signedInId())->toBeNull();
+});
