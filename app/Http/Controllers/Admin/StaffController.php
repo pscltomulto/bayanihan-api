@@ -89,7 +89,7 @@ class StaffController extends Controller
     {
         $service->resetTwoFactor($this->owner($request), $staff, $request->string('reason')->toString());
 
-        return redirect()->back()->with('flash.success', "{$staff->name} sets up two-factor authentication again at their next request.");
+        return redirect()->back()->with('flash.success', "{$staff->name} is signed out and sets up two-factor authentication again after signing in again.");
     }
 
     public function resetPassword(StaffReasonRequest $request, AdminUser $staff, StaffService $service): RedirectResponse

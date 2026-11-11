@@ -128,7 +128,7 @@ const button = 'rounded-md border border-line px-3 py-1 text-sm font-semibold ho
             @cancel="pending = null"
         >
             <p v-if="pending?.key === 'password'" class="text-sm text-muted">Their old password stops working. The new one is shown once, here, after you confirm.</p>
-            <p v-else-if="pending?.key === 'twoFactor'" class="text-sm text-muted">They set up two-factor authentication again at their next request.</p>
+            <p v-else-if="pending?.key === 'twoFactor'" class="text-sm text-muted">{{ props.member.is_self ? 'You are signed out at once and set up two-factor authentication again after signing in.' : 'They are signed out at once and set up two-factor authentication again after signing in.' }}</p>
         </ConfirmDialog>
     </AdminLayout>
 </template>

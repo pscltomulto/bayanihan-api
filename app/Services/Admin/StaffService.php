@@ -175,7 +175,8 @@ class StaffService
 
     /**
      * Their sessions end (session_version); after signing in again they go to
-     * the 2FA setup page (RequireTwoFactor).
+     * the 2FA setup page (RequireTwoFactor). Allowed on an owner's own row so
+     * they can re-enrol, which signs them out too.
      */
     public function resetTwoFactor(AdminUser $owner, AdminUser $staff, string $reason): AdminUser
     {

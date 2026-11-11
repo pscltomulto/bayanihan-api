@@ -106,3 +106,19 @@ it('signs out a session left idle across a deactivation and reactivation', funct
     AF::assertRedirectsToLogin(AF::get(null, '/admin'));
     expect(AF::signedInId())->toBeNull();
 });
+
+it('signs out an owner who resets their own 2FA, and sends them to setup after signing in again', function () {
+    revokeSignedInAs($this->owner);
+    AF::confirmPassword();
+
+    AF::post(null, "/admin/staff/{$this->owner->id}/reset-two-factor", ['reason' => 'New phone'], "/admin/staff/{$this->owner->id}")
+        ->assertRedirect("/admin/staff/{$this->owner->id}")
+        ->assertSessionHas('flash.success', "{$this->owner->name} is signed out and sets up two-factor authentication again after signing in again.");
+
+    expect($this->owner->fresh())->session_version->toBe(1)->two_factor_confirmed_at->toBeNull();
+    AF::assertRedirectsToLogin(AF::get(null, '/admin'));
+    expect(AF::signedInId())->toBeNull();
+
+    AF::signIn($this->owner)->assertRedirect('/admin');
+    AF::assertRedirectsToSetup(AF::get(null, '/admin'));
+});
