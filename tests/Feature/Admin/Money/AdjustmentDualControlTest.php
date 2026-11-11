@@ -7,7 +7,6 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
-use Tests\Support\WalletFixtures as WF;
 use Tests\Support\WorkFixtures as W;
 
 /*
