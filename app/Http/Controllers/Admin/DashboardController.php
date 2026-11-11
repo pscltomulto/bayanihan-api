@@ -20,6 +20,10 @@ class DashboardController extends Controller
             $data['queues'] = Arr::except($data['queues'], ['failed_payouts']);
         }
 
+        if (Gate::denies('admin.fraud.manage')) {
+            $data['queues'] = Arr::except($data['queues'], ['fraud_flags']);
+        }
+
         return Inertia::render('Admin/Dashboard', [...$data, 'paymentsLive' => (bool) config('bayanihan.payments_live')]);
     }
 }

@@ -17,6 +17,7 @@ class SuspendUserRequest extends FormRequest
             'reason' => ['required', 'string', 'max:255'],
             'report_type' => ['nullable', 'string', Rule::in(ReportService::TYPES)],
             'report_target' => ['nullable', 'required_with:report_type', 'string', 'max:26'],
+            'fraud_flag' => ['nullable', 'string', 'size:26'],
         ];
     }
 }

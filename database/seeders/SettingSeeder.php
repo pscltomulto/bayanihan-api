@@ -6,7 +6,7 @@ use App\Models\Setting;
 use Illuminate\Database\Seeder;
 
 /**
- * Starting values for the five settings groups (database.md; fees use
+ * Starting values for the six settings groups (database.md; fees use
  * rate_percent per decision 0001 #2). Existing rows are left alone, so
  * re-seeding never overwrites values the owner changed;
  * new keys are merged into existing rows.
@@ -19,6 +19,7 @@ class SettingSeeder extends Seeder
         'timers' => ['auto_release_hours' => 24, 'dispute_hours' => 72, 'pick_reminder_hours' => 24, 'chat_lock_days' => 7, 'pin_hide_days' => 7, 'deadline_reminder_hours' => 6, 'auto_release_warning_hours' => 2, 'chat_image_purge_days' => 30, 'rating_window_days' => 14, 'rating_reveal_days' => 7, 'dispute_response_hours' => 24, 'no_start_hours' => 48, 'no_start_min_hours' => 2, 'cancel_request_cooldown_hours' => 12, 'adjustment_request_hours' => 72],
         'location' => ['approx_offset_min_m' => 100, 'approx_offset_max_m' => 300, 'checkin_flag_m' => 500],
         'app' => ['min_app_version' => '1.0.0', 'maintenance_mode' => false],
+        'fraud' => ['pair_tasks' => 3, 'pair_days' => 30],
     ];
 
     /**

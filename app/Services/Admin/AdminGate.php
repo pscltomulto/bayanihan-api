@@ -10,6 +10,7 @@ use App\Exceptions\Domain\AdminSelfAction;
 use App\Models\AdminUser;
 use App\Models\ChatMessage;
 use App\Models\Dispute;
+use App\Models\FraudFlag;
 use App\Models\Rating;
 use App\Models\Report;
 use App\Models\Task;
@@ -42,7 +43,7 @@ class AdminGate
         }
     }
 
-    public function isSelf(AdminUser $staff, User|Task|Dispute|Report|Verification $subject): bool
+    public function isSelf(AdminUser $staff, User|Task|Dispute|Report|Verification|FraudFlag $subject): bool
     {
         return $staff->linked_user_id !== null && in_array((int) $staff->linked_user_id, array_map('intval', $this->partiesOf($subject)), true);
     }
@@ -50,7 +51,7 @@ class AdminGate
     /**
      * @throws AdminSelfAction
      */
-    public function assertNotSelf(AdminUser $staff, User|Task|Dispute|Report|Verification $subject): void
+    public function assertNotSelf(AdminUser $staff, User|Task|Dispute|Report|Verification|FraudFlag $subject): void
     {
         if ($this->isSelf($staff, $subject)) {
             throw new AdminSelfAction;
@@ -117,13 +118,14 @@ class AdminGate
     /**
      * @return list<int>
      */
-    private function partiesOf(User|Task|Dispute|Report|Verification $subject): array
+    private function partiesOf(User|Task|Dispute|Report|Verification|FraudFlag $subject): array
     {
         return match (true) {
             $subject instanceof User => [$subject->id],
             $subject instanceof Task => array_values(array_filter([$subject->poster_id, $subject->worker_id])),
             $subject instanceof Dispute => $this->taskParties($subject->task_id),
             $subject instanceof Verification => [$subject->user_id],
+            $subject instanceof FraudFlag => $subject->userIds(),
             $subject instanceof Report => array_values(array_filter([$subject->reported_user_id, $subject->reporter_id, ...$this->reportedTaskParties($subject)])),
         };
     }

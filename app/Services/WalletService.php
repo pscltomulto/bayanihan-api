@@ -8,6 +8,7 @@ use App\Enums\LedgerType;
 use App\Exceptions\Domain\CashOutFrozen;
 use App\Exceptions\Domain\IdempotencyConflict;
 use App\Exceptions\Domain\InsufficientPoints;
+use App\Exceptions\Domain\InvalidTransition;
 use App\Exceptions\Domain\InvalidWalletOperation;
 use App\Models\AdminUser;
 use App\Models\CashIn;
@@ -357,6 +358,7 @@ class WalletService
      * Fraud review's cash-out freeze. It moves no points, so it writes no
      * ledger row and leaves version alone: version counts ledger groups
      * (decision 0008, D12). The console service that calls it writes the log.
+     * Freezing a frozen wallet (or unfreezing an open one) is INVALID_TRANSITION.
      */
     public function setCashOutFrozen(User $user, bool $frozen, AdminUser $admin, string $reason): Wallet
     {
@@ -376,9 +378,11 @@ class WalletService
             $wallet = Wallet::query()->whereKey($user->id)->lockForUpdate()->first()
                 ?? throw new InvalidWalletOperation('A wallet involved in this operation does not exist.');
 
-            if ($wallet->cash_out_frozen !== $frozen) {
-                $wallet->forceFill(['cash_out_frozen' => $frozen])->save();
+            if ($wallet->cash_out_frozen === $frozen) {
+                throw new InvalidTransition($frozen ? 'frozen' : 'unfrozen', $frozen ? 'Cash-out is already frozen for this user.' : 'Cash-out is not frozen for this user.');
             }
+
+            $wallet->forceFill(['cash_out_frozen' => $frozen])->save();
 
             return $wallet;
         }, 3);

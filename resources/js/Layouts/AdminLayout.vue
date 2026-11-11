@@ -20,6 +20,7 @@ const groups = [
             { label: 'ID verification', href: '/admin/verifications', ability: 'verifications.review', count: 'verifications' },
             { label: 'Disputes', href: '/admin/disputes', ability: 'disputes.view', count: 'disputes' },
             { label: 'Reports & held', href: '/admin/reports', ability: 'reports.moderate', count: 'reports' },
+            { label: 'Fraud flags', href: '/admin/fraud-flags', ability: 'fraud.manage', count: 'fraud_flags' },
         ],
     },
     { label: 'Records', items: [{ label: 'Users', href: '/admin/users', ability: 'users.view' }] },

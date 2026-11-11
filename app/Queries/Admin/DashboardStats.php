@@ -5,11 +5,13 @@ namespace App\Queries\Admin;
 use App\Enums\CashInStatus;
 use App\Enums\CashOutStatus;
 use App\Enums\DisputeStatus;
+use App\Enums\FraudFlagStatus;
 use App\Enums\ReportStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Enums\VerificationStatus;
+use App\Services\Admin\FraudService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -18,13 +20,14 @@ use Illuminate\Support\Facades\DB;
 /**
  * The dashboard numbers (plan task 4), cached for a minute. "Today" is the
  * Manila day. Money numbers are always computed; the controller drops them
- * for roles without money.view. Cash-ins and cash-outs stay 0 until
- * payments are live (Phase 9).
+ * for roles without money.view, and the fraud queue for roles without
+ * fraud.manage. Cash-ins and cash-outs stay 0 until payments are live
+ * (Phase 9).
  *
  * @phpstan-type Queue array{count: int, oldest_at: string|null, due_at: string|null, overdue: int, url: string}
  * @phpstan-type Stats array{
  *     stats: array{tasks_posted_today: int, tasks_completed_today: int, tasks_disputed_today: int, escrow_points: int, cash_ins_today: int, cash_outs_today: int},
- *     queues: array{verifications: Queue, disputes: Queue, reports: Queue, low_standing: Queue, failed_payouts: Queue}
+ *     queues: array{verifications: Queue, disputes: Queue, reports: Queue, low_standing: Queue, failed_payouts: Queue, fraud_flags: Queue}
  * }
  */
 class DashboardStats
@@ -98,6 +101,10 @@ class DashboardStats
             [CashOutStatus::Paid->value, ...$day, CashOutStatus::Failed->value, CashOutStatus::Failed->value, CashOutStatus::Failed->value, $day[0]],
         )->first();
 
+        $fraudFlags = DB::table('fraud_flags')->where('status', FraudFlagStatus::Open->value)
+            ->selectRaw('COUNT(*) AS waiting, MIN(created_at) AS oldest_at, SUM(created_at < ?) AS overdue', [$now->subHours(FraudService::TARGET_HOURS)->toDateTimeString()])
+            ->first();
+
         $paymentsLive = (bool) config('bayanihan.payments_live');
         $reportOldest = array_filter([$reportTargets->oldest_at ?? null, $held->oldest_at ?? null]);
 
@@ -121,6 +128,7 @@ class DashboardStats
                 ),
                 'low_standing' => self::queue($lowStanding, null, 0, '/admin/users?low_standing=1'),
                 'failed_payouts' => self::queue((int) ($cashOuts->failed ?? 0), $cashOuts->failed_oldest_at ?? null, (int) ($cashOuts->failed_overdue ?? 0), '/admin/cash-outs?status=failed'),
+                'fraud_flags' => self::queue((int) ($fraudFlags->waiting ?? 0), $fraudFlags->oldest_at ?? null, (int) ($fraudFlags->overdue ?? 0), '/admin/fraud-flags'),
             ],
         ];
     }

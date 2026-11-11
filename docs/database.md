@@ -267,6 +267,7 @@ Starting values:
 | `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12,"adjustment_request_hours":72}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
+| `fraud` | `{"pair_tasks":3,"pair_days":30}` |
 
 ### `moderation_words`
 
@@ -622,6 +623,25 @@ Point adjustments waiting for a second staff member (Phase 8b, decision 0008 Q17
 | `idempotency_key` | VARCHAR(89) UNIQUE | | The console form's key; also the ledger group's key (`adjust:{key}`), so a repeated post is a replay |
 | `expires_at` | TIMESTAMP | | `created_at` + `timers.adjustment_request_hours` (72) |
 | `created_at` / `updated_at` | TIMESTAMP | | |
+
+Index: (`status`, `created_at`).
+
+### `fraud_flags`
+
+Patterns raised by the daily `DetectFraud` job (02:00 Manila) for staff review (Phase 8b, decision 0008 Q19). The pair-trading rule: two users who completed at least `fraud.pair_tasks` tasks with each other, either one posting, within the last `fraud.pair_days` days. The fast cash-in → cash-out rule (`fast_cash_out`) ships with Phase 9. Reviewed by owners and admins through `App\Services\Admin\FraudService`; the job writes no admin log.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` / `ulid` | PK / CHAR(26) UNIQUE | | |
+| `kind` | VARCHAR(32) | | `pair_trading`, `fast_cash_out` (Phase 9) |
+| `user_id` | FK → users | | For `pair_trading`, the lower user id of the pair |
+| `other_user_id` | FK → users | Yes | The other user of the pair |
+| `details` | JSON | | `{"task_ulids":[…],"count":3}`: the completed tasks found in the window |
+| `status` | VARCHAR(32) | | `open`, `cleared` (staff found nothing wrong, log `fraud_clear`), `actioned` (a cash-out freeze or a suspension was taken from the flag) |
+| `reviewed_by` | FK → admin_users | Yes | |
+| `reviewed_at` | TIMESTAMP | Yes | |
+| `dedupe_key` | VARCHAR(100) UNIQUE | | `pair_trading:{user_id}:{other_user_id}`: one flag per pair, so a rerun or a reviewed pair adds no second flag |
+| `created_at` / `updated_at` | TIMESTAMP | | Open flags have a 48-hour review target |
 
 Index: (`status`, `created_at`).
 

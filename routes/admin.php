@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\CashOutController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DisputeController;
 use App\Http\Controllers\Admin\DisputePhotoController;
+use App\Http\Controllers\Admin\FraudFlagController;
 use App\Http\Controllers\Admin\LedgerController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\TaskChatController;
@@ -100,6 +101,8 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                 Route::post('{user}/reinstate', [UserController::class, 'reinstate'])->middleware('can:admin.users.suspend')->name('reinstate');
                 Route::post('{user}/reset-tier', [UserController::class, 'resetTier'])->middleware('can:admin.users.reset_tier')->name('reset-tier');
                 Route::post('{user}/notes', [UserController::class, 'note'])->middleware('can:admin.users.note')->name('notes');
+                Route::post('{user}/cash-out-freeze', [FraudFlagController::class, 'freeze'])->middleware('can:admin.fraud.manage')->name('cash-out-freeze');
+                Route::post('{user}/cash-out-unfreeze', [FraudFlagController::class, 'unfreeze'])->middleware('can:admin.fraud.manage')->name('cash-out-unfreeze');
             });
 
             Route::get('logs', [AdminLogController::class, 'index'])->middleware('can:admin.logs.view')->name('logs.index');
@@ -116,6 +119,11 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                 Route::post('/', [AdjustmentController::class, 'store'])->name('store');
                 Route::post('{adjustment}/approve', [AdjustmentController::class, 'approve'])->middleware('can:admin.adjustments.approve')->name('approve');
                 Route::post('{adjustment}/reject', [AdjustmentController::class, 'reject'])->middleware('can:admin.adjustments.approve')->name('reject');
+            });
+
+            Route::middleware('can:admin.fraud.manage')->prefix('fraud-flags')->name('fraud-flags.')->group(function () {
+                Route::get('/', [FraudFlagController::class, 'index'])->name('index');
+                Route::post('{flag}/clear', [FraudFlagController::class, 'clear'])->name('clear');
             });
         });
     });

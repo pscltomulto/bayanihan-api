@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * A JSON settings group (fees, limits, timers, location, app), keyed by name.
+ * A JSON settings group (fees, limits, timers, location, app, fraud), keyed by name.
  *
  * @property string $key
  * @property array<string, mixed> $value

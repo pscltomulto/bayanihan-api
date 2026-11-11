@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Enums\AdminAbility;
+use App\Enums\AdminAction;
+use App\Enums\FraudFlagKind;
+use App\Enums\FraudFlagStatus;
+use App\Enums\TaskStatus;
+use App\Exceptions\Domain\FraudFlagNotOpen;
+use App\Models\AdminUser;
+use App\Models\FraudFlag;
+use App\Models\User;
+use App\Services\WalletService;
+use App\Support\Settings;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Fraud flags (decision 0008, Q19): the pair-trading rule the daily job runs,
+ * and the staff review — clear a flag, or freeze and unfreeze a user's
+ * cash-out. A freeze (or a suspension) taken from an open flag marks it
+ * actioned in the same transaction. The fast cash-in → cash-out rule ships
+ * with Phase 9.
+ */
+class FraudService
+{
+    public const TARGET_HOURS = 48;
+
+    public function __construct(
+        private readonly AdminGate $gate,
+        private readonly AdminLogger $logger,
+        private readonly WalletService $wallets,
+    ) {}
+
+    /**
+     * One pair_trading flag per pair of users who completed at least
+     * fraud.pair_tasks tasks with each other, either one posting, within
+     * fraud.pair_days. The dedupe key is the pair, so a reviewed pair is not
+     * flagged again. Returns the number of new flags.
+     */
+    public function detectPairTrading(): int
+    {
+        $since = now()->subDays((int) Settings::get('fraud.pair_days'));
+        $tasks = DB::table('tasks')
+            ->where('status', TaskStatus::Completed->value)
+            ->whereNotNull('worker_id')
+            ->where('completed_at', '>=', $since)
+            ->selectRaw('LEAST(poster_id, worker_id) AS low_id, GREATEST(poster_id, worker_id) AS high_id, ulid')
+            ->orderBy('completed_at')
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (object $task) => $task->low_id.':'.$task->high_id);
+
+        $created = 0;
+
+        foreach ($tasks as $pair => $rows) {
+            if ($rows->count() < (int) Settings::get('fraud.pair_tasks')) {
+                continue;
+            }
+
+            $key = FraudFlagKind::PairTrading->value.':'.$pair;
+
+            if (FraudFlag::query()->where('dedupe_key', $key)->exists()) {
+                continue;
+            }
+
+            try {
+                (new FraudFlag)->forceFill([
+                    'kind' => FraudFlagKind::PairTrading,
+                    'user_id' => (int) $rows->first()->low_id,
+                    'other_user_id' => (int) $rows->first()->high_id,
+                    'details' => ['task_ulids' => $rows->pluck('ulid')->values()->all(), 'count' => $rows->count()],
+                    'status' => FraudFlagStatus::Open,
+                    'dedupe_key' => $key,
+                ])->save();
+                $created++;
+            } catch (UniqueConstraintViolationException) {
+                continue;
+            }
+        }
+
+        return $created;
+    }
+
+    public function clear(AdminUser $staff, FraudFlag $flag, string $reason): FraudFlag
+    {
+        return DB::transaction(function () use ($staff, $flag, $reason): FraudFlag {
+            $this->gate->authorize($staff, AdminAbility::FraudManage);
+            $flag = $this->lockFlag($staff, $flag->id);
+
+            if ($flag->status !== FraudFlagStatus::Open) {
+                throw new FraudFlagNotOpen;
+            }
+
+            $this->review($staff, $flag, FraudFlagStatus::Cleared);
+            $this->logger->write($staff, AdminAction::FraudClear, $flag, $reason,
+                ['status' => FraudFlagStatus::Open->value],
+                ['status' => FraudFlagStatus::Cleared->value],
+            );
+
+            return $flag;
+        }, 3);
+    }
+
+    public function freezeCashOut(AdminUser $staff, User $user, string $reason, ?string $flagUlid = null): User
+    {
+        return $this->setFrozen($staff, $user, true, $reason, $flagUlid);
+    }
+
+    public function unfreezeCashOut(AdminUser $staff, User $user, string $reason): User
+    {
+        return $this->setFrozen($staff, $user, false, $reason, null);
+    }
+
+    /**
+     * Marks the user's open flag actioned, inside the caller's transaction.
+     * A flag that is no longer open or does not name the user is left alone.
+     */
+    public function actionFlag(AdminUser $staff, User $user, ?string $flagUlid): ?FraudFlag
+    {
+        if ($flagUlid === null) {
+            return null;
+        }
+
+        $id = FraudFlag::query()->where('ulid', strtolower($flagUlid))->value('id');
+
+        if ($id === null) {
+            return null;
+        }
+
+        $flag = $this->lockFlag($staff, (int) $id);
+
+        if ($flag->status !== FraudFlagStatus::Open || ! in_array($user->id, $flag->userIds(), true)) {
+            return null;
+        }
+
+        $this->review($staff, $flag, FraudFlagStatus::Actioned);
+
+        return $flag;
+    }
+
+    private function setFrozen(AdminUser $staff, User $user, bool $frozen, string $reason, ?string $flagUlid): User
+    {
+        return DB::transaction(function () use ($staff, $user, $frozen, $reason, $flagUlid): User {
+            $this->gate->authorize($staff, AdminAbility::FraudManage);
+            $this->gate->assertNotSelf($staff, $user);
+
+            $flag = $frozen ? $this->actionFlag($staff, $user, $flagUlid) : null;
+            $this->wallets->setCashOutFrozen($user, $frozen, $staff, $reason);
+
+            $this->logger->write($staff, $frozen ? AdminAction::CashOutFreeze : AdminAction::CashOutUnfreeze, $user, $reason,
+                ['cash_out_frozen' => ! $frozen],
+                ['cash_out_frozen' => $frozen] + ($flag === null ? [] : ['fraud_flag' => $flag->ulid]),
+            );
+
+            return $user;
+        }, 3);
+    }
+
+    private function lockFlag(AdminUser $staff, int $id): FraudFlag
+    {
+        $flag = FraudFlag::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+        $this->gate->assertNotSelf($staff, $flag);
+
+        return $flag;
+    }
+
+    private function review(AdminUser $staff, FraudFlag $flag, FraudFlagStatus $status): void
+    {
+        $flag->forceFill(['status' => $status, 'reviewed_by' => $staff->id, 'reviewed_at' => now()])->save();
+    }
+}

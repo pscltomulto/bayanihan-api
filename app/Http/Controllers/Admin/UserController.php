@@ -141,7 +141,7 @@ class UserController extends Controller
 
     public function suspend(SuspendUserRequest $request, string $user, UserAdminService $service): RedirectResponse
     {
-        $service->suspend($this->staff($request), $this->user($user), $request->string('reason')->toString(), $this->report($request));
+        $service->suspend($this->staff($request), $this->user($user), $request->string('reason')->toString(), $this->report($request), $request->filled('fraud_flag') ? $request->string('fraud_flag')->toString() : null);
 
         return redirect()->back()->with('flash.success', 'Account suspended. Their open tasks were removed and refunded.');
     }

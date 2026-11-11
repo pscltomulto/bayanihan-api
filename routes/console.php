@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\AutoReleaseTasks;
+use App\Jobs\DetectFraud;
 use App\Jobs\ExpireTasks;
 use App\Jobs\HideTaskLocations;
 use App\Jobs\PruneIdleTokens;
@@ -28,3 +29,4 @@ Schedule::job(new HideTaskLocations)->dailyAt('03:00')->timezone((string) config
 Schedule::job(new PurgeApplicationPhotos)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new PurgeChatImages)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new PruneNotifications)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
+Schedule::job(new DetectFraud)->dailyAt('02:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();

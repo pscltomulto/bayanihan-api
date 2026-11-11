@@ -43,6 +43,7 @@ class UserAdminService
         private readonly TaskService $tasks,
         private readonly ApplicationService $applications,
         private readonly ModerationService $moderation,
+        private readonly FraudService $fraud,
     ) {}
 
     /**
@@ -66,11 +67,13 @@ class UserAdminService
      * refund and their pending applications withdrawn; assigned and later
      * tasks stay for staff to handle one by one.
      *
+     * A suspension taken from an open fraud flag naming the user marks it actioned.
+     *
      * @param  array{type: string, ulid: string}|null  $report
      */
-    public function suspend(AdminUser $staff, User $user, string $reason, ?array $report = null): User
+    public function suspend(AdminUser $staff, User $user, string $reason, ?array $report = null, ?string $fraudFlag = null): User
     {
-        return DB::transaction(function () use ($staff, $user, $reason, $report): User {
+        return DB::transaction(function () use ($staff, $user, $reason, $report, $fraudFlag): User {
             $user = $this->lockUser($staff, AdminAbility::UsersSuspend, $user);
 
             if ($user->status !== UserStatus::Active) {
@@ -84,6 +87,7 @@ class UserAdminService
             Application::query()->whereIn('task_id', $taskIds)->orderBy('id')->lockForUpdate()->get();
 
             $this->closeReports($staff, $user, $report, ReportAction::Suspended);
+            $flag = $this->fraud->actionFlag($staff, $user, $fraudFlag);
 
             $removed = 0;
             foreach ($openTasks as $taskId) {
@@ -104,7 +108,7 @@ class UserAdminService
             $user->forceFill(['status' => UserStatus::Suspended, 'suspended_reason' => $reason])->save();
             $this->logger->write($staff, AdminAction::UserSuspend, $user, $reason,
                 ['status' => UserStatus::Active->value],
-                ['status' => UserStatus::Suspended->value, 'tasks_removed' => $removed, 'applications_withdrawn' => $withdrawn],
+                ['status' => UserStatus::Suspended->value, 'tasks_removed' => $removed, 'applications_withdrawn' => $withdrawn] + ($flag === null ? [] : ['fraud_flag' => $flag->ulid]),
             );
 
             return $user;

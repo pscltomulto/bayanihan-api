@@ -37,6 +37,7 @@ const queueRows = computed(() =>
         { key: 'disputes', label: 'Disputes', target: 'by decision due' },
         { key: 'reports', label: 'Reports & held tasks', target: '24 h' },
         { key: 'failed_payouts', label: 'Failed payouts', target: 'same day' },
+        { key: 'fraud_flags', label: 'Fraud flags', target: '48 h' },
         { key: 'low_standing', label: 'Low standing (below 50)', target: 'review' },
     ]
         .filter((row) => props.queues[row.key])

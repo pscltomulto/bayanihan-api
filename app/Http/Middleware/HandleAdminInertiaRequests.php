@@ -65,7 +65,7 @@ class HandleAdminInertiaRequests extends Middleware
         }
 
         $queues = app(DashboardStats::class)->get()['queues'];
-        $menu = ['verifications' => AdminAbility::VerificationsReview, 'disputes' => AdminAbility::DisputesView, 'reports' => AdminAbility::ReportsModerate];
+        $menu = ['verifications' => AdminAbility::VerificationsReview, 'disputes' => AdminAbility::DisputesView, 'reports' => AdminAbility::ReportsModerate, 'fraud_flags' => AdminAbility::FraudManage];
 
         $counts = [];
 

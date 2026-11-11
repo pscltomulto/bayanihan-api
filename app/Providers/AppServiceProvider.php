@@ -17,6 +17,7 @@ use App\Models\ChatMessage;
 use App\Models\Device;
 use App\Models\Dispute;
 use App\Models\DisputeEvidence;
+use App\Models\FraudFlag;
 use App\Models\LedgerEntry;
 use App\Models\ModerationWord;
 use App\Models\PaymentWebhook;
@@ -276,6 +277,7 @@ class AppServiceProvider extends ServiceProvider
             'barangay' => Barangay::class,
             'moderation_word' => ModerationWord::class,
             'device' => Device::class,
+            'fraud_flag' => FraudFlag::class,
         ]);
     }
 }
