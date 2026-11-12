@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\MeApplicationController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
+use App\Http\Controllers\Api\V1\PayoutAccountController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskCancelRequestController;
@@ -66,6 +67,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me/notifications', [MeNotificationController::class, 'index'])->name('me.notifications.index');
         Route::get('wallet', [WalletController::class, 'show'])->middleware('throttle:wallet-reads')->name('wallet.show');
         Route::get('wallet/history', [WalletController::class, 'history'])->middleware('throttle:wallet-reads')->name('wallet.history');
+        Route::get('wallet/payout-accounts', [PayoutAccountController::class, 'index'])->middleware('throttle:wallet-reads')->name('wallet.payout-accounts.index');
         Route::post('me/notifications/read', [MeNotificationController::class, 'read'])
             ->middleware('throttle:notification-reads')->name('me.notifications.read');
         Route::get('disputes/{dispute}', [DisputeController::class, 'show'])->whereUlid('dispute')->name('disputes.show');
@@ -124,6 +126,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.statement');
             Route::post('disputes/{dispute}/evidence', [DisputeController::class, 'evidence'])
                 ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.evidence.store');
+            Route::post('wallet/payout-accounts', [PayoutAccountController::class, 'store'])
+                ->middleware('throttle:payout-accounts')->name('wallet.payout-accounts.store');
+            Route::patch('wallet/payout-accounts/{payoutAccount}', [PayoutAccountController::class, 'update'])
+                ->whereUlid('payoutAccount')->middleware('throttle:payout-accounts')->name('wallet.payout-accounts.update');
+            Route::delete('wallet/payout-accounts/{payoutAccount}', [PayoutAccountController::class, 'destroy'])
+                ->whereUlid('payoutAccount')->middleware('throttle:payout-accounts')->name('wallet.payout-accounts.destroy');
             Route::post('reports', [ReportController::class, 'store'])->middleware('throttle:reports')->name('reports.store');
             Route::post('tasks/{task}/messages', [TaskMessageController::class, 'store'])
                 ->whereUlid('task')->middleware(['throttle:chat-messages', 'throttle:chat-images'])->name('tasks.messages.store');

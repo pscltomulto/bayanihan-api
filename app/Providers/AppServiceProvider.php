@@ -218,6 +218,7 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by('work-photos:'.($task instanceof Task ? $task->ulid : (string) $task).'|'.$request->ip());
         });
         RateLimiter::for('wallet-reads', fn (Request $request) => Limit::perMinute(60)->by('wallet-reads:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('payout-accounts', fn (Request $request) => Limit::perDay(10)->by('payout-accounts:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('notification-reads', fn (Request $request) => Limit::perMinute(60)->by('notification-reads:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('ratings', fn (Request $request) => [Limit::perHour(20)->by('ratings:'.$request->user()?->getAuthIdentifier())]);
         RateLimiter::for('disputes', fn (Request $request) => [Limit::perHour(20)->by('disputes:'.$request->user()?->getAuthIdentifier())]);
