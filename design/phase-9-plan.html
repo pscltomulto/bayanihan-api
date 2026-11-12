@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 9 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; --blue:#8fb3e0;
+          --s-bg:#f5f3ef; --s-panel:#ffffff; --s-line:#e2ddd4; --s-text:#1f1b16; --s-muted:#6f665a; --s-brand:#1f5a3a; --s-brand2:#e8f1eb; --s-red:#b3402f; --s-redbg:#fbecea; --s-amber:#9a6412; --s-amberbg:#fcf3e3; --s-blue:#2d5b8f; --s-bluebg:#e9f0f8; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0f0d0b; border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; margin:6px 0; white-space:pre; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .b-a { border-color: var(--ok); color: var(--ok); } .b-b { border-color: var(--blue); color: var(--blue); }
+  .q { border-left: 3px solid var(--warn); }
+  .rec { color: var(--ok); font-weight:600; }
+  .qlist > li { margin-bottom: 12px; }
+  .warn { color: var(--warn); } .neg { color: var(--neg); } .ok { color: var(--ok); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 6px 0; } summary { cursor: pointer; color: var(--gold); }
+  svg text { font-family: ui-sans-serif, system-ui, sans-serif; }
+  .svgwrap { overflow-x:auto; background:#0f0d0b; border:1px solid var(--line); border-radius:10px; padding:8px; }
+
+  .mock { background:var(--s-bg); color:var(--s-text); border-radius:12px; border:1px solid #000; overflow:hidden; font-size:14px; }
+  .mock-top { display:flex; align-items:center; gap:12px; background:var(--s-brand); color:#fff; padding:10px 16px; flex-wrap:wrap; }
+  .mock-top .brand { font-weight:700; } .mock-top .sp { flex:1; } .mock-top .who { font-size:13px; opacity:.9; }
+  .fakebar { background:#5b2a86; color:#fff; font-size:12.5px; font-weight:700; letter-spacing:.3px; padding:5px 16px; }
+  .mock-body { display:grid; grid-template-columns: 200px 1fr; min-height: 520px; }
+  @media (max-width: 760px) { .mock-body { grid-template-columns: 1fr; } .side { display:flex; flex-wrap:wrap; gap:4px; } .side .grp { display:none; } }
+  .side { background:#fff; border-right:1px solid var(--s-line); padding:10px 8px; }
+  .side .grp { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--s-muted); margin:12px 8px 4px; }
+  .side a { display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-radius:7px; color:var(--s-text); text-decoration:none; font-size:13.5px; cursor:pointer; }
+  .side a:hover { background:var(--s-brand2); }
+  .side a.on { background:var(--s-brand); color:#fff; }
+  .side a .ct { font-size:11px; background:var(--s-redbg); color:var(--s-red); border-radius:999px; padding:0 7px; font-weight:700; }
+  .side a.on .ct { background:#fff; }
+  .screen { padding:18px 20px; display:none; min-width:0; }
+  .screen.on { display:block; }
+  .screen h4 { margin:0 0 2px; font-size:19px; }
+  .screen .sub { color:var(--s-muted); margin:0 0 14px; font-size:13px; }
+  .s-card { background:var(--s-panel); border:1px solid var(--s-line); border-radius:10px; padding:14px; margin:0 0 12px; overflow-x:auto; }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-bottom:12px; }
+  .kpi { background:#fff; border:1px solid var(--s-line); border-radius:10px; padding:12px; }
+  .kpi .v { font-size:24px; font-weight:700; } .kpi .l { color:var(--s-muted); font-size:12.5px; }
+  .kpi.alert { border-color: var(--s-red); } .kpi.alert .v { color: var(--s-red); }
+  .mock table { font-size:13.5px; }
+  .mock th, .mock td { border-bottom:1px solid var(--s-line); padding:8px 9px; }
+  .mock th { color:var(--s-muted); font-weight:600; background:#faf8f5; }
+  .mock tr.self td { color:#9b9285; background:#f7f5f1; }
+  .pill { display:inline-block; font-size:11.5px; border-radius:999px; padding:1px 8px; font-weight:600; white-space:nowrap; }
+  .p-red { background:var(--s-redbg); color:var(--s-red); } .p-amber { background:var(--s-amberbg); color:var(--s-amber); }
+  .p-green { background:var(--s-brand2); color:var(--s-brand); } .p-blue { background:var(--s-bluebg); color:var(--s-blue); } .p-grey { background:#eeeae4; color:#5d554a; }
+  .p-purple { background:#efe6f7; color:#5b2a86; }
+  .btn { display:inline-block; font:inherit; font-size:13px; font-weight:600; padding:5px 11px; border-radius:7px; border:1px solid var(--s-line); background:#fff; color:var(--s-text); cursor:pointer; margin:2px 4px 2px 0; }
+  .btn.pri { background:var(--s-brand); color:#fff; border-color:var(--s-brand); }
+  .btn.dan { background:var(--s-red); color:#fff; border-color:var(--s-red); }
+  .btn[disabled] { opacity:.45; cursor:not-allowed; }
+  td .btn { font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:6px; margin:1px 3px 1px 0; }
+  .fld { display:block; margin:8px 0; font-size:13px; color:var(--s-muted); }
+  .fld input, .fld textarea { display:block; width:100%; margin-top:3px; font:inherit; font-size:14px; color:var(--s-text); padding:7px 9px; border:1px solid var(--s-line); border-radius:7px; background:#fff; }
+  .note { font-size:12.5px; color:var(--s-muted); }
+  .flash { border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
+  .flash.amb { background:var(--s-amberbg); color:var(--s-amber); }
+  .num { text-align:right; font-variant-numeric: tabular-nums; }
+  .phone { max-width:360px; margin:0 auto; background:#fff; color:var(--s-text); border-radius:22px; border:8px solid #000; padding:16px; font-size:14px; }
+  .phone h5 { margin:0 0 8px; font-size:16px; }
+  .bal { display:flex; gap:10px; margin:8px 0 12px; } .bal div { flex:1; background:var(--s-brand2); border-radius:10px; padding:10px; } .bal b { display:block; font-size:20px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Phase 9 — Payments (behind the interface)</h1>
+<p class="muted">Plan for owner review · branch <code>team/phase-9</code> from <code>team/phase-8</code> 9283f63 · 2026-11-12 · authoritative task list: <code>.claude/state/phase-9/plan.md</code>. All names, numbers and amounts below are fake.</p>
+
+<div class="card">
+  <h3 style="margin-top:0">In one paragraph</h3>
+  <p>Users can buy points and cash them out, through a <b>PaymentGateway</b> interface with only a <b>FakeGateway</b> behind it (no real money until the legal review and provider onboarding — golden rule 11). Points are credited only when a <b>signed provider webhook</b> arrives, which is stored before anything else happens. A cash-out moves points into <code>pending_cash_out</code>; a queue job checks the cash-out freeze <b>under the wallet lock</b>, sends the payout, and completes it — or, on failure, keeps the points pending for staff to retry the same day and refunds them automatically after 24 hours. Staff get <b>retry / refund</b>, the <b>fast cash-in → cash-out</b> fraud rule and a <b>settlement comparison</b>. No new packages.</p>
+  <p><span class="badge b-a">9a</span> tasks 1–11: gateway, wallet API, cash-in, webhook, cash-out, payout job, 90-day re-verify. &nbsp; <span class="badge b-b">9b</span> tasks 12–16: console retry/refund, fast cash-out rule, settlement, live/fake states. <span class="rec">Recommended: split like Phase 8 (Q1).</span></p>
+</div>
+
+<h2>Plan at a glance (16 tasks, one commit each, tests first)</h2>
+<div class="card wrap">
+<table>
+<tr><th>#</th><th>Task</th><th>Half</th><th>Main risk covered by tests</th></tr>
+<tr><td>1</td><td>Decision record 0009, enums (<code>held</code>, <code>payout_refund</code>, <code>payouts.manage</code>), exceptions, new settings, payments config</td><td><span class="badge b-a">9a</span></td><td>settings cross-field rules</td></tr>
+<tr><td>2</td><td><code>PaymentGateway</code> interface + <code>FakeGateway</code> + fake checkout page + signed fake webhook</td><td><span class="badge b-a">9a</span></td><td>signature checks, fake never in production</td></tr>
+<tr><td>3</td><td>Schema additions (payout account ulid, one default per user, request keys, expiry, attempts)</td><td><span class="badge b-a">9a</span></td><td>migration on existing rows</td></tr>
+<tr><td>4</td><td><code>GET /wallet</code>, <code>GET /wallet/history</code></td><td><span class="badge b-a">9a</span></td><td>only own data, every entry kind</td></tr>
+<tr><td>5</td><td>Payout accounts CRUD</td><td><span class="badge b-a">9a</span></td><td>numbers masked, name = verified legal name</td></tr>
+<tr><td>6</td><td>Cash-in create, poll, expire</td><td><span class="badge b-a">9a</span></td><td>no credit before webhook, limits, idempotency</td></tr>
+<tr><td>7</td><td>Webhook endpoint + cash-in credit</td><td><span class="badge b-a">9a</span></td><td>stored first, replay-safe, forged events</td></tr>
+<tr><td>8</td><td>Cash-out request</td><td><span class="badge b-a">9a</span></td><td>tier, freeze, limits, per-day race</td></tr>
+<tr><td>9</td><td>Payout job, payout events, failure, auto-refund, unfreeze releases held</td><td><span class="badge b-a">9a</span></td><td>freeze under wallet lock, never pay twice</td></tr>
+<tr><td>10</td><td>90-day idle re-verification (decision 0003 #4)</td><td><span class="badge b-a">9a</span></td><td>stamp once, cleared by a new approval</td></tr>
+<tr><td>11</td><td>Races, query plans, ledger auditor, lifecycle, privacy sweep, docs</td><td><span class="badge b-a">9a</span></td><td>end to end with <code>ledger:check</code></td></tr>
+<tr><td>12</td><td>Console: retry and refund a payout</td><td><span class="badge b-b">9b</span></td><td>retry vs retry, refund vs paid event</td></tr>
+<tr><td>13</td><td>Fast cash-in → cash-out rule (held + flag), optional cross-staff split flag</td><td><span class="badge b-b">9b</span></td><td>hold, clear pays, freeze keeps held</td></tr>
+<tr><td>14</td><td>Settlement comparison page + daily mismatch mail</td><td><span class="badge b-b">9b</span></td><td>Manila day boundaries</td></tr>
+<tr><td>15</td><td>Console live / fake badge, dashboard counts, queues</td><td><span class="badge b-b">9b</span></td><td>moderator sees no money props</td></tr>
+<tr><td>16</td><td>9b sweeps and docs</td><td><span class="badge b-b">9b</span></td><td>route matrix, privacy, lifecycle</td></tr>
+</table>
+</div>
+
+<h2>Cash-in flow: checkout → webhook → credit</h2>
+<div class="svgwrap">
+<svg viewBox="0 0 1100 560" width="1100" height="560" role="img" aria-label="Cash-in sequence diagram">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d6b46a"/></marker>
+        <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7fb98a"/></marker></defs>
+  <g font-size="13" fill="#ece4d6">
+    <rect x="40" y="14" width="150" height="34" rx="7" fill="#1d1a16" stroke="#3a332a"/><text x="115" y="36" text-anchor="middle">Flutter app</text>
+    <rect x="300" y="14" width="190" height="34" rx="7" fill="#1d1a16" stroke="#3a332a"/><text x="395" y="36" text-anchor="middle">API (CashInService)</text>
+    <rect x="600" y="14" width="190" height="34" rx="7" fill="#1d1a16" stroke="#3a332a"/><text x="695" y="36" text-anchor="middle">Fake provider</text>
+    <rect x="880" y="14" width="190" height="34" rx="7" fill="#1d1a16" stroke="#3a332a"/><text x="975" y="36" text-anchor="middle">MySQL + queue</text>
+  </g>
+  <g stroke="#3a332a" stroke-dasharray="4 4"><line x1="115" y1="48" x2="115" y2="550"/><line x1="395" y1="48" x2="395" y2="550"/><line x1="695" y1="48" x2="695" y2="550"/><line x1="975" y1="48" x2="975" y2="550"/></g>
+  <g font-size="12" fill="#ece4d6" stroke-width="1.6">
+    <line x1="115" y1="80" x2="390" y2="80" stroke="#d6b46a" marker-end="url(#ar)"/><text x="125" y="74">1 POST /wallet/cash-ins {points:500, channel:gcash} + Idempotency-Key</text>
+    <line x1="395" y1="112" x2="970" y2="112" stroke="#d6b46a" marker-end="url(#ar)"/><text x="405" y="106">2 lock user · limits · insert cash_in "pending" · COMMIT</text>
+    <line x1="395" y1="144" x2="690" y2="144" stroke="#d6b46a" marker-end="url(#ar)"/><text x="405" y="138">3 createCheckout (no DB lock held)</text>
+    <line x1="695" y1="170" x2="400" y2="170" stroke="#d6b46a" marker-end="url(#ar)"/><text x="470" y="164">ref, checkout_url, ₱512.50 charged</text>
+    <line x1="395" y1="196" x2="120" y2="196" stroke="#d6b46a" marker-end="url(#ar)"/><text x="160" y="190">4 201 {status:pending, checkout_url}</text>
+    <line x1="115" y1="228" x2="690" y2="228" stroke="#d6b46a" marker-end="url(#ar)"/><text x="160" y="222">5 user opens checkout page, taps "Pay (fake)"</text>
+    <line x1="695" y1="262" x2="400" y2="262" stroke="#7fb98a" marker-end="url(#ar)"/><text x="420" y="256">6 POST /webhooks/fake  Fake-Signature: t=…,v1=…</text>
+    <line x1="395" y1="296" x2="970" y2="296" stroke="#d6b46a" marker-end="url(#ar)"/><text x="405" y="290">7 verify signature → INSERT payment_webhooks (raw payload) · COMMIT</text>
+    <line x1="395" y1="322" x2="690" y2="322" stroke="#7fb98a" marker-end="url(#ag)"/><text x="470" y="316">200 {received:true}</text>
+    <rect x="720" y="340" width="370" height="128" rx="8" fill="#1d1a16" stroke="#7fb98a"/>
+    <text x="732" y="362" fill="#7fb98a">8 ProcessPaymentWebhook — ONE transaction</text>
+    <text x="732" y="384">lock webhook row (skip if processed)</text>
+    <text x="732" y="404">lock cash_in by ref · amount must equal charged</text>
+    <text x="732" y="424">status → paid · WalletService::creditCashIn</text>
+    <text x="732" y="444">webhook processed_at = now · COMMIT</text>
+    <text x="732" y="462" fill="#a89c88">after commit: push "cash_in_paid"</text>
+    <line x1="395" y1="500" x2="120" y2="500" stroke="#d6b46a" marker-end="url(#ar)"/><text x="140" y="494">9 app polls GET /wallet/cash-ins/{ulid} → paid; balance +500</text>
+    <text x="40" y="540" fill="#e0a85a">The app's return URL after checkout credits nothing. Same event twice = no-op. Forged/unsigned = 401, kept for audit under its own id.</text>
+  </g>
+</svg>
+</div>
+
+<h2>Cash-out flow: request → hold → payout job → complete / fail / refund</h2>
+<div class="svgwrap">
+<svg viewBox="0 0 1100 470" width="1100" height="470" role="img" aria-label="Cash-out state machine">
+  <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d6b46a"/></marker></defs>
+  <g font-size="13" fill="#ece4d6">
+    <rect x="20" y="180" width="170" height="70" rx="10" fill="#1d1a16" stroke="#d6b46a"/><text x="105" y="208" text-anchor="middle" font-weight="700">requested</text><text x="105" y="228" text-anchor="middle" font-size="11" fill="#a89c88">points: available → pending</text>
+    <rect x="300" y="40" width="170" height="70" rx="10" fill="#1d1a16" stroke="#e0a85a"/><text x="385" y="68" text-anchor="middle" font-weight="700">held</text><text x="385" y="88" text-anchor="middle" font-size="11" fill="#a89c88">frozen · fraud review</text>
+    <rect x="300" y="180" width="170" height="70" rx="10" fill="#1d1a16" stroke="#8fb3e0"/><text x="385" y="208" text-anchor="middle" font-weight="700">processing</text><text x="385" y="228" text-anchor="middle" font-size="11" fill="#a89c88">sent to provider</text>
+    <rect x="620" y="110" width="170" height="70" rx="10" fill="#1d1a16" stroke="#7fb98a"/><text x="705" y="138" text-anchor="middle" font-weight="700">paid</text><text x="705" y="158" text-anchor="middle" font-size="11" fill="#a89c88">completeCashOut</text>
+    <rect x="620" y="290" width="170" height="70" rx="10" fill="#1d1a16" stroke="#e07a6a"/><text x="705" y="318" text-anchor="middle" font-weight="700">failed</text><text x="705" y="338" text-anchor="middle" font-size="11" fill="#a89c88">points still pending</text>
+    <rect x="900" y="290" width="170" height="70" rx="10" fill="#1d1a16" stroke="#a89c88"/><text x="985" y="318" text-anchor="middle" font-weight="700">reversed</text><text x="985" y="338" text-anchor="middle" font-size="11" fill="#a89c88">reverseCashOut · "refunded"</text>
+  </g>
+  <g font-size="11.5" fill="#ece4d6" stroke="#d6b46a" stroke-width="1.5" fill-opacity="1">
+    <line x1="190" y1="215" x2="296" y2="215" marker-end="url(#a2)"/><text x="196" y="207" stroke="none">job claim: wallet lock,</text><text x="196" y="235" stroke="none">not frozen</text>
+    <line x1="160" y1="180" x2="300" y2="90" marker-end="url(#a2)"/><text x="120" y="120" stroke="none">frozen at claim /</text><text x="120" y="135" stroke="none">fast cash-out hit</text>
+    <path d="M330 110 C 300 150, 230 160, 190 190" fill="none" marker-end="url(#a2)"/><text x="205" y="160" stroke="none" fill="#7fb98a">unfreeze / flag cleared</text>
+    <line x1="470" y1="200" x2="616" y2="150" marker-end="url(#a2)"/><text x="490" y="160" stroke="none">payout.paid event</text>
+    <line x1="470" y1="235" x2="616" y2="315" marker-end="url(#a2)"/><text x="480" y="300" stroke="none">definite failure</text>
+    <path d="M440 250 C 470 300, 420 300, 400 252" fill="none" marker-end="url(#a2)"/><text x="350" y="300" stroke="none">unknown outcome:</text><text x="350" y="315" stroke="none">resend, SAME key</text>
+    <line x1="790" y1="325" x2="896" y2="325" marker-end="url(#a2)"/><text x="796" y="317" stroke="none">staff refund /</text><text x="796" y="345" stroke="none">auto after 24 h</text>
+    <path d="M640 360 C 560 430, 150 430, 105 252" fill="none" marker-end="url(#a2)"/><text x="300" y="420" stroke="none">staff retry (new key, max 3) — 9b</text>
+    <line x1="705" y1="290" x2="705" y2="184" marker-end="url(#a2)"/><text x="712" y="240" stroke="none">late payout.paid</text>
+    <path d="M470 60 C 700 20, 960 120, 985 286" fill="none" marker-end="url(#a2)"/><text x="760" y="60" stroke="none">staff refund (held)</text>
+  </g>
+  <text x="20" y="455" font-size="12" fill="#e0a85a">A cash-out settles once: paid and reversed share one ledger key, so a refunded cash-out can never also be paid by us. An unknown outcome is never auto-refunded.</text>
+</svg>
+</div>
+
+<h2>API endpoints</h2>
+<div class="card wrap">
+<table>
+<tr><th>Method</th><th>Path (<code>/api/v1</code>)</th><th>Who</th><th>Limit</th><th>Errors</th></tr>
+<tr><td>GET</td><td><code>wallet</code></td><td>signed in</td><td>60/min</td><td>—</td></tr>
+<tr><td>GET</td><td><code>wallet/history</code></td><td>signed in</td><td>60/min</td><td>—</td></tr>
+<tr><td>POST</td><td><code>wallet/cash-ins</code></td><td>tier ≥ 1, active</td><td>10/h</td><td>422, 403 <code>TIER_TOO_LOW</code>, 409 <code>LIMIT_REACHED</code>, 409 <code>IDEMPOTENCY_CONFLICT</code>, 502 <code>PAYMENT_PROVIDER_UNAVAILABLE</code>, 503 <code>PAYMENTS_NOT_LIVE</code></td></tr>
+<tr><td>GET</td><td><code>wallet/cash-ins/{ulid}</code></td><td>owner</td><td>60/min</td><td>404</td></tr>
+<tr><td>POST</td><td><code>wallet/cash-outs</code></td><td>tier 2, active</td><td>5/h</td><td>422, 403 <code>TIER_TOO_LOW</code> / <code>REVERIFY_REQUIRED</code>, 409 <code>INSUFFICIENT_POINTS</code> / <code>CASH_OUT_FROZEN</code> / <code>LIMIT_REACHED</code> / <code>PAYOUT_ACCOUNT_COOLING_DOWN</code> / <code>IDEMPOTENCY_CONFLICT</code>, 503</td></tr>
+<tr><td>GET</td><td><code>wallet/cash-outs/{ulid}</code></td><td>owner</td><td>60/min</td><td>404</td></tr>
+<tr><td>GET</td><td><code>wallet/payout-accounts</code></td><td>signed in</td><td>60/min</td><td>—</td></tr>
+<tr><td>POST</td><td><code>wallet/payout-accounts</code></td><td>tier 2, active</td><td>10/day</td><td>422 duplicate/format, 403, 409 <code>LIMIT_REACHED</code> (3)</td></tr>
+<tr><td>PATCH</td><td><code>wallet/payout-accounts/{ulid}</code></td><td>owner</td><td>10/day</td><td>404 (only <code>is_default: true</code>)</td></tr>
+<tr><td>DELETE</td><td><code>wallet/payout-accounts/{ulid}</code></td><td>owner</td><td>10/day</td><td>404</td></tr>
+<tr><td>POST</td><td><code>webhooks/{provider}</code></td><td>provider signature</td><td>300/min/IP</td><td>401 <code>INVALID_SIGNATURE</code>, 400 <code>INVALID_PAYLOAD</code>, 404, 413</td></tr>
+</table>
+<p class="muted">Fake gateway pages (<code>/fake-gateway/checkout/{ref}</code>, signed URL) exist only in local, testing and staging. Every POST that moves money requires <code>Idempotency-Key</code> (8–64 letters, digits, <code>-</code>, <code>_</code>): same key + same body → 200 with the original record.</p>
+</div>
+
+<div class="grid2">
+<div class="card">
+<h3 style="margin-top:0">GET /wallet</h3>
+<pre>{"data": {
+  "available": 1250, "locked": 300, "pending_cash_out": 0,
+  "payments_live": true,
+  "cash_in":  {"allowed": true, "blocked_reason": null,
+               "min": 50, "max": 10000, "left_today": 20000},
+  "cash_out": {"allowed": true, "blocked_reason": null,
+               "min": 100, "max": 10000, "fee": 15, "left_today": 1}
+}}</pre>
+<p class="muted"><code>blocked_reason</code>: payments_not_live, tier_too_low, suspended, under_review (frozen), reverify_required, limit_reached, no_payout_account.</p>
+</div>
+<div class="card">
+<h3 style="margin-top:0">GET /wallet/history (one item per ledger group)</h3>
+<pre>{"data": [{
+  "group_ulid": "01JCA7Q4M2R8T0V2X4Z6B8D0F2",
+  "kind": "task_paid", "amount": 475,
+  "buckets": {"available": 475, "locked": 0, "pending_cash_out": 0},
+  "task": {"ulid": "01JC9P2K…", "title": "Linis ng bakuran sa Bantayan"},
+  "cash_in": null, "cash_out": null,
+  "created_at": "2026-11-12T03:10:00Z"
+}], "links": {"next": "…?cursor=…"}}</pre>
+<p class="muted">Kinds: cash_in, task_posted, task_paid, task_settled, task_refunded, fee, cash_out_requested, cash_out_paid, cash_out_refunded, adjustment (no staff name or reason, Q15).</p>
+</div>
+<div class="card">
+<h3 style="margin-top:0">POST /wallet/cash-ins</h3>
+<pre>Idempotency-Key: 7d1e2b9c-buy-500
+{"points": 500, "channel": "gcash"}
+
+201 {"data": {
+  "ulid": "01JCB2H6N8Q0S2U4W6Y8A0C2E4",
+  "points": 500, "channel": "gcash", "provider": "fake",
+  "amount_charged_centavos": 51250,
+  "status": "pending",
+  "checkout_url": "https://staging.example/fake-gateway/checkout/fake_chk_01JCB2…?signature=…",
+  "expires_at": "2026-11-12T04:10:00Z",
+  "paid_at": null, "created_at": "2026-11-12T03:10:00Z"}}</pre>
+</div>
+<div class="card">
+<h3 style="margin-top:0">POST /wallet/cash-outs</h3>
+<pre>Idempotency-Key: c0-2026-11-12-joy
+{"points": 1000, "payout_account": "01JCC4K8P0R2T4V6X8Z0B2D4F6"}
+
+201 {"data": {
+  "ulid": "01JCD1M3P5R7T9V1X3Z5B7D9F1",
+  "points": 1000, "fee": 15, "net_amount": 985,
+  "channel": "gcash", "account_number_masked": "•••• 4567",
+  "status": "requested", "failure_reason": null,
+  "paid_at": null, "created_at": "2026-11-12T05:00:00Z"}}
+
+409 {"message": "This payout account can be used from 13 Nov, 11:00 AM.",
+     "code": "PAYOUT_ACCOUNT_COOLING_DOWN",
+     "errors": {"available_at": "2026-11-13T03:00:00Z"}}</pre>
+<p class="muted">Statuses the app sees: requested, processing, paid, failed, refunded. <code>held</code> shows as processing.</p>
+</div>
+<div class="card">
+<h3 style="margin-top:0">Payout accounts</h3>
+<pre>POST {"channel": "maya", "account_number": "09171234567"}
+
+201 {"data": {
+  "ulid": "01JCC4K8P0R2T4V6X8Z0B2D4F6",
+  "channel": "maya", "account_number_masked": "•••• 4567",
+  "is_default": true,
+  "usable_from": "2026-11-13T03:00:00Z",
+  "created_at": "2026-11-12T03:00:00Z"}}</pre>
+<p class="muted">The account name is always the ID-verified legal name, set by the server and never returned. Max 3 accounts; adding one sends a push.</p>
+</div>
+<div class="card">
+<h3 style="margin-top:0">POST /webhooks/fake</h3>
+<pre>Fake-Signature: t=1762916400,v1=9c4f…e21a
+{"id": "evt_fake_01JCE3…", "type": "checkout.paid",
+ "created": 1762916400,
+ "data": {"ref": "fake_chk_01JCB2…",
+          "amount_centavos": 51250, "channel": "gcash"}}
+
+200 {"received": true}          ← also for a duplicate
+401 {"message": "Invalid signature.", "code": "INVALID_SIGNATURE", "errors": {}}</pre>
+<p class="muted">Signature = HMAC-SHA256(secret, t + "." + raw body), 5-minute window. Event types: checkout.paid / failed / expired, payout.paid / failed.</p>
+</div>
+</div>
+
+<h2>App screens this enables (for the Flutter developer)</h2>
+<div class="grid2">
+<div class="phone">
+  <h5>Wallet</h5>
+  <div class="bal"><div>Available<b>₱1,250</b></div><div>In escrow<b>₱300</b></div></div>
+  <button class="btn pri">Buy points</button> <button class="btn">Cash out</button>
+  <p class="note" style="margin-top:12px">History</p>
+  <table><tr><td>Payment · Linis ng bakuran sa Bantayan</td><td class="num" style="color:#1f5a3a">+475</td></tr>
+  <tr><td>Bought points (GCash)</td><td class="num" style="color:#1f5a3a">+500</td></tr>
+  <tr><td>Posted · Hatid gulay sa Piapi</td><td class="num">−300</td></tr>
+  <tr><td>Cash-out to Maya •••• 4567 · paid</td><td class="num">−1,000</td></tr></table>
+</div>
+<div class="phone">
+  <h5>Cash out</h5>
+  <label class="fld">Amount<input value="1000"></label>
+  <p class="note">Fee ₱15 · you receive <b>₱985</b> · 1 cash-out left today</p>
+  <label class="fld">To<input value="Maya •••• 4567 (in your verified name)"></label>
+  <button class="btn pri">Request cash-out</button>
+  <p class="note">New accounts can be used 24 hours after adding them.</p>
+</div>
+</div>
+
+<h2>Console mockups (9b)</h2>
+<div class="mock">
+  <div class="mock-top"><span class="brand">Bayanihan Console</span><span class="sp"></span><span class="who">Rhea Alcala · admin</span></div>
+  <div class="fakebar">FAKE PROVIDER — test money only (staging)</div>
+  <div class="mock-body">
+    <nav class="side">
+      <div class="grp">Queues</div>
+      <a data-s="dash">Dashboard</a>
+      <a data-s="failed" class="on">Failed payouts <span class="ct">3</span></a>
+      <a data-s="fraud">Fraud flags <span class="ct">2</span></a>
+      <div class="grp">Money</div>
+      <a data-s="cashouts">Cash-outs</a>
+      <a data-s="settle">Settlement <span class="ct">1</span></a>
+    </nav>
+
+    <section class="screen" id="s-dash">
+      <h4>Dashboard</h4><p class="sub">Thursday 12 Nov 2026, Manila</p>
+      <div class="kpis">
+        <div class="kpi"><div class="v">₱18,400</div><div class="l">Cash-ins today (23) <span class="pill p-purple">fake</span></div></div>
+        <div class="kpi"><div class="v">₱9,850</div><div class="l">Cash-outs paid today (11) <span class="pill p-purple">fake</span></div></div>
+        <div class="kpi alert"><div class="v">3</div><div class="l">Failed / held payouts · oldest 6 h</div></div>
+        <div class="kpi"><div class="v">2</div><div class="l">Fraud flags · 1 fast cash-out</div></div>
+      </div>
+      <p class="note">When <code>PAYMENTS_LIVE</code> is false the money cards still show 0 and "Payments not live" (unchanged).</p>
+    </section>
+
+    <section class="screen on" id="s-failed">
+      <h4>Failed payouts</h4><p class="sub">Oldest first · same-day target · refunded automatically 24 h after a definite failure</p>
+      <div class="flash amb">Retry needs your password if you haven't confirmed it in the last 15 minutes.</div>
+      <div class="s-card">
+      <table>
+        <tr><th>User</th><th class="num">Points</th><th class="num">Net</th><th>To</th><th>Status</th><th>Since</th><th></th></tr>
+        <tr><td>Joy V. (Bantayan)</td><td class="num">1,000</td><td class="num">985</td><td>GCash •••• 0000</td><td><span class="pill p-red">failed · account_invalid</span><br><span class="note">retries 1 of 3 · auto-refund in 18 h</span></td><td>6 h</td><td><button class="btn pri">Retry</button><button class="btn dan">Refund</button></td></tr>
+        <tr><td>Ramon T. (Daro)</td><td class="num">2,400</td><td class="num">2,385</td><td>Maya •••• 1111</td><td><span class="pill p-amber">processing · outcome unknown</span><br><span class="note">check with the provider before acting</span></td><td>2 h</td><td><button class="btn">Resend (same key)</button><button class="btn dan" disabled title="May already be paid">Refund</button></td></tr>
+        <tr><td>Liza C. (Piapi)</td><td class="num">600</td><td class="num">585</td><td>GCash •••• 8812</td><td><span class="pill p-blue">held · frozen</span><br><span class="note">unfreeze on the user page to release</span></td><td>1 h</td><td><button class="btn" disabled>Retry</button><button class="btn dan">Refund</button></td></tr>
+        <tr class="self"><td>Nonoy A. (Calindagan)</td><td class="num">500</td><td class="num">485</td><td>GCash •••• 3301</td><td><span class="pill p-red">failed</span></td><td>3 h</td><td class="note">Your own account — another staff member must act</td></tr>
+      </table>
+      </div>
+      <div class="s-card" style="max-width:440px">
+        <b>Refund ₱1,000 to Joy V.?</b>
+        <p class="note">Points go back to her available balance and she gets a push. The payout can't be retried after this.</p>
+        <label class="fld">Reason (required)<textarea>GCash number does not exist; user will add a new account.</textarea></label>
+        <button class="btn dan">Refund</button><button class="btn">Cancel</button>
+      </div>
+    </section>
+
+    <section class="screen" id="s-fraud">
+      <h4>Fraud flags</h4><p class="sub">Open flags, oldest first · 48-hour target</p>
+      <div class="s-card">
+      <table>
+        <tr><th>Kind</th><th>Users</th><th>What was found</th><th>Opened</th><th></th></tr>
+        <tr><td><span class="pill p-amber">fast cash-out</span></td><td>Marco D. (Taclobo)<br><span class="note">cash-out frozen: no</span></td><td>Cash-in ₱3,000 GCash at 09:12 → cash-out ₱2,900 to Maya •••• 7720 at 10:05 (53 min), no task worked since.<br><b>Cash-out held</b> until reviewed.</td><td>2 h ago</td><td><button class="btn pri">Clear &amp; pay</button><button class="btn dan">Freeze cash-out</button><button class="btn">Open user</button></td></tr>
+        <tr><td><span class="pill p-grey">pair trading</span></td><td>Ana R. · Ben L.</td><td>3 tasks together in 30 days</td><td>1 day ago</td><td><button class="btn">Clear</button><button class="btn dan">Freeze cash-out</button></td></tr>
+      </table>
+      </div>
+      <p class="note">If Q14 is accepted, a third kind "split adjustment" appears: two staff each adjusting the same user under the ₱1,000 limit within 24 h. Detection only.</p>
+    </section>
+
+    <section class="screen" id="s-cashouts">
+      <h4>Cash-outs</h4><p class="sub">Newest first · account numbers are always masked</p>
+      <div class="s-card">
+      <table>
+        <tr><th>Requested</th><th>User</th><th class="num">Points</th><th class="num">Fee</th><th>To</th><th>Status</th></tr>
+        <tr><td>12 Nov 13:05</td><td>Marco D.</td><td class="num">2,900</td><td class="num">15</td><td>Maya •••• 7720</td><td><span class="pill p-blue">held · review</span></td></tr>
+        <tr><td>12 Nov 11:40</td><td>Grace P.</td><td class="num">750</td><td class="num">15</td><td>GCash •••• 4567</td><td><span class="pill p-green">paid 11:41</span></td></tr>
+        <tr><td>12 Nov 09:02</td><td>Joy V.</td><td class="num">1,000</td><td class="num">15</td><td>GCash •••• 0000</td><td><span class="pill p-red">failed</span></td></tr>
+        <tr><td>11 Nov 16:20</td><td>Elmer S.</td><td class="num">400</td><td class="num">15</td><td>GCash •••• 9034</td><td><span class="pill p-grey">refunded</span></td></tr>
+      </table>
+      </div>
+    </section>
+
+    <section class="screen" id="s-settle">
+      <h4>Settlement — Wed 11 Nov 2026</h4><p class="sub">Our records vs the provider's settlement report, Manila day</p>
+      <div class="s-card">
+      <table>
+        <tr><th></th><th class="num">Ours</th><th class="num">Provider</th><th class="num">Difference</th></tr>
+        <tr><td>Cash-ins (count)</td><td class="num">19</td><td class="num">19</td><td class="num">0</td></tr>
+        <tr><td>Cash-ins gross (₱)</td><td class="num">14,350.00</td><td class="num">14,350.00</td><td class="num">0</td></tr>
+        <tr><td>Payouts (count)</td><td class="num">9</td><td class="num">8</td><td class="num" style="color:var(--s-red)">−1</td></tr>
+        <tr><td>Payouts net (₱)</td><td class="num">7,865.00</td><td class="num">7,480.00</td><td class="num" style="color:var(--s-red)">−385.00</td></tr>
+      </table>
+      </div>
+      <div class="s-card">
+        <b>Mismatches</b>
+        <table><tr><th>Ref</th><th>Kind</th><th>Problem</th><th class="num">Ours</th><th class="num">Provider</th></tr>
+        <tr><td><code>fake_po_01JC8Z…</code></td><td>payout</td><td><span class="pill p-red">missing on provider</span></td><td class="num">385.00</td><td class="num">—</td></tr></table>
+        <b style="display:block;margin-top:12px">Webhook problems</b>
+        <table><tr><th>Received</th><th>Type</th><th>Ref</th><th>Problem</th></tr>
+        <tr><td>11 Nov 14:22</td><td>checkout.paid</td><td><code>fake_chk_01JC7…</code></td><td><span class="pill p-amber">amount_mismatch</span> 51,250 expected, 51,200 received — not credited</td></tr></table>
+      </div>
+      <p class="note">Owners and admins get one e-mail at 07:00 Manila only when a day has a mismatch or a webhook problem.</p>
+    </section>
+  </div>
+</div>
+
+<h2>Open questions — each with the default the plan assumes</h2>
+<ol class="qlist">
+<li class="card q"><b>Q1 Split.</b> Run 9a (tasks 1–11) then 9b (12–16), each with its own review loop? <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q2 Provider-neutral events.</b> The interface maps provider events to checkout.paid/failed/expired and payout.paid/failed; a real driver translates. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q3 What "payments live" means.</b> Off: buying points and cashing out answer "Payments not live" (503); reading the wallet, payout accounts and webhooks keep working. On: open. It stays a deploy setting, and production refuses to start with "live" plus the fake provider — so production stays off until a real provider is wired. Staging runs live + fake. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q4 Money limits.</b> Cash-in ₱50–₱10,000 each, ₱20,000 per day, at most 3 unpaid checkouts; cash-out up to ₱10,000 each. All owner-editable; to confirm with the lawyer. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q5 Who can buy points.</b> Tier 1 and up. Spec §2 already says tier 0 (phone verified only) can't post or apply — tier 1 just means a completed profile (name, photo, barangay, bio) — so points bought at tier 0 couldn't be spent. <span class="rec">Default: tier ≥ 1.</span></li>
+<li class="card q"><b>Q6 "One cash-out per day".</b> Manila calendar day; a cash-out refunded after a failed payout doesn't count. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q7 Fast cash-in → cash-out.</b> Checked when the cash-out is requested (a daily job would only notice after the money left): points bought within 24 h before, and no task worked since → the cash-out is held and a flag opens; clearing the flag pays it, freezing keeps it held. The user just sees "processing". <span class="rec">Default: hold at request.</span></li>
+<li class="card q"><b>Q8 Failed payouts.</b> On a definite failure the points stay set aside for staff to retry or refund the same day; if nobody acts within 24 h they go back to the user automatically. A payout whose outcome is unknown is never refunded automatically (it may have been paid) — staff resend it, which the provider treats as the same payout. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q9 New payout account safety.</b> A new GCash/Maya account can be used 24 h after it was added, adding one sends a push, the name is always the verified legal name, max 3 accounts. Guards against a recycled SIM taking over an account. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q10 Password again for money actions</b> (carried from 8b). Payout retry and refund ask for the password if not confirmed in the last 15 minutes. Also add it now to dispute rulings and cash-out freeze/unfreeze? <span class="rec">Default: yes to both.</span></li>
+<li class="card q"><b>Q11 Forged webhooks.</b> Unsigned/forged events are still kept for audit, but under their own id, so a forger can't "use up" a real event's id. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q12 Where the settlement report comes from.</b> A fifth gateway method that fetches the provider's daily report (the fake builds one from what it sent). Alternative: staff upload the provider's CSV every day. <span class="rec">Default: fifth method.</span></li>
+<li class="card q"><b>Q13 Payout numbers at rest.</b> Stored as typed (they are phone numbers, like <code>users.phone</code>), always masked when shown. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q14 Two staff splitting adjustments</b> (carried from 8b). Add a detection-only "split adjustment" fraud flag. (The separate 8b question on counting approved adjustments is unchanged and still yours.) <span class="rec">Default: yes, detection only.</span></li>
+<li class="card q"><b>Q15 History detail.</b> The user's history says "Adjustment" with the amount, not the staff member or reason. <span class="rec">Default: yes.</span></li>
+<li class="card q"><b>Q16 Suspended users.</b> Read-only, so no cash-out; staff can refund their held or failed payouts; their balance waits for reinstatement. <span class="rec">Default: yes.</span></li>
+</ol>
+
+<h2>Where the docs and the code disagree (flagged, not fixed silently)</h2>
+<div class="card wrap">
+<table>
+<tr><th>#</th><th>Docs say</th><th>Code / other doc says</th><th>Plan</th></tr>
+<tr><td>D1</td><td>Spec §6: the payout job "reverses the points if it fails"</td><td>§5.10 + BUILD_PLAN: staff retry failed payouts; a reversed cash-out can't be paid (one settle key)</td><td>Q8</td></tr>
+<tr><td>D2</td><td>Spec §6: fast cash-in → cash-out found by a daily job</td><td>Payouts leave within minutes</td><td>Q7</td></tr>
+<tr><td>D3</td><td>database.md: <code>payout_accounts</code> has no ulid</td><td>API routes must use ulids</td><td>new column</td></tr>
+<tr><td>D4</td><td>"One default per user"</td><td>not enforced by the schema</td><td>unique generated column</td></tr>
+<tr><td>D5</td><td>CLAUDE.md: money POSTs accept Idempotency-Key</td><td><code>cash_ins</code>/<code>cash_outs</code> have nowhere to store it</td><td><code>request_key</code> columns</td></tr>
+<tr><td>D6</td><td>Rejected webhooks kept + unique (provider, event_id)</td><td>a forged event could squat a real id</td><td>Q11</td></tr>
+<tr><td>D7</td><td>Cash-out statuses have no "stopped by freeze/review"</td><td>BUILD_PLAN: a freeze must stop the payout</td><td>new <code>held</code></td></tr>
+<tr><td>D8</td><td>No rule for a paid event after a cash-in expired/failed</td><td>—</td><td>paid wins (money was taken)</td></tr>
+<tr><td>D9</td><td>BUILD_PLAN: 4 gateway methods</td><td>settlement comparison needs the provider's report</td><td>Q12</td></tr>
+<tr><td>D10</td><td>Decision 0008: <code>payments_live</code> = console display only</td><td>Phase 9 also gates the API</td><td>Q3</td></tr>
+<tr><td>D11</td><td>Decision 0003: re-verify after 90 days idle before cash-out</td><td>not in spec; tier-2 users can't resubmit an ID today</td><td>task 10</td></tr>
+<tr><td>D12</td><td>Spec §5.8: "pending → paid or failed"</td><td>database.md: requested/processing/paid/failed/reversed</td><td>app sees requested/processing/paid/failed/refunded</td></tr>
+<tr><td>D13</td><td>Spec: no tier for cash-in, "daily limits" in risks</td><td>no max or daily cap in settings</td><td>Q4, Q5</td></tr>
+<tr><td>D14</td><td>Account name "must match legal_name"</td><td>the API never returns legal_name</td><td>server sets it, never returned</td></tr>
+<tr><td>D15</td><td>database.md: cash-out fee "15"</td><td>owner-editable <code>fees.cash_out_fee</code></td><td>read from the setting, stored per row</td></tr>
+<tr><td>D16</td><td>Webhook payload stored forever</td><td>may contain payer names/numbers</td><td>never shown; retention in Phase 10</td></tr>
+</table>
+</div>
+
+<h2>Guardrails the build keeps</h2>
+<div class="grid2">
+<div class="card"><h3 style="margin-top:0">Money</h3><ul>
+<li>Only <code>WalletService</code> moves points; status flips commit in the same transaction as the credit / completion / refund.</li>
+<li>Credit only from a verified webhook stored first — the fake page sends a real signed webhook through the same endpoint.</li>
+<li>Idempotent at three levels: API key, ledger key, provider key (changes only after a definite failure).</li>
+<li>No network call while a database lock is held.</li>
+<li>Every money test: group sums to zero (or the exact boundary amount), retry is a no-op, <code>ledger:check</code> balanced.</li>
+</ul></div>
+<div class="card"><h3 style="margin-top:0">Privacy and safety</h3><ul>
+<li>Account numbers only ever masked (<code>•••• 4567</code>); account name / legal name never in the API.</li>
+<li>Webhook payloads never shown; provider error text never sent to users.</li>
+<li>Fake provider refused outside local/testing/staging; its pages don't exist in production.</li>
+<li>Console actions: role, self-action rule, row locks, one audit row, password step-up.</li>
+</ul></div>
+</div>
+
+<p class="muted" style="margin-top:32px">Not in Phase 9: a real PayMongo or Xendit driver (after the legal review), closing an account with a balance, webhook payload retention (Phase 10).</p>
+</main>
+<script>
+  document.querySelectorAll('.side a').forEach(function (a) {
+    a.addEventListener('click', function () {
+      document.querySelectorAll('.side a').forEach(function (x) { x.classList.remove('on'); });
+      document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('on'); });
+      a.classList.add('on');
+      var s = document.getElementById('s-' + a.getAttribute('data-s'));
+      if (s) s.classList.add('on');
+    });
+  });
+</script>
+</body>
+</html>
