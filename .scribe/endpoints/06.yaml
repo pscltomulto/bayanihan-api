@@ -1,702 +1,140 @@
-name: Me
+name: Webhooks
 description: |-
 
-  The signed-in user's own profile.
+  Called by the payment provider, not by the app.
 endpoints:
   -
     custom: []
     httpMethods:
-      - GET
-    uri: api/v1/me
+      - POST
+    uri: 'api/v1/webhooks/{provider}'
     metadata:
       custom: []
-      groupName: Me
+      groupName: Webhooks
       groupDescription: |-
 
-        The signed-in user's own profile.
+        Called by the payment provider, not by the app.
       subgroup: ''
       subgroupDescription: ''
-      title: 'Show my profile'
+      title: 'Receive a provider event'
       description: |-
-        The signed-in user's profile, including the phone, tier, the fields still
-        missing for tier 1, skills and the latest ID check status. Suspended users
-        can read it and see the reason.
-      authenticated: true
+        Every request is stored before it is processed. A cash-in is paid only
+        from a verified checkout.paid event whose amount equals the amount
+        charged. A duplicate event, an event type that is not handled and a
+        processing error all answer 200; a failed event is retried later.
+        Bodies over 64 KB are refused and not stored.
+      authenticated: false
       deprecated: false
     headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
+      Fake-Signature: 't=1762916400,v1=5d0c9b1e2f…'
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
+    urlParameters:
+      provider:
+        custom: []
+        name: provider
+        description: 'The provider. Only fake has a driver so far, outside production.'
+        required: true
+        example: fake
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      provider: fake
     queryParameters: []
     cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
+    bodyParameters:
+      id:
+        custom: []
+        name: id
+        description: "The provider's event id."
+        required: true
+        example: evt_fake_01jce3t5v7x9z1b3d5f7h9k1m3
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      type:
+        custom: []
+        name: type
+        description: 'checkout.paid, checkout.failed, checkout.expired, payout.paid or payout.failed; other types are stored and ignored.'
+        required: true
+        example: checkout.paid
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      created:
+        custom: []
+        name: created
+        description: 'Unix time of the event.'
+        required: true
+        example: 1762916400
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      data:
+        custom: []
+        name: data
+        description: 'ref, amount_centavos and, for failures, failure_code.'
+        required: true
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      id: evt_fake_01jce3t5v7x9z1b3d5f7h9k1m3
+      type: checkout.paid
+      created: 1762916400
+      data: []
     fileParameters: []
     responses:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": {"status": "pending"}, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}'
+        content: '{"received": true}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 400
+        content: '{"message": "The webhook body could not be read.", "code": "INVALID_PAYLOAD", "errors": {}}'
         headers: []
         description: ''
       -
         custom: []
         status: 401
-        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        content: '{"message": "The webhook signature is not valid.", "code": "INVALID_SIGNATURE", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 413
+        content: '{"message": "Content Too Large", "code": "PAYLOAD_TOO_LARGE", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: api/v1/me/devices
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Register a push device'
-      description: |-
-        Registers or refreshes the FCM token for push notices. At most 5 devices
-        per user; a sixth replaces the one seen least recently. A token registered
-        to another account moves to this one. Signing out removes the device registered
-        with that token. Suspended users may register.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      fcm_token:
-        custom: []
-        name: fcm_token
-        description: 'The FCM registration token, at most 255 characters.'
-        required: true
-        example: 'fK3x9Qv2RzM:APA91bHq7Lw0Ys5Dt8Nc4Ue1Ia6Ob3Pd9Gf2Hj5Kl8Mn0Bv7Cx4Zs1'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      platform:
-        custom: []
-        name: platform
-        description: 'Only android for now.'
-        required: true
-        example: android
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      app_version:
-        custom: []
-        name: app_version
-        description: 'The app version, at most 16 characters.'
-        required: false
-        example: 1.0.3
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-    cleanBodyParameters:
-      fcm_token: 'fK3x9Qv2RzM:APA91bHq7Lw0Ys5Dt8Nc4Ue1Ia6Ob3Pd9Gf2Hj5Kl8Mn0Bv7Cx4Zs1'
-      platform: android
-      app_version: 1.0.3
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"platform": "android", "app_version": "1.0.3", "last_seen_at": "2026-10-23T05:12:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The platform field is required.", "code": "VALIDATION_FAILED", "errors": {"platform": ["The platform field is required."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/me/verification
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Show my ID check'
-      description: 'The latest ID check and its review outcome, or data null if none was submitted.'
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"status": "rejected", "submitted_at": "2026-10-22T05:12:00Z", "reject_reason": "blurry", "reviewed_at": "2026-10-23T01:30:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 200
-        content: '{"data": null}'
-        headers: []
-        description: 'Never submitted'
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/me/tasks
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'List my posted tasks'
-      description: |-
-        Every task I posted, newest first, in any status and moderation state
-        (held and hidden included), with status and moderation on each card.
-        status filters by group: open, active (assigned, in progress, proof
-        submitted or disputed), completed or cancelled.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters:
-      status:
-        custom: []
-        name: status
-        description: 'open, active, completed or cancelled.'
-        required: false
-        example: open
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      per_page:
-        custom: []
-        name: per_page
-        description: '1 to 50, default 20.'
-        required: false
-        example: 20
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      cursor:
-        custom: []
-        name: cursor
-        description: 'The next_cursor of the previous page.'
-        required: false
-        example: null
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: true
-        deprecated: false
-    cleanQueryParameters:
-      status: open
-      per_page: 20
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": true, "created_at": "2026-10-26T03:14:00Z", "status": "open", "moderation": "clean"}], "meta": {"next_cursor": null, "per_page": 20}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/me/jobs
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'List my jobs'
-      description: |-
-        Tasks where I am the accepted worker, newest first, with status on each
-        card. Tasks I only applied to are not listed. status filters by group:
-        active, completed or cancelled.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters:
-      status:
-        custom: []
-        name: status
-        description: 'active, completed or cancelled.'
-        required: false
-        example: active
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      per_page:
-        custom: []
-        name: per_page
-        description: '1 to 50, default 20.'
-        required: false
-        example: 20
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      cursor:
-        custom: []
-        name: cursor
-        description: 'The next_cursor of the previous page.'
-        required: false
-        example: null
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: true
-        deprecated: false
-    cleanQueryParameters:
-      status: active
-      per_page: 20
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 3, "applications_open": false, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z", "status": "assigned"}], "meta": {"next_cursor": null, "per_page": 20}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - PATCH
-    uri: api/v1/me
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: |-
-
-        The signed-in user's own profile.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Update my profile'
-      description: |-
-        Changes only the fields sent. When display_name, photo, barangay and bio
-        are all set, a tier 0 user becomes tier 1. A field that is already set
-        can't be blanked. Suspended users get 403.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      display_name:
-        custom: []
-        name: display_name
-        description: '2 to 40 characters.'
-        required: false
-        example: 'Maria Santos'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      bio:
-        custom: []
-        name: bio
-        description: 'At most 300 characters.'
-        required: false
-        example: 'Laundry and house cleaning, Poblacion area.'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      language:
-        custom: []
-        name: language
-        description: 'en or fil.'
-        required: false
-        example: fil
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      barangay:
-        custom: []
-        name: barangay
-        description: 'The key of an active barangay.'
-        required: false
-        example: poblacion
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-    cleanBodyParameters:
-      display_name: 'Maria Santos'
-      bio: 'Laundry and house cleaning, Poblacion area.'
-      language: fil
-      barangay: poblacion
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The display name field must be at least 2 characters.", "code": "VALIDATION_FAILED", "errors": {"display_name": ["The display name field must be at least 2 characters."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: api/v1/me/photo
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: |-
-
-        The signed-in user's own profile.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Upload my photo'
-      description: |-
-        Replaces the profile photo (jpg, png or webp, at most 5 MB). The old photo
-        is deleted. Can complete tier 1. Suspended users get 403.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: multipart/form-data
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      photo:
-        custom: []
-        name: photo
-        description: 'The photo.'
-        required: true
-        example: null
-        type: file
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-    cleanBodyParameters: []
-    fileParameters:
-      photo: null
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The photo field must be a file of type: jpg, jpeg, png, webp.", "code": "VALIDATION_FAILED", "errors": {"photo": ["The photo field must be a file of type: jpg, jpeg, png, webp."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - PUT
-    uri: api/v1/me/skills
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: |-
-
-        The signed-in user's own profile.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Set my skills'
-      description: |-
-        Replaces the skills with up to 5 active category keys; an empty list
-        clears them. Labels follow the user's language. Suspended users get 403.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      categories:
-        custom: []
-        name: categories
-        description: 'Category keys, at most 5, no duplicates.'
-        required: true
-        example:
-          - laundry
-          - errands
-        type: 'string[]'
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanBodyParameters:
-      categories:
-        - laundry
-        - errands
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": [{"key": "laundry", "label": "Paglalaba"}, {"key": "errands", "label": "Utos"}]}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The selected categories.1 is invalid.", "code": "VALIDATION_FAILED", "errors": {"categories.1": ["The selected categories.1 is invalid."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: api/v1/me/verification
-    metadata:
-      custom: []
-      groupName: Me
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Submit my ID'
-      description: |-
-        Uploads a government ID photo and a selfie (jpg, png or webp, at most 8 MB
-        each) for an admin to review. Needs tier 1. The images are stored privately
-        and never returned. Suspended users get 403.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: multipart/form-data
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      id_type:
-        custom: []
-        name: id_type
-        description: 'One of philsys, drivers_license, passport, umid, postal, voters, other.'
-        required: true
-        example: philsys
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      id_image:
-        custom: []
-        name: id_image
-        description: 'A photo of the ID.'
-        required: true
-        example: null
-        type: file
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      selfie:
-        custom: []
-        name: selfie
-        description: 'A selfie.'
-        required: true
-        example: null
-        type: file
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-    cleanBodyParameters:
-      id_type: philsys
-    fileParameters:
-      id_image: null
-      selfie: null
-    responses:
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"status": "pending", "submitted_at": "2026-10-23T05:12:00Z", "reject_reason": null, "reviewed_at": null}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "Your account tier does not allow this yet.", "code": "TIER_TOO_LOW", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Your ID is already waiting for review.", "code": "VERIFICATION_PENDING", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Your ID is already verified.", "code": "ALREADY_VERIFIED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The id type field is required.", "code": "VALIDATION_FAILED", "errors": {"id_type": ["The id type field is required."]}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    auth: []
     controller: null
     method: null
     route: null

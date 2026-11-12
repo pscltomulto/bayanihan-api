@@ -1,186 +1,44 @@
-name: Tasks
-description: |-
-
-  Posting and reading tasks.
+name: Ratings
+description: ''
 endpoints:
   -
     custom: []
     httpMethods:
       - GET
-    uri: api/v1/tasks/quote
+    uri: 'api/v1/users/{ulid}/ratings'
     metadata:
       custom: []
-      groupName: Tasks
-      groupDescription: |-
-
-        Posting and reading tasks.
+      groupName: Ratings
+      groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Quote a task'
+      title: "List a user's reviews"
       description: |-
-        The fee the server will charge for an offer, what the worker would get,
-        your available points and the highest offer your tier allows (0 for
-        tier 0). Moves no points. Show it before posting. 60 per user per minute.
+        The visible ratings a user received, newest first: stars, comment,
+        whether they were rated as poster or worker, and the rater's public
+        profile. A rating shows here once both sides rated or 7 days after the
+        task was completed. No task title or category is shown.
       authenticated: true
       deprecated: false
     headers:
       Authorization: 'Bearer {YOUR_TOKEN}'
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters:
-      points:
+    urlParameters:
+      ulid:
         custom: []
-        name: points
-        description: 'The offer, a positive whole number.'
+        name: ulid
+        description: "The user's ulid."
         required: true
-        example: 300
-        type: integer
+        example: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+        type: string
         enumValues: []
         exampleWasSpecified: true
         nullable: false
         deprecated: false
-    cleanQueryParameters:
-      points: 300
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"points": 300, "fee": 15, "worker_receives": 285, "available": 1200, "max_points": 1000}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The points field is required.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field is required."]}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/tasks
-    metadata:
-      custom: []
-      groupName: Tasks
-      groupDescription: |-
-
-        Posting and reading tasks.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Browse the feed'
-      description: |-
-        Open tasks near you or newest first. Only open, clean tasks before their
-        deadline are listed, your own included (is_mine). With lat and lng the
-        feed is limited to radius_km (default 5) and sorted nearest first unless
-        sort=newest; distance_km is measured to each task's approximate point.
-        Without a location the sort is newest and distance_km is null. Tasks of
-        posters in good standing come first, then the chosen sort applies. Your
-        location is never stored. 120 requests per user per minute.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
+    cleanUrlParameters:
+      ulid: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
     queryParameters:
-      lat:
-        custom: []
-        name: lat
-        description: 'Your latitude; required with lng, radius_km or sort=nearest.'
-        required: false
-        example: 9.3068
-        type: number
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      lng:
-        custom: []
-        name: lng
-        description: 'Your longitude, sent together with lat.'
-        required: false
-        example: 123.3054
-        type: number
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      radius_km:
-        custom: []
-        name: radius_km
-        description: '1, 3, 5 or 10; needs a location.'
-        required: false
-        example: 3
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      sort:
-        custom: []
-        name: sort
-        description: 'nearest (needs a location) or newest.'
-        required: false
-        example: nearest
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      category:
-        custom: []
-        name: category
-        description: 'A category key.'
-        required: false
-        example: car_wash
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      barangay:
-        custom: []
-        name: barangay
-        description: 'A barangay key.'
-        required: false
-        example: daro
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      min_points:
-        custom: []
-        name: min_points
-        description: 'Lowest offer, inclusive.'
-        required: false
-        example: 100
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
       per_page:
         custom: []
         name: per_page
@@ -204,13 +62,6 @@ endpoints:
         nullable: true
         deprecated: false
     cleanQueryParameters:
-      lat: 9.3068
-      lng: 123.3054
-      radius_km: 3
-      sort: nearest
-      category: car_wash
-      barangay: daro
-      min_points: 100
       per_page: 20
     bodyParameters: []
     cleanBodyParameters: []
@@ -219,13 +70,13 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z"}], "meta": {"next_cursor": "vyQ0Z58PiZzIhc0gES61pw3ssYpOf1gfWLvOdbXBcS8QATOf6JIvHto61PWlHn6wF3-wNStGKX--K68IEWCiO-xecweR0Y7EBZNq04rgcR5JbKiU32YAy1d3Jzuwl4ij8ECRU1AjG3DTVe5dl-E6MwVa2A5RHY_w1mg7t8lpiXjbY7UrQAQ2T88KCBvI1A1dR6ahhuEPpy47sB2LF_JfGRsrqHrwoRHHAtv90MQqYS4otPHw", "per_page": 20}}'
+        content: '{"data": [{"ulid": "01jbh2k4m6n8p0q2r4s6t8v0w2", "stars": 5, "comment": "Salamat, ang limpyo!", "role_of_rated": "worker", "from": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana", "photo_url": null, "verified": false, "rating_avg": "4.0", "rating_count": 1}, "created_at": "2026-11-05T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20}}'
         headers: []
         description: ''
       -
         custom: []
-        status: 422
-        content: '{"message": "The lat field is required when sort is nearest.", "code": "VALIDATION_FAILED", "errors": {"lat": ["The lat field is required when sort is nearest."]}}'
+        status: 404
+        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
       -
@@ -233,102 +84,6 @@ endpoints:
         status: 422
         content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
         headers: []
-        description: 'Bad cursor'
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: 'api/v1/tasks/{ulid}'
-    metadata:
-      custom: []
-      groupName: Tasks
-      groupDescription: |-
-
-        Posting and reading tasks.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Show a task'
-      description: |-
-        Anyone signed in sees a task while it is open and clean; the poster and
-        the accepted worker always see it. Others get 404. The exact pin
-        (location) is sent only to the poster, and to the accepted worker until
-        the pin is hidden after the job. moderation, cancel_reason and
-        cancelled_at are sent only to the poster.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      ulid:
-        custom: []
-        name: ulid
-        description: 'The task ulid.'
-        required: true
-        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-    queryParameters:
-      lat:
-        custom: []
-        name: lat
-        description: 'Your latitude, for distance_km. Never stored.'
-        required: false
-        example: 9.3068
-        type: number
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      lng:
-        custom: []
-        name: lng
-        description: 'Your longitude, sent together with lat.'
-        required: false
-        example: 123.3054
-        type: number
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-    cleanQueryParameters:
-      lat: 9.3068
-      lng: 123.3054
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "applicant_count": 0, "applications_open": true, "photos": [{"url": "http://localhost:8000/storage/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "sort": 0}], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": null, "created_at": "2026-10-26T03:14:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
-        headers: []
         description: ''
     responseFields: []
     auth:
@@ -342,528 +97,89 @@ endpoints:
     custom: []
     httpMethods:
       - POST
-    uri: api/v1/tasks
+    uri: 'api/v1/tasks/{task_ulid}/rating'
     metadata:
       custom: []
-      groupName: Tasks
-      groupDescription: |-
-
-        Posting and reading tasks.
+      groupName: Ratings
+      groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Post a task'
+      title: 'Rate the other side'
       description: |-
-        Posts a task and locks its points in escrow. The fee, barangay and the
-        approximate point are set by the server. A retry with the same
-        Idempotency-Key and the same title, points, category and deadline returns
-        the first task with 200; with other values it gets 409. A review word holds
-        the task for moderation (moderation: held); a blocked word is refused.
-        Posts and cancels share a budget of 20 per user per hour, refused posts
-        included.
-
-        The Idempotency-Key header is required: 8 to 64 letters, digits, dashes or
-        underscores, new for each task.
+        The poster rates the worker, or the worker rates the poster, once a
+        task is completed: 1 to 5 stars and an optional comment (contact
+        details are masked, blocked words refused). Rate within 14 days of the
+        completion. Your rating stays hidden (visible false) until the other
+        side rates too or 7 days have passed since the completion; only then
+        does it count in their average. The other side is reminded to rate,
+        without your stars. Sending the same rating again answers 200 with it;
+        a different one is refused (no edits).
       authenticated: true
       deprecated: false
     headers:
       Authorization: 'Bearer {YOUR_TOKEN}'
-      Idempotency-Key: 6f1c2a9e-3b7d-4e0a-9c51-2d8f4b7a1e03
       Content-Type: application/json
       Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
+    urlParameters:
+      task_ulid:
+        custom: []
+        name: task_ulid
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      task:
+        custom: []
+        name: task
+        description: 'The task ulid.'
+        required: true
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      task_ulid: architecto
+      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
-      title:
+      stars:
         custom: []
-        name: title
-        description: '5 to 60 characters.'
+        name: stars
+        description: '1 to 5.'
         required: true
-        example: 'Hugas ng kotse sa Rizal Boulevard'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      description:
-        custom: []
-        name: description
-        description: '20 to 1,000 characters.'
-        required: true
-        example: 'Isang sedan, labas lang. May tubig at sabon dito.'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      category:
-        custom: []
-        name: category
-        description: 'The key of an active category.'
-        required: true
-        example: car_wash
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      points:
-        custom: []
-        name: points
-        description: 'At least limits.task_min (50) and at most the tier limit (1,000 for tier 1, 5,000 for tier 2).'
-        required: true
-        example: 300
+        example: 5
         type: integer
         enumValues: []
         exampleWasSpecified: true
         nullable: false
         deprecated: false
-      deadline_at:
+      comment:
         custom: []
-        name: deadline_at
-        description: 'ISO 8601, between 1 hour and 30 days from now.'
-        required: true
-        example: '2026-10-28T09:00:00Z'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      lat:
-        custom: []
-        name: lat
-        description: 'The exact pin latitude. Private.'
-        required: true
-        example: 9.30712
-        type: number
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      lng:
-        custom: []
-        name: lng
-        description: 'The exact pin longitude. Private.'
-        required: true
-        example: 123.30891
-        type: number
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      location_source:
-        custom: []
-        name: location_source
-        description: 'gps or manual.'
-        required: true
-        example: gps
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      landmark:
-        custom: []
-        name: landmark
-        description: 'At most 120 characters. Private.'
+        name: comment
+        description: 'Up to 300 characters.'
         required: false
-        example: 'Blue gate beside the sari-sari store'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      address_text:
-        custom: []
-        name: address_text
-        description: 'At most 200 characters. Private.'
-        required: false
-        example: 'Purok 3, Daro'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      barangay:
-        custom: []
-        name: barangay
-        description: 'A barangay key, used only when it is active and reaches the pin.'
-        required: false
-        example: daro
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      proof_photos_required:
-        custom: []
-        name: proof_photos_required
-        description: "Whether the worker's proof must carry 1 to 4 photos. False when omitted."
-        required: false
-        example: true
-        type: boolean
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanBodyParameters:
-      title: 'Hugas ng kotse sa Rizal Boulevard'
-      description: 'Isang sedan, labas lang. May tubig at sabon dito.'
-      category: car_wash
-      points: 300
-      deadline_at: '2026-10-28T09:00:00Z'
-      lat: 9.30712
-      lng: 123.30891
-      location_source: gps
-      landmark: 'Blue gate beside the sari-sari store'
-      address_text: 'Purok 3, Daro'
-      barangay: daro
-      proof_photos_required: true
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "moderation": "clean", "applicant_count": 0, "applications_open": true, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": null, "cancelled_at": null, "created_at": "2026-10-26T03:14:00Z", "worker": null, "my_application": null, "applications_closed_reason": null, "reopen_count": 0, "proof_photos_required": true, "started_at": null, "proof_submitted_at": null, "auto_release_at": null, "completed_at": null, "completed_by": null, "work": null, "checkin": null, "chat_channel": null}}'
-        headers: []
-        description: 'Replayed Idempotency-Key'
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "moderation": "clean", "applicant_count": 0, "applications_open": true, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": null, "cancelled_at": null, "created_at": "2026-10-26T03:14:00Z", "worker": null, "my_application": null, "applications_closed_reason": null, "reopen_count": 0, "proof_photos_required": true, "started_at": null, "proof_submitted_at": null, "auto_release_at": null, "completed_at": null, "completed_by": null, "work": null, "checkin": null, "chat_channel": null}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "Complete your profile before posting a task.", "code": "TIER_TOO_LOW", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "This idempotency key was already used for a different operation.", "code": "IDEMPOTENCY_CONFLICT", "errors": {}}'
-        headers: []
-        description: 'Key reused with other values'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "You already have 5 open tasks.", "code": "LIMIT_REACHED", "errors": {"limit": "max_open_tasks_per_user", "max": 5}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Not enough points for this operation.", "code": "INSUFFICIENT_POINTS", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The title field must be at least 5 characters.", "code": "VALIDATION_FAILED", "errors": {"title": ["The title field must be at least 5 characters."]}}'
-        headers: []
-        description: 'Invalid field'
-      -
-        custom: []
-        status: 422
-        content: '{"message": "Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores.", "code": "VALIDATION_FAILED", "errors": {"idempotency_key": ["Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores."]}}'
-        headers: []
-        description: 'Missing Idempotency-Key'
-      -
-        custom: []
-        status: 422
-        content: '{"message": "Your account tier can offer up to 1,000 points.", "code": "POINTS_OVER_TIER_LIMIT", "errors": {"points": ["Your account tier can offer up to 1,000 points."], "max": 1000}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["description"]}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "That spot is outside the area we serve.", "code": "OUTSIDE_SERVICE_AREA", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: 'api/v1/tasks/{task_ulid}/cancel'
-    metadata:
-      custom: []
-      groupName: Tasks
-      groupDescription: |-
-
-        Posting and reading tasks.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Cancel a task'
-      description: |-
-        The poster cancels an open task (held included) and gets every locked
-        point back. An assigned task the worker has not started can be
-        cancelled alone from no_start_cancel_at (the deadline or 48 hours after
-        the pick, whichever comes first, but never sooner than 2 hours after
-        the pick): every point comes back, nobody's
-        standing changes, and the worker is told and loses the exact location.
-        Before that time the worker has to agree (409 CANCEL_NEEDS_AGREEMENT;
-        see the cancel request). A started task can't be cancelled here (409);
-        report a problem instead. Sending the cancel again after it went
-        through returns the cancelled task and changes nothing.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      task_ulid:
-        custom: []
-        name: task_ulid
-        description: 'The task ulid.'
-        required: true
-        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "status": "cancelled", "moderation": "clean", "applicant_count": 0, "applications_open": false, "photos": [], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": "poster", "location": {"lat": 9.30712, "lng": 123.30891, "landmark": "Blue gate beside the sari-sari store", "address_text": "Purok 3, Daro"}, "cancel_reason": "poster_cancelled", "cancelled_at": "2026-10-26T04:20:00Z", "created_at": "2026-10-26T03:14:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Only an open task, or an assigned one the worker has not started, can be cancelled.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}'
-        headers: []
-        description: Started
-      -
-        custom: []
-        status: 409
-        content: '{"message": "The worker has to agree before this task can be cancelled.", "code": "CANCEL_NEEDS_AGREEMENT", "errors": {"no_start_at": "2026-11-07T07:00:00Z"}}'
-        headers: []
-        description: 'Too early after the pick'
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: 'api/v1/tasks/{task_ulid}/photos'
-    metadata:
-      custom: []
-      groupName: Tasks
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Add a task photo'
-      description: |-
-        One photo per request, at most 4 per task, while the task is open (held
-        included). Poster only. The photo is re-encoded as a JPEG of at most
-        1,600 px with all EXIF data (GPS included) removed, and is public with the
-        task. 30 uploads per user per hour.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: multipart/form-data
-      Accept: application/json
-    urlParameters:
-      task_ulid:
-        custom: []
-        name: task_ulid
-        description: 'The task ulid.'
-        required: true
-        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      photo:
-        custom: []
-        name: photo
-        description: 'jpg, png or webp, at most 5 MB.'
-        required: true
-        example: null
-        type: file
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-    cleanBodyParameters: []
-    fileParameters:
-      photo: null
-    responses:
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"url": "http://localhost:8000/storage/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "sort": 0}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "You have reached the limit for this.", "code": "LIMIT_REACHED", "errors": {"limit": "max_task_photos", "max": 4}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Photos can only be added while the task is open.", "code": "INVALID_TRANSITION", "errors": {"status": "cancelled"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The photo field must be a file of type: jpg, jpeg, png, webp.", "code": "VALIDATION_FAILED", "errors": {"photo": ["The photo field must be a file of type: jpg, jpeg, png, webp."]}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: 'api/v1/tasks/{task_ulid}/withdraw'
-    metadata:
-      custom: []
-      groupName: Tasks
-      groupDescription: |-
-
-        Posting and reading tasks.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Drop out of a task'
-      description: |-
-        The accepted worker gives the task back before starting. The task opens
-        again for the poster with the applicants who were not picked (at most
-        twice); the third dropout cancels the task and refunds the poster. You
-        can't apply to this task again. The reason is seen only by admins. A
-        retry answers 200 and changes nothing. 60 decisions per user per hour.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      task_ulid:
-        custom: []
-        name: task_ulid
-        description: 'The task ulid.'
-        required: true
-        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      reason:
-        custom: []
-        name: reason
-        description: 'Why, at most 255 characters.'
-        required: false
-        example: 'Nagkasakit po ako, pasensya na.'
+        example: 'Salamat, ang limpyo!'
         type: string
         enumValues: []
         exampleWasSpecified: true
         nullable: true
         deprecated: false
     cleanBodyParameters:
-      reason: 'Nagkasakit po ako, pasensya na.'
+      stars: 5
+      comment: 'Salamat, ang limpyo!'
     fileParameters: []
     responses:
       -
         custom: []
-        status: 200
-        content: '{"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "released", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": "2026-10-29T00:10:00Z"}}'
+        status: 201
+        content: '{"data": {"ulid": "01jbh2k4m6n8p0q2r4s6t8v0w2", "stars": 5, "comment": "Salamat, ang limpyo!", "role_of_rated": "worker", "visible": false, "created_at": "2026-11-05T07:00:00Z"}}'
         headers: []
         description: ''
       -
@@ -881,7 +197,25 @@ endpoints:
       -
         custom: []
         status: 409
-        content: '{"message": "You can only drop out before the task starts.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}'
+        content: '{"message": "Only a completed task can be rated.", "code": "INVALID_TRANSITION", "errors": {"status": "proof_submitted"}}'
+        headers: []
+        description: 'Not completed'
+      -
+        custom: []
+        status: 409
+        content: '{"message": "You already rated this task.", "code": "ALREADY_RATED", "errors": {"rated_at": "2026-11-05T07:00:00Z"}}'
+        headers: []
+        description: 'Rated differently before'
+      -
+        custom: []
+        status: 409
+        content: '{"message": "Rating for this task has closed.", "code": "RATING_CLOSED", "errors": {"rate_until": "2026-11-19T07:00:00Z"}}'
+        headers: []
+        description: 'Window closed'
+      -
+        custom: []
+        status: 422
+        content: '{"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["comment"]}}'
         headers: []
         description: ''
       -

@@ -1,29 +1,106 @@
-name: Reports
+name: Notifications
 description: ''
 endpoints:
   -
     custom: []
     httpMethods:
-      - POST
-    uri: api/v1/reports
+      - GET
+    uri: api/v1/me/notifications
     metadata:
       custom: []
-      groupName: Reports
+      groupName: Notifications
       groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Report something'
+      title: 'List my notifications'
       description: |-
-        Flag a task, a user, a chat message or a rating for Bayanihan to review.
-        A task: one you can see and did not post. A user: anyone but you. A
-        chat message: one sent to you in a task chat you are part of (not your
-        own, not a system message). A rating: a visible one you did not write.
-        Any other target, or one that does not exist, answers the same 422 on
-        target. Nobody is told, and the details are only for Bayanihan's
-        reviewers; the answer echoes the report without them. Reporting the
-        same thing again answers 200 with your first report. A task with open
-        reports from 3 different ID-verified people leaves the feed until
-        Bayanihan reviews it.
+        Newest first. unread_count counts every unread notification, whatever
+        the filter. Rows older than 90 days are pruned.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters:
+      unread:
+        custom: []
+        name: unread
+        description: 'Only unread notifications.'
+        required: false
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      per_page:
+        custom: []
+        name: per_page
+        description: '1 to 50, default 20.'
+        required: false
+        example: 20
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      cursor:
+        custom: []
+        name: cursor
+        description: 'The next_cursor of the previous page.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanQueryParameters:
+      unread: true
+      per_page: 20
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": [{"id": "9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e", "kind": "proof_submitted", "title": "Work reported done", "body": "Ben says the work is done. Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner.", "task_ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": null, "standing": null, "read_at": null, "created_at": "2026-11-04T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20, "unread_count": 1}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
+        headers: []
+        description: 'Bad cursor'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/me/notifications/read
+    metadata:
+      custom: []
+      groupName: Notifications
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Mark notifications read'
+      description: |-
+        Marks the given notifications, or every unread one when ids is left
+        out. Ids of other users' notifications are ignored. Safe to repeat.
+        60 per user per minute.
       authenticated: true
       deprecated: false
     headers:
@@ -35,79 +112,33 @@ endpoints:
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
-      type:
+      ids:
         custom: []
-        name: type
-        description: 'task, user, chat_message or rating.'
-        required: true
-        example: task
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      target:
-        custom: []
-        name: target
-        description: 'The ulid of the task, user, chat message or rating.'
-        required: true
-        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      reason:
-        custom: []
-        name: reason
-        description: 'prohibited, scam, harassment, fake, spam, unsafe or other.'
-        required: true
-        example: scam
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      details:
-        custom: []
-        name: details
-        description: 'Up to 500 characters, for the reviewers only.'
+        name: ids
+        description: 'Up to 100 notification ids.'
         required: false
-        example: 'Pinapabayad muna bago gawin ang trabaho.'
-        type: string
+        example:
+          - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
+        type: 'string[]'
         enumValues: []
         exampleWasSpecified: true
-        nullable: true
+        nullable: false
         deprecated: false
     cleanBodyParameters:
-      type: task
-      target: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-      reason: scam
-      details: 'Pinapabayad muna bago gawin ang trabaho.'
+      ids:
+        - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
     fileParameters: []
     responses:
       -
         custom: []
         status: 200
-        content: '{"data": {"type": "task", "target": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": "scam", "status": "open", "created_at": "2026-11-04T07:00:00Z"}}'
-        headers: []
-        description: 'Reported before'
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"type": "task", "target": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": "scam", "status": "open", "created_at": "2026-11-05T07:00:00Z"}}'
+        content: '{"data": {"unread_count": 0}}'
         headers: []
         description: ''
       -
         custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: Suspended
-      -
-        custom: []
         status: 422
-        content: '{"message": "The selected target is invalid.", "code": "VALIDATION_FAILED", "errors": {"target": ["The selected target is invalid."]}}'
+        content: '{"message": "The ids.0 field must be a valid UUID.", "code": "VALIDATION_FAILED", "errors": {"ids.0": ["The ids.0 field must be a valid UUID."]}}'
         headers: []
         description: ''
       -
