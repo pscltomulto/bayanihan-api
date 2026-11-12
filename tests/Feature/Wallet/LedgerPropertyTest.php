@@ -10,6 +10,7 @@ use App\Models\Task;
 use App\Models\Wallet;
 use App\Services\LedgerAuditor;
 use App\Services\LedgerGroup;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\WalletFixtures as W;
 
 /*
@@ -118,12 +119,25 @@ it('keeps the books balanced through 200 random wallet operations', function () 
 
             case 'cash_out_request':
                 $owner = mt_rand(1, 20) === 1 ? $platform : $pick($users);
-                $cashOut = W::cashOut($owner, mt_rand(100, 600), W::fees()->cashOutFee());
-                $cashOuts[$cashOut->id] = ['model' => $cashOut, 'state' => 'refused'];
-                $call = fn () => $s->debitCashOut($cashOut);
-                $sig = "request:{$cashOut->id}";
-                $after = function () use (&$cashOuts, $cashOut) {
-                    $cashOuts[$cashOut->id]['state'] = 'requested';
+                $points = mt_rand(100, 600);
+                $cashOut = null;
+                // Row and debit in one transaction, as CashOutService::request: a refused debit leaves no row.
+                $call = function () use ($s, $owner, $points, &$cashOut): LedgerGroup {
+                    if ($cashOut !== null) {
+                        return $s->debitCashOut($cashOut);
+                    }
+
+                    return DB::transaction(function () use ($s, $owner, $points, &$cashOut): LedgerGroup {
+                        $created = W::cashOut($owner, $points, W::fees()->cashOutFee());
+                        $group = $s->debitCashOut($created);
+                        $cashOut = $created;
+
+                        return $group;
+                    });
+                };
+                $sig = "request:op{$i}";
+                $after = function () use (&$cashOuts, &$cashOut) {
+                    $cashOuts[$cashOut->id] = ['model' => $cashOut, 'state' => 'requested'];
                 };
                 break;
 

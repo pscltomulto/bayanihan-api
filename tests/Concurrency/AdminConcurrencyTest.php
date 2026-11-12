@@ -348,11 +348,10 @@ it('lets either an approval or a rejection win, never both', function () {
 it('debits a cash-out before a freeze or refuses it after, never half of each', function () {
     [$context, $results] = TaskRace::overlapping(function () {
         $user = T::poster(500);
-        $cashOut = WF::cashOut($user, 200);
 
         return [$user, [
             ['admin-freeze-cash-out', (string) AF::staff('admin')->id, (string) $user->id],
-            ['debit-cash-out', '-', (string) $cashOut->id],
+            ['debit-cash-out', '-', (string) $user->id, '200'],
         ]];
     }, adminReset());
 

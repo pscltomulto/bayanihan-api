@@ -47,7 +47,7 @@
 |   php tests/Support/task-op.php admin-freeze-cash-out {adminUserId} {userId}
 |   php tests/Support/task-op.php admin-word-action {adminUserId} {moderationWordId} {block|review}
 |   php tests/Support/task-op.php admin-deactivate-staff {adminUserId} {targetAdminUserId}
-|   php tests/Support/task-op.php debit-cash-out - {cashOutId}
+|   php tests/Support/task-op.php debit-cash-out - {userId} {points}
 |   php tests/Support/task-op.php webhook - {base64 raw body} {base64 Fake-Signature}
 |   php tests/Support/task-op.php cash-out {sanctumToken} {base64 JSON body} {Idempotency-Key}
 |   php tests/Support/task-op.php make-default {sanctumToken} {payoutAccountUlid}
@@ -61,8 +61,8 @@
 |   FraudService::freezeCashOut(AdminUser, User, string $reason)
 |   ReferenceDataService::changeWord(AdminUser, ModerationWord, ModerationAction, string $reason)
 |   StaffService::deactivate(AdminUser $owner, AdminUser $staff, string $reason)
-| debit-cash-out calls WalletService::debitCashOut (the cash-out request's
-| money step; there is no cash-out endpoint before Phase 9).
+| debit-cash-out creates a requested cash-out and calls WalletService::debitCashOut
+| in one transaction, so a refused debit leaves no row (as CashOutService::request).
 |
 | Phase 9 ops: webhook posts a signed fake provider event to
 | /api/v1/webhooks/fake; cash-out and make-default are the wallet endpoints;
@@ -143,6 +143,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\RecordingGateway;
+use Tests\Support\WalletFixtures;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -285,7 +286,7 @@ try {
         $status = 200;
 
         try {
-            $app->make(WalletService::class)->debitCashOut(CashOut::query()->findOrFail((int) $arg));
+            DB::transaction(fn () => $app->make(WalletService::class)->debitCashOut(WalletFixtures::cashOut(User::query()->findOrFail((int) $arg), (int) $key)));
         } catch (DomainException $e) {
             [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];
         }
