@@ -20,7 +20,8 @@ class VerificationController extends Controller
      * Submit my ID
      *
      * Uploads a government ID photo and a selfie (jpg, png or webp, at most 8 MB
-     * each) for an admin to review. Needs tier 1. The images are stored privately
+     * each) for an admin to review. Needs tier 1, or tier 2 when `reverify_required`
+     * is true on `GET /me` (back after 90 days idle). The images are stored privately
      * and never returned. Suspended users get 403.
      *
      * @authenticated

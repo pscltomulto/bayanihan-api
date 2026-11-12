@@ -373,6 +373,11 @@ class WalletService
         ]);
     }
 
+    public function holdsPoints(User $user): bool
+    {
+        return Wallet::query()->whereKey($user->id)->whereRaw('available + locked + pending_cash_out > 0')->exists();
+    }
+
     public function adjustmentRan(string $key): bool
     {
         return LedgerEntry::query()->where('idempotency_key', self::ADJUST_PREFIX.strtolower($key).':1')->exists();

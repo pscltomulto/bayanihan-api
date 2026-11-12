@@ -121,7 +121,13 @@ class VerificationService
             ])->save();
 
             $tierBefore = $user->tier;
-            $user->forceFill(['legal_name' => $legalName, 'birth_date' => $birth->toDateString(), 'tier' => Tier::IdVerified])->save();
+            $user->forceFill(['legal_name' => $legalName, 'birth_date' => $birth->toDateString(), 'tier' => Tier::IdVerified]);
+
+            if (self::isReverification($verification, $user)) {
+                $user->reverify_required_at = null;
+            }
+
+            $user->save();
 
             $this->log($admin, AdminAction::VerifyApprove, $verification, 'ID approved', ['tier' => $tierBefore->value], ['tier' => Tier::IdVerified->value]);
             $user->notify(new AccountNotice(NotificationKind::VerificationResult, 'ID verified', 'Your ID check was approved. You are now ID verified.'));
@@ -228,8 +234,9 @@ class VerificationService
     private function assertCanSubmit(User $user): void
     {
         $statuses = $user->verifications()->pluck('status');
+        $reverifying = $user->tier === Tier::IdVerified && $user->reverify_required_at !== null;
 
-        if ($user->tier === Tier::IdVerified || $this->hasCurrentApproval($user)) {
+        if (! $reverifying && ($user->tier === Tier::IdVerified || $this->hasCurrentApproval($user))) {
             throw new AlreadyVerified;
         }
 
@@ -240,6 +247,16 @@ class VerificationService
         if ($statuses->contains(VerificationStatus::Pending)) {
             throw new VerificationPending;
         }
+    }
+
+    /**
+     * Only a check sent after the 90-day stamp answers it; an older pending one does not.
+     */
+    public static function isReverification(Verification $verification, User $user): bool
+    {
+        return $user->reverify_required_at !== null
+            && $verification->created_at !== null
+            && $verification->created_at->gte($user->reverify_required_at);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Http\Resources\Admin;
 use App\Models\AdminUser;
 use App\Models\Verification;
 use App\Services\Admin\AdminGate;
+use App\Services\VerificationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -34,6 +35,7 @@ class VerificationQueueItemResource extends JsonResource
             'joined_at' => $user->created_at?->toIso8601ZuluString(),
             'submitted_at' => $this->resource->created_at?->toIso8601ZuluString(),
             'overdue' => (bool) $this->resource->created_at?->lt(now()->subHours(self::TARGET_HOURS)),
+            'reverification' => VerificationService::isReverification($this->resource, $user),
             'own_account' => app(AdminGate::class)->isSelf($staff, $this->resource),
         ];
     }

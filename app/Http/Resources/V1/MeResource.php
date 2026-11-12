@@ -43,6 +43,7 @@ class MeResource extends JsonResource
                 ->map(fn (Category $category) => (new SkillResource($category, $user->language))->resolve($request))
                 ->values()
                 ->all(),
+            'reverify_required' => $user->reverify_required_at !== null,
             'verification' => $user->latestVerification === null ? null : ['status' => $user->latestVerification->status->value],
             'stats' => [
                 'rating_avg' => $user->stats->rating_avg ?? '0.0',
