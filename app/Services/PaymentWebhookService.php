@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\CashInStatus;
+use App\Enums\CashOutStatus;
 use App\Enums\NotificationKind;
 use App\Enums\PaymentProvider;
 use App\Enums\PayoutChannel;
@@ -10,6 +11,7 @@ use App\Exceptions\Domain\InvalidPayload;
 use App\Exceptions\Domain\InvalidSignature;
 use App\Jobs\ProcessPaymentWebhook;
 use App\Models\CashIn;
+use App\Models\CashOut;
 use App\Models\PaymentWebhook;
 use App\Models\User;
 use App\Notifications\AccountNotice;
@@ -24,7 +26,7 @@ use Throwable;
 /**
  * Provider webhooks: every request is stored (committed) before anything is
  * done with it, and a cash-in is credited only from a verified, stored event
- * (golden rule 9). Lock order: webhook row → cash-in row → wallets (inside WalletService).
+ * (golden rule 9). Lock order: webhook row → cash-in or cash-out row → wallets (inside WalletService).
  */
 class PaymentWebhookService
 {
@@ -39,6 +41,7 @@ class PaymentWebhookService
     public function __construct(
         private readonly PaymentGatewayManager $gateways,
         private readonly WalletService $wallets,
+        private readonly CashOutService $cashOuts,
     ) {}
 
     /**
@@ -81,9 +84,10 @@ class PaymentWebhookService
     public function process(PaymentWebhook $webhook): void
     {
         $gateway = $this->gateways->for($webhook->provider);
+        $unmatchedPayout = false;
 
         try {
-            DB::transaction(function () use ($webhook, $gateway): void {
+            DB::transaction(function () use ($webhook, $gateway, &$unmatchedPayout): void {
                 $webhook = PaymentWebhook::query()->whereKey($webhook->id)->lockForUpdate()->firstOrFail();
 
                 if ($webhook->processed_at !== null || ! $webhook->signature_valid || str_starts_with($webhook->event_id, self::INVALID_PREFIX)) {
@@ -92,12 +96,19 @@ class PaymentWebhookService
 
                 $event = $gateway->parseWebhook((string) json_encode($webhook->payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
-                // Payout events are applied by the payout flow; until then they stay unprocessed, so none is lost.
                 if (str_starts_with($event->type, 'payout.')) {
-                    return;
-                }
+                    $cashOut = $event->ref === null ? null : CashOut::query()->where('provider_ref', $event->ref)->lockForUpdate()->first();
 
-                $error = str_starts_with($event->type, 'checkout.') ? $this->applyCheckout($webhook->provider, $event) : null;
+                    if ($cashOut === null) {
+                        $unmatchedPayout = true;
+
+                        return;
+                    }
+
+                    $error = $this->applyPayout($cashOut, $event);
+                } else {
+                    $error = str_starts_with($event->type, 'checkout.') ? $this->applyCheckout($webhook->provider, $event) : null;
+                }
 
                 $webhook->forceFill([
                     'processed_at' => now(),
@@ -113,6 +124,39 @@ class PaymentWebhookService
 
             throw $e;
         }
+
+        if ($unmatchedPayout) {
+            // The provider can answer before the payout job stores its ref, so the sweeper retries it instead of closing it.
+            PaymentWebhook::query()->whereKey($webhook->id)->whereNull('processed_at')->update([
+                'attempts' => DB::raw('LEAST(attempts + 1, 255)'),
+                'error' => 'unknown_ref',
+            ]);
+        }
+    }
+
+    /**
+     * @return string|null an error code when the event needs a person, not a retry
+     */
+    private function applyPayout(CashOut $cashOut, WebhookEvent $event): ?string
+    {
+        if ($event->type === 'payout.failed') {
+            if ($cashOut->status === CashOutStatus::Paid) {
+                return 'failed_after_paid';
+            }
+
+            $this->cashOuts->fail($cashOut, $event->failureCode);
+
+            return null;
+        }
+
+        return match ($cashOut->status) {
+            CashOutStatus::Paid => null,
+            CashOutStatus::Reversed => 'paid_after_refund',
+            CashOutStatus::Processing, CashOutStatus::Failed => $event->amountCentavos !== $cashOut->net_amount * 100
+                ? 'amount_mismatch'
+                : ($this->cashOuts->complete($cashOut, paidAt: $event->occurredAt) ? null : 'unexpected_status'),
+            default => 'unexpected_status',
+        };
     }
 
     /**

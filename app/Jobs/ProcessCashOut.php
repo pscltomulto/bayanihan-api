@@ -3,17 +3,61 @@
 namespace App\Jobs;
 
 use App\Models\CashOut;
+use App\Payments\PaymentGatewayManager;
+use App\Services\CashOutService;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Throwable;
 
-class ProcessCashOut implements ShouldQueue
+/**
+ * Sends one cash-out's payout: claim under the locks, call the provider with
+ * no transaction open, record the result. An unknown outcome (or an exception
+ * from the provider call) is retried with the same key and, once the tries
+ * run out, stays processing for staff; it is never refunded automatically.
+ */
+class ProcessCashOut implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public readonly CashOut $cashOut) {}
+    public int $tries = 5;
 
-    public function handle(): void
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
+
+    public int $uniqueFor = 3 * 3600;
+
+    public function __construct(public readonly CashOut $cashOut)
     {
-        // Sending the payout is plan task 9 (claim, sendPayout, result); a request waits as requested until then.
+        $this->afterCommit();
+    }
+
+    public function uniqueId(): string
+    {
+        return (string) $this->cashOut->id;
+    }
+
+    public function handle(CashOutService $cashOuts, PaymentGatewayManager $gateways): void
+    {
+        $gateway = $gateways->default();
+        $cashOut = $cashOuts->claim($this->cashOut);
+
+        if ($cashOut === null) {
+            return;
+        }
+
+        try {
+            $result = $gateway->sendPayout($cashOut, $cashOuts->payoutKey($cashOut));
+        } catch (Throwable $e) {
+            $cashOuts->markOutcomeUnknown($cashOut);
+
+            throw $e;
+        }
+
+        $cashOuts->recordResult($cashOut, $result);
+
+        if ($result->status === 'unknown') {
+            $this->release($this->backoff[min($this->attempts(), count($this->backoff)) - 1]);
+        }
     }
 }

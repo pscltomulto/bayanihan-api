@@ -317,6 +317,25 @@ class WalletService
     }
 
     /**
+     * The payout job's freeze check, inside the caller's transaction (after it
+     * locked the cash-out): the wallet stays locked until that transaction ends,
+     * so a freeze either lands before the claim or waits for it.
+     *
+     * @throws CashOutFrozen
+     */
+    public function lockForPayout(CashOut $cashOut): Wallet
+    {
+        $wallet = Wallet::query()->whereKey($cashOut->user_id)->lockForUpdate()->first()
+            ?? throw new InvalidWalletOperation('A wallet involved in this operation does not exist.');
+
+        if ($wallet->cash_out_frozen) {
+            throw new CashOutFrozen;
+        }
+
+        return $wallet;
+    }
+
+    /**
      * An admin correction: the user's available moves by $amount, against the
      * platform's available. The key comes from the admin request (at most 89
      * characters) and is stored as adjust:{key}. Admin logging

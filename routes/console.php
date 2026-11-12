@@ -10,6 +10,7 @@ use App\Jobs\PruneIdleTokens;
 use App\Jobs\PruneNotifications;
 use App\Jobs\PurgeApplicationPhotos;
 use App\Jobs\PurgeChatImages;
+use App\Jobs\RefundFailedPayouts;
 use App\Jobs\ReprocessPaymentWebhooks;
 use App\Jobs\RevealRatings;
 use App\Jobs\SendAutoReleaseWarnings;
@@ -36,3 +37,4 @@ Schedule::job(new DetectFraud)->dailyAt('02:00')->timezone((string) config('app.
 Schedule::job(new AlertOverdueDisputes)->hourly()->withoutOverlapping()->onOneServer();
 Schedule::job(new ExpireCashIns)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::job(new ReprocessPaymentWebhooks)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+Schedule::job(new RefundFailedPayouts)->hourly()->withoutOverlapping()->onOneServer();

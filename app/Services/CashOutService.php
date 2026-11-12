@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\CashOutStatus;
+use App\Enums\NotificationKind;
+use App\Enums\PayoutChannel;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountSuspended;
@@ -18,17 +20,23 @@ use App\Jobs\ProcessCashOut;
 use App\Models\CashOut;
 use App\Models\PayoutAccount;
 use App\Models\User;
+use App\Notifications\AccountNotice;
+use App\Payments\PayoutResult;
 use App\Support\Settings;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Cash-out requests. Lock order (0009): the user row, then the new cash-out
- * row, then the wallet inside WalletService. The user lock serialises two
- * requests with different keys, so the per-day count cannot be raced.
+ * Cash-out requests and payouts. Lock order (0009): the user row, then the
+ * cash-out row, then the wallet inside WalletService. The user lock serialises
+ * two requests with different keys, so the per-day count cannot be raced.
+ * No transaction is open while the provider is called.
  */
 class CashOutService
 {
+    public const HELD_FROZEN = 'frozen';
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly CashOutEligibility $eligibility,
@@ -106,6 +114,164 @@ class CashOutService
         }
 
         return [$cashOut, $created];
+    }
+
+    /**
+     * Takes a requested cash-out to processing, or picks up a processing one
+     * whose last send had an unknown outcome, for a resend with the same key.
+     * A frozen wallet holds a requested cash-out instead. Null: nothing to send.
+     */
+    public function claim(CashOut $cashOut): ?CashOut
+    {
+        return DB::transaction(function () use ($cashOut): ?CashOut {
+            $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
+            $resend = $cashOut->status === CashOutStatus::Processing && $cashOut->outcome_unknown;
+
+            if (! $resend && $cashOut->status !== CashOutStatus::Requested) {
+                return null;
+            }
+
+            try {
+                $this->wallets->lockForPayout($cashOut);
+            } catch (CashOutFrozen) {
+                // A resend may already have been paid, so it is never held (held can be refunded); staff decide.
+                if (! $resend) {
+                    $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => self::HELD_FROZEN])->save();
+                }
+
+                return null;
+            }
+
+            $cashOut->forceFill(['status' => CashOutStatus::Processing, 'attempted_at' => now()])->save();
+
+            return $cashOut;
+        }, 3);
+    }
+
+    /**
+     * The provider's idempotency key: attempt changes only after a definite
+     * failure, so a resend after an unknown outcome cannot pay twice.
+     */
+    public function payoutKey(CashOut $cashOut): string
+    {
+        return "payout:{$cashOut->ulid}:{$cashOut->attempt}";
+    }
+
+    public function recordResult(CashOut $cashOut, PayoutResult $result): void
+    {
+        match ($result->status) {
+            'paid' => $this->complete($cashOut, $result->ref),
+            'accepted' => $this->accept($cashOut, $result->ref),
+            'failed' => $this->fail($cashOut, $result->failureCode),
+            default => $this->markOutcomeUnknown($cashOut),
+        };
+    }
+
+    public function markOutcomeUnknown(CashOut $cashOut): void
+    {
+        CashOut::query()->whereKey($cashOut->id)->where('status', CashOutStatus::Processing)->update(['outcome_unknown' => true]);
+    }
+
+    /**
+     * The payout went out: processing or failed (a late paid event) → paid,
+     * and the completion group in the same transaction. False when the
+     * cash-out was not in one of those states.
+     */
+    public function complete(CashOut $cashOut, ?string $ref = null, ?CarbonInterface $paidAt = null): bool
+    {
+        return DB::transaction(function () use ($cashOut, $ref, $paidAt): bool {
+            $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($cashOut->status, [CashOutStatus::Processing, CashOutStatus::Failed], true)) {
+                return false;
+            }
+
+            $cashOut->forceFill([
+                'status' => CashOutStatus::Paid,
+                'paid_at' => $paidAt ?? now(),
+                'provider_ref' => $ref ?? $cashOut->provider_ref,
+                'outcome_unknown' => false,
+                'failure_reason' => null,
+            ])->save();
+            $this->wallets->completeCashOut($cashOut);
+
+            $this->notify($cashOut, NotificationKind::CashOutPaid, 'Cash-out sent',
+                "₱{$cashOut->net_amount} was sent to your {$this->channelLabel($cashOut)} account ending in ".substr($cashOut->account_number, -4).'.');
+
+            return true;
+        }, 3);
+    }
+
+    /**
+     * A definite failure: the points stay pending for staff or the auto-refund,
+     * and the next send uses a new provider key.
+     */
+    public function fail(CashOut $cashOut, ?string $code): bool
+    {
+        return DB::transaction(function () use ($cashOut, $code): bool {
+            $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
+
+            if ($cashOut->status !== CashOutStatus::Processing) {
+                return false;
+            }
+
+            $cashOut->forceFill([
+                'status' => CashOutStatus::Failed,
+                'failed_at' => now(),
+                'failure_reason' => $code !== null && preg_match('/\A[a-z0-9_]{1,64}\z/', $code) === 1 ? $code : 'payout_failed',
+                'attempt' => $cashOut->attempt + 1,
+                'outcome_unknown' => false,
+            ])->save();
+
+            return true;
+        }, 3);
+    }
+
+    /**
+     * The auto-refund (0009 Q8): a cash-out still failed since $failedBefore
+     * or earlier → reversed, its points back to available.
+     */
+    public function refundFailed(CashOut $cashOut, CarbonInterface $failedBefore): bool
+    {
+        return DB::transaction(function () use ($cashOut, $failedBefore): bool {
+            $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
+
+            if ($cashOut->status !== CashOutStatus::Failed || $cashOut->failed_at === null || $cashOut->failed_at->greaterThan($failedBefore)) {
+                return false;
+            }
+
+            $cashOut->forceFill(['status' => CashOutStatus::Reversed, 'reversed_at' => now()])->save();
+            $this->wallets->reverseCashOut($cashOut);
+
+            $this->notify($cashOut, NotificationKind::CashOutFailed, 'Cash-out refunded',
+                "We could not send your cash-out to your {$this->channelLabel($cashOut)} account, so your {$cashOut->points} points are back in your wallet.");
+
+            return true;
+        }, 3);
+    }
+
+    private function accept(CashOut $cashOut, ?string $ref): void
+    {
+        if ($ref === null) {
+            $this->markOutcomeUnknown($cashOut);
+
+            return;
+        }
+
+        CashOut::query()->whereKey($cashOut->id)->where('status', CashOutStatus::Processing)
+            ->update(['provider_ref' => $ref, 'outcome_unknown' => false]);
+    }
+
+    private function notify(CashOut $cashOut, NotificationKind $kind, string $title, string $body): void
+    {
+        /** @var User $user */
+        $user = $cashOut->user;
+        $user->notify(new AccountNotice($kind, $title, $body));
+    }
+
+    private function channelLabel(CashOut $cashOut): string
+    {
+        return $cashOut->channel === PayoutChannel::Gcash ? 'GCash' : 'Maya';
     }
 
     /**

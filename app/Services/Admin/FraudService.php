@@ -4,16 +4,20 @@ namespace App\Services\Admin;
 
 use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
+use App\Enums\CashOutStatus;
 use App\Enums\FraudFlagKind;
 use App\Enums\FraudFlagStatus;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\FraudFlagNotOpen;
 use App\Exceptions\Domain\InvalidTransition;
+use App\Jobs\ProcessCashOut;
 use App\Models\AdminUser;
+use App\Models\CashOut;
 use App\Models\FraudFlag;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Services\CashOutService;
 use App\Services\WalletService;
 use App\Support\Settings;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -163,6 +167,10 @@ class FraudService
         return $this->setFrozen($staff, $user, true, $reason, $flagUlid);
     }
 
+    /**
+     * Also releases the user's cash-outs held by the freeze back to requested
+     * and queues their payouts after commit.
+     */
     public function unfreezeCashOut(AdminUser $staff, User $user, string $reason): User
     {
         return $this->setFrozen($staff, $user, false, $reason, null);
@@ -198,7 +206,20 @@ class FraudService
             $this->gate->assertNotSelf($staff, $user);
 
             $flag = $frozen ? $this->actionFlag($staff, $user, $flagUlid) : null;
+            // Lock order exception (0009 b): the held cash-outs are locked before the wallet.
+            $held = $frozen ? collect() : CashOut::query()
+                ->where('user_id', $user->id)
+                ->where('status', CashOutStatus::Held)
+                ->where('held_reason', CashOutService::HELD_FROZEN)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
             $this->wallets->setCashOutFrozen($user, $frozen, $staff, $reason);
+
+            foreach ($held as $cashOut) {
+                $cashOut->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
+                ProcessCashOut::dispatch($cashOut);
+            }
 
             $this->logger->write($staff, $frozen ? AdminAction::CashOutFreeze : AdminAction::CashOutUnfreeze, $user, $reason,
                 ['cash_out_frozen' => ! $frozen],
