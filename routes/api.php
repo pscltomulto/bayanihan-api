@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\ApplicationController;
 use App\Http\Controllers\Api\V1\ApplicationPhotoController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CashInController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\DisputeController;
 use App\Http\Controllers\Api\V1\DisputeEvidenceController;
@@ -68,6 +69,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('wallet', [WalletController::class, 'show'])->middleware('throttle:wallet-reads')->name('wallet.show');
         Route::get('wallet/history', [WalletController::class, 'history'])->middleware('throttle:wallet-reads')->name('wallet.history');
         Route::get('wallet/payout-accounts', [PayoutAccountController::class, 'index'])->middleware('throttle:wallet-reads')->name('wallet.payout-accounts.index');
+        Route::get('wallet/cash-ins/{cashIn}', [CashInController::class, 'show'])
+            ->whereUlid('cashIn')->middleware('throttle:wallet-reads')->name('wallet.cash-ins.show');
         Route::post('me/notifications/read', [MeNotificationController::class, 'read'])
             ->middleware('throttle:notification-reads')->name('me.notifications.read');
         Route::get('disputes/{dispute}', [DisputeController::class, 'show'])->whereUlid('dispute')->name('disputes.show');
@@ -126,6 +129,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.statement');
             Route::post('disputes/{dispute}/evidence', [DisputeController::class, 'evidence'])
                 ->whereUlid('dispute')->middleware('throttle:disputes')->name('disputes.evidence.store');
+            Route::post('wallet/cash-ins', [CashInController::class, 'store'])->middleware('throttle:cash-ins')->name('wallet.cash-ins.store');
             Route::post('wallet/payout-accounts', [PayoutAccountController::class, 'store'])
                 ->middleware('throttle:payout-accounts')->name('wallet.payout-accounts.store');
             Route::patch('wallet/payout-accounts/{payoutAccount}', [PayoutAccountController::class, 'update'])
