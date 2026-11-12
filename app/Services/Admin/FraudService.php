@@ -231,7 +231,7 @@ class FraudService
         return $flag?->status === FraudFlagStatus::Open && in_array($user->id, $flag->userIds(), true) ? $flag : null;
     }
 
-        private function lockFlag(AdminUser $staff, int $id): FraudFlag
+    private function lockFlag(AdminUser $staff, int $id): FraudFlag
     {
         $flag = FraudFlag::query()->whereKey($id)->lockForUpdate()->firstOrFail();
         $this->gate->assertNotSelf($staff, $flag);

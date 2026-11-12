@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\AdminUser;
-use App\Services\Admin\FraudService;
 use App\Models\User;
+use App\Services\Admin\FraudService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
