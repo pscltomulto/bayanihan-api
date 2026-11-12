@@ -155,13 +155,7 @@ class FraudService
      */
     public function openFlagFor(User $user, ?string $flagUlid): ?FraudFlag
     {
-        if ($flagUlid === null || $flagUlid === '') {
-            return null;
-        }
-
-        $flag = FraudFlag::query()->where('ulid', strtolower($flagUlid))->where('status', FraudFlagStatus::Open)->first();
-
-        return $flag !== null && in_array($user->id, $flag->userIds(), true) ? $flag : null;
+        return $this->openFlagNaming($user, $flagUlid);
     }
 
     public function freezeCashOut(AdminUser $staff, User $user, string $reason, ?string $flagUlid = null): User
@@ -182,19 +176,13 @@ class FraudService
      */
     public function actionFlag(AdminUser $staff, User $user, ?string $flagUlid): ?FraudFlag
     {
-        if ($flagUlid === null || ! $this->gate->allows($staff, AdminAbility::FraudManage)) {
+        if (! $this->gate->allows($staff, AdminAbility::FraudManage)) {
             return null;
         }
 
-        $id = FraudFlag::query()->where('ulid', strtolower($flagUlid))->value('id');
+        $flag = $this->openFlagNaming($user, $flagUlid, $staff);
 
-        if ($id === null) {
-            return null;
-        }
-
-        $flag = $this->lockFlag($staff, (int) $id);
-
-        if ($flag->status !== FraudFlagStatus::Open || ! in_array($user->id, $flag->userIds(), true)) {
+        if ($flag === null) {
             return null;
         }
 
@@ -221,7 +209,29 @@ class FraudService
         }, 3);
     }
 
-    private function lockFlag(AdminUser $staff, int $id): FraudFlag
+    /**
+     * With a staff member, the flag row is locked by primary key and the
+     * self-action guard checked before reading its status.
+     */
+    private function openFlagNaming(User $user, ?string $flagUlid, ?AdminUser $locking = null): ?FraudFlag
+    {
+        if ($flagUlid === null || $flagUlid === '') {
+            return null;
+        }
+
+        $query = FraudFlag::query()->where('ulid', strtolower($flagUlid));
+
+        if ($locking === null) {
+            $flag = $query->first();
+        } else {
+            $id = $query->value('id');
+            $flag = $id === null ? null : $this->lockFlag($locking, (int) $id);
+        }
+
+        return $flag?->status === FraudFlagStatus::Open && in_array($user->id, $flag->userIds(), true) ? $flag : null;
+    }
+
+        private function lockFlag(AdminUser $staff, int $id): FraudFlag
     {
         $flag = FraudFlag::query()->whereKey($id)->lockForUpdate()->firstOrFail();
         $this->gate->assertNotSelf($staff, $flag);
