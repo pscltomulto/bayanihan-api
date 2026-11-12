@@ -91,7 +91,7 @@ it('seeds a fresh database with fraud.pair_tasks 3 and fraud.pair_days 30', func
     (new SettingSeeder)->run();
     Settings::flush();
 
-    expect(phase8Stored('fraud'))->toBe(['pair_days' => 30, 'pair_tasks' => 3])
+    expect(phase8Stored('fraud'))->toBe(['pair_days' => 30, 'pair_tasks' => 3, 'fast_cash_out_hours' => 24])
         ->and(Settings::get('fraud.pair_tasks'))->toBe(3)
         ->and(Settings::get('fraud.pair_days'))->toBe(30);
 });
