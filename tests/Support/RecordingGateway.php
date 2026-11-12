@@ -12,6 +12,7 @@ use App\Payments\PaymentGateway;
 use App\Payments\PaymentGatewayManager;
 use App\Payments\PayoutResult;
 use App\Payments\WebhookEvent;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Test double at the PaymentGateway boundary. Checkouts, signatures and event
@@ -27,8 +28,15 @@ final class RecordingGateway implements PaymentGateway
 
     public bool $checkoutDown = false;
 
-    /** @var list<array{cash_out_id: int, key: string}> */
+    /** @var list<array{cash_out_id: int, key: string, transaction_level: int}> */
     public array $payouts = [];
+
+    /**
+     * DB::transactionLevel() at each createCheckout call: no lock may be held across a network call.
+     *
+     * @var list<int>
+     */
+    public array $checkoutTransactionLevels = [];
 
     /** @var list<PayoutResult|\Throwable> */
     private array $script = [];
@@ -84,6 +92,7 @@ final class RecordingGateway implements PaymentGateway
     public function createCheckout(CashIn $cashIn): Checkout
     {
         $this->checkoutCalls++;
+        $this->checkoutTransactionLevels[] = DB::transactionLevel();
 
         if ($this->checkoutDown) {
             throw new PaymentProviderUnavailable;
@@ -104,7 +113,7 @@ final class RecordingGateway implements PaymentGateway
 
     public function sendPayout(CashOut $cashOut, string $idempotencyKey): PayoutResult
     {
-        $this->payouts[] = ['cash_out_id' => $cashOut->id, 'key' => $idempotencyKey];
+        $this->payouts[] = ['cash_out_id' => $cashOut->id, 'key' => $idempotencyKey, 'transaction_level' => DB::transactionLevel()];
         $answer = array_shift($this->script) ?? self::accepted();
 
         if ($answer instanceof \Throwable) {
