@@ -14,7 +14,7 @@ These apply to every table below.
 - **Time:** `TIMESTAMP` columns in UTC; the app shows Asia/Manila. Most tables have Laravel's `created_at` / `updated_at`.
 - **Enums:** `VARCHAR(32)` backed by PHP enum classes, not MySQL `ENUM`, so adding a value needs no migration.
 - **Location:** `POINT SRID 4326 NOT NULL` with a `SPATIAL INDEX`. Distances use `ST_Distance_Sphere()`. Public queries only touch `tasks.approx_location`; the exact pin is in `task_locations`.
-- **Money writes:** one `DB::transaction()` per business event, with `SELECT … FOR UPDATE` on the wallets involved. Ledger rows are insert-only.
+- **Money writes:** one `DB::transaction()` per business event, with `SELECT … FOR UPDATE` on the wallets involved. Ledger rows are insert-only. Payments lock order (decision 0009): users row → `payment_webhooks` row → `cash_ins` / `cash_outs` row → `payout_accounts` rows (ascending id) → `fraud_flags` → wallets (only inside `WalletService`, ascending `user_id`).
 - **Deletes:** soft deletes (`deleted_at`) on `users`, `tasks` and `payout_accounts`; nothing in the ledger is ever deleted. ID images are purged 90 days after review.
 - **Files:** columns hold object-storage paths (S3-compatible). ID and selfie images are served only through short-lived signed URLs.
 - **Null column** in the tables below: Yes = nullable.
@@ -179,7 +179,7 @@ Indexes: (`wallet_user_id`, `created_at`) for history; `task_id`; (`created_at`,
 | `user_id` | FK → users | | |
 | `points` | INT UNSIGNED | | Min 50 |
 | `amount_charged_centavos` | INT UNSIGNED | | Including provider fee |
-| `provider` | VARCHAR(16) | | `paymongo`, `xendit` |
+| `provider` | VARCHAR(16) | | `paymongo`, `xendit`, `fake` (local and staging only) |
 | `channel` | VARCHAR(16) | | `gcash`, `maya` |
 | `provider_ref` | VARCHAR(100) UNIQUE | Yes | Checkout or payment id |
 | `checkout_url` | VARCHAR(500) | Yes | |
@@ -286,13 +286,13 @@ Starting values:
 | Key | Value |
 | --- | --- |
 | `fees` | `{"rate_percent":5,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
-| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3,"adjustment_approval_over":1000}` |
-| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12,"adjustment_request_hours":72}` |
+| `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3,"adjustment_approval_over":1000,"cash_in_max":10000,"cash_in_daily_max":20000,"max_pending_cash_ins":3,"cash_out_max":10000,"max_payout_accounts":3,"payout_max_retries":3}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12,"adjustment_request_hours":72,"cash_in_expiry_minutes":60,"payout_account_cooldown_hours":24,"failed_payout_refund_hours":24}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
-| `fraud` | `{"pair_tasks":3,"pair_days":30}` |
+| `fraud` | `{"pair_tasks":3,"pair_days":30,"fast_cash_out_hours":24}` |
 
-The owner edits `fees`, `limits`, `timers`, `fraud` and `app` on the console settings page (`PUT /admin/settings/{group}`, one `setting_change` log per save); `location` is read-only there. Rules: every number a whole number from 0 to 1,000,000; `fees.rate_percent` 0–20; `timers.*` and `fraud.pair_days` at least 1; `fraud.pair_tasks` at least 2; `app.min_app_version` `MAJOR.MINOR.PATCH`; `app.maintenance_mode` true or false.
+The owner edits `fees`, `limits`, `timers`, `fraud` and `app` on the console settings page (`PUT /admin/settings/{group}`, one `setting_change` log per save); `location` is read-only there. Rules: every number a whole number from 0 to 1,000,000; `fees.rate_percent` 0–20; `timers.*` and `fraud.pair_days` at least 1; `fraud.pair_tasks` at least 2; `app.min_app_version` `MAJOR.MINOR.PATCH`; `app.maintenance_mode` true or false. Phase 9 (decision 0009): `limits.cash_in_max`, `cash_in_daily_max`, `max_pending_cash_ins`, `cash_out_max` and `max_payout_accounts` at least 1, `limits.payout_max_retries` may be 0; `limits.cash_in_max` ≤ `limits.cash_in_daily_max`; across groups `fees.cash_in_min` ≤ `limits.cash_in_max` and `fees.cash_out_min` ≤ `limits.cash_out_max` (saving `fees` or `limits` locks both rows in ascending key order and checks the stored values merged with the names sent). The `*_add_phase_9_settings` migration adds missing keys to stored rows and never overwrites a stored value.
 
 ### `moderation_words`
 
@@ -687,7 +687,8 @@ The app never talks to MySQL directly: every read and write goes through the API
 | --- | --- | --- |
 | Public profile (`users` minus phone, legal name, birth date) | Any signed-in user | Owner: name, photo, barangay, bio, skills, language |
 | Phone, legal name, birth date | Owner, admins | Server (from OTP and ID review) |
-| `wallets`, `ledger_entries`, `cash_ins`, `cash_outs`, `payout_accounts` | Owner, admins | Server only, via `WalletService` |
+| `wallets`, `ledger_entries`, `cash_ins`, `cash_outs` | Owner, admins | Server only: balances via `WalletService`, cash-in and cash-out statuses via `CashInService` / `CashOutService` |
+| `payout_accounts` (number masked, never `account_name`) | Owner, admins | Owner adds, removes and picks the default (tier 2); the server sets `account_name` |
 | `verifications` | Owner sees status only; admins see images | Owner submits; admins decide |
 | `tasks` with `approx_location` | Any signed-in user, unless `moderation = hidden` | Poster creates and cancels; every status change goes through `TaskService` |
 | `task_locations` | Poster; accepted worker until `hidden_at`; owner and admin staff (not moderators, not when linked to a party), each view logged | Server, from create, start and proof calls |
