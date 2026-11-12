@@ -249,14 +249,14 @@ it('does not count failed or expired cash-ins towards the daily maximum', functi
 });
 
 it('resets the daily maximum at midnight Manila (16:00 UTC)', function () {
-    $this->travelTo('2026-11-12 15:59:59', 'UTC');
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-12 15:59:59', 'UTC'));
     $user = PF::tierOne();
     $old = WF::fund($user, 10000);
     $old->forceFill(['created_at' => now(), 'paid_at' => now()])->save();
     PF::pendingCashIn($user, 10000, ['created_at' => now()]);
     assertErrorShape(PF::cashIn($user, 100), 409, 'LIMIT_REACHED');
 
-    $this->travelTo('2026-11-12 16:00:00', 'UTC');
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-12 16:00:00', 'UTC'));
 
     PF::cashIn($user, 10000)->assertCreated();
 });
