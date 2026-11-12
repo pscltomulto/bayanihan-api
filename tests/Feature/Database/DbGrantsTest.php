@@ -415,3 +415,15 @@ it('refuses a database without tables instead of printing a lone REVOKE', functi
     expect(Artisan::call('db:grants', ['--user' => 'app', '--host' => '%', '--database' => 'grants_no_tables']))->toBe(1)
         ->and(Artisan::output())->not->toContain('REVOKE');
 });
+
+it('keeps payout_accounts in the default tier and cash_ins, cash_outs and payment_webhooks without DELETE (Phase 9)', function () {
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%']))->toBe(0);
+    $database = config('database.connections.'.config('database.default').'.database');
+    $output = Artisan::output();
+
+    expect($output)->toContain("GRANT SELECT, INSERT, UPDATE, DELETE ON `{$database}`.`payout_accounts` TO 'app_user'@'10.0.0.%';");
+
+    foreach (['cash_ins', 'cash_outs', 'payment_webhooks', 'wallets'] as $table) {
+        expect($output)->toContain("GRANT SELECT, INSERT, UPDATE ON `{$database}`.`{$table}` TO 'app_user'@'10.0.0.%';");
+    }
+});

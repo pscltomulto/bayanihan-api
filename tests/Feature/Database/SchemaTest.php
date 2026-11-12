@@ -52,7 +52,7 @@ function expectedSchema(): array
             'display_name' => 'varchar(40)?', 'photo_path' => 'varchar(255)?', 'barangay_id' => $bigN,
             'bio' => 'varchar(300)?', 'language' => 'varchar(5)', 'tier' => 'tinyint unsigned',
             'legal_name' => 'varchar(120)?', 'birth_date' => 'date?', 'status' => 'varchar(32)',
-            'suspended_reason' => 'varchar(255)?', 'last_active_at' => $tsN,
+            'suspended_reason' => 'varchar(255)?', 'last_active_at' => $tsN, 'reverify_required_at' => $tsN,
             ...$createdUpdatedDeletedN,
         ], unique: [['ulid'], ['phone']], index: [['barangay_id'], ['status']]),
 
@@ -83,10 +83,10 @@ function expectedSchema(): array
         ], index: [['phone']]),
 
         'payout_accounts' => $table([
-            'id' => $big, 'user_id' => $big, 'channel' => 'varchar(16)', 'account_number' => 'varchar(16)',
-            'account_name' => 'varchar(120)', 'is_default' => $bool,
+            'id' => $big, 'ulid' => $ulid, 'user_id' => $big, 'channel' => 'varchar(16)', 'account_number' => 'varchar(16)',
+            'account_name' => 'varchar(120)', 'is_default' => $bool, 'default_key' => $bigN,
             ...$createdUpdatedDeletedN,
-        ]),
+        ], unique: [['ulid'], ['default_key']]),
 
         'verifications' => $table([
             'id' => $big, 'user_id' => $big, 'id_type' => 'varchar(32)', 'id_image_path' => 'varchar(255)?',
@@ -112,22 +112,25 @@ function expectedSchema(): array
             'id' => $big, 'ulid' => $ulid, 'user_id' => $big, 'points' => $uint, 'amount_charged_centavos' => $uint,
             'provider' => 'varchar(16)', 'channel' => 'varchar(16)', 'provider_ref' => 'varchar(100)?',
             'checkout_url' => 'varchar(500)?', 'status' => 'varchar(32)', 'paid_at' => $tsN,
+            'request_key' => 'varchar(64)?', 'expires_at' => $tsN, 'failure_reason' => 'varchar(32)?',
             ...$createdUpdated,
-        ], unique: [['ulid'], ['provider_ref']]),
+        ], unique: [['ulid'], ['provider_ref'], ['user_id', 'request_key']], index: [['user_id', 'created_at'], ['status', 'expires_at'], ['user_id', 'status', 'paid_at'], ['paid_at']]),
 
         'cash_outs' => $table([
             'id' => $big, 'ulid' => $ulid, 'user_id' => $big, 'payout_account_id' => $big,
             'channel' => 'varchar(16)', 'account_number' => 'varchar(16)', 'account_name' => 'varchar(120)',
             'points' => $uint, 'fee' => $uint, 'net_amount' => $uint, 'provider_ref' => 'varchar(100)?',
             'status' => 'varchar(32)', 'failure_reason' => 'varchar(255)?', 'retry_count' => 'tinyint unsigned',
-            'paid_at' => $tsN, ...$createdUpdated,
-        ], unique: [['ulid'], ['provider_ref']], index: [['status', 'created_at'], ['user_id', 'created_at']]),
+            'paid_at' => $tsN, 'request_key' => 'varchar(64)?', 'attempt' => 'tinyint unsigned', 'attempted_at' => $tsN,
+            'outcome_unknown' => $bool, 'failed_at' => $tsN, 'held_reason' => 'varchar(32)?', 'reversed_at' => $tsN,
+            ...$createdUpdated,
+        ], unique: [['ulid'], ['provider_ref'], ['user_id', 'request_key']], index: [['status', 'created_at'], ['user_id', 'created_at'], ['paid_at'], ['status', 'failed_at']]),
 
         'payment_webhooks' => $table([
             'id' => $big, 'provider' => 'varchar(16)', 'event_id' => 'varchar(100)', 'event_type' => 'varchar(64)',
             'signature_valid' => $bool, 'payload' => 'json', 'processed_at' => $tsN, 'error' => 'text?',
-            'created_at' => $ts,
-        ], unique: [['provider', 'event_id']]),
+            'attempts' => 'tinyint unsigned', 'event_ref' => 'varchar(100)?', 'created_at' => $ts,
+        ], unique: [['provider', 'event_id']], index: [['processed_at', 'created_at']]),
 
         'categories' => $table([
             'id' => $big, 'key' => 'varchar(32)', 'label_en' => 'varchar(40)', 'label_fil' => 'varchar(40)',
@@ -541,7 +544,7 @@ it('uses utf8mb4_0900_ai_ci as the collation of table :table', function (string 
 /**
  * Text columns that deliberately use another collation (decision 0002 addendum).
  */
-const COLUMN_COLLATIONS = ['ledger_entries.idempotency_key' => 'ascii_bin'];
+const COLUMN_COLLATIONS = ['ledger_entries.idempotency_key' => 'ascii_bin', 'cash_ins.request_key' => 'ascii_bin', 'cash_outs.request_key' => 'ascii_bin'];
 
 it('uses utf8mb4_0900_ai_ci for every text column of table :table', function (string $table) {
     $columns = array_filter(schemaColumns($table), fn (array $column, string $name) => ! isset(COLUMN_COLLATIONS["{$table}.{$name}"]), ARRAY_FILTER_USE_BOTH);
