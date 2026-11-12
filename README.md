@@ -71,6 +71,31 @@ The grants are the real protection for the insert-only tables. Model guards only
 DB_GRANTS_TEST=1 php artisan test --filter=DbGrantsTest
 ```
 
+## Testing payments on staging
+
+Real payment providers are not wired yet: local and staging run the fake gateway, which never moves real money. Set in `.env`:
+
+```dotenv
+PAYMENTS_LIVE=true
+PAYMENTS_DRIVER=fake
+FAKE_GATEWAY_WEBHOOK_SECRET=<any long random string>
+```
+
+Keep the queue worker (`php artisan horizon`) and the scheduler running: the fake sends its webhooks from a queued job, and payouts run in `ProcessCashOut`. The fake is refused outside local, testing and staging, and production refuses to boot with `PAYMENTS_LIVE=true` and the fake driver.
+
+**Cash-in.** `POST /api/v1/wallet/cash-ins` returns a `checkout_url` to the fake checkout page (marked "FAKE — no real money"). Pay, Fail or Cancel there; the page makes the fake provider send a signed webhook to `POST /api/v1/webhooks/fake`, the same path a real provider uses, and only that webhook credits the points.
+
+**Cash-out.** The fake decides the payout from the last four digits of the payout account number (a `09` + 9 digit mobile number; a new account can be used after the 24-hour cooldown):
+
+| Number ends in | Fake payout outcome | Cash-out ends as |
+| --- | --- | --- |
+| `0000` | Definite failure (`account_invalid`) at once | `failed`; refunded automatically after `timers.failed_payout_refund_hours` |
+| `1111` | Unknown outcome (timeout) | Stays `processing`; the job resends with the same key (5 tries), then leaves it for staff; never refunded automatically |
+| `2222` | Accepted, then a `payout.failed` webhook | `failed`, as above |
+| anything else | Accepted, then a `payout.paid` webhook | `paid` |
+
+`php artisan ledger:check` reconciles the wallets with the ledger after a test run.
+
 ## Deploy notes
 
 - When rotating `APP_KEY`, put the old key in `APP_PREVIOUS_KEYS`: admin 2FA secrets are stored encrypted and cannot be read without it.
