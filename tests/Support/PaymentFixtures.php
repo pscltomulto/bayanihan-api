@@ -11,6 +11,7 @@ use App\Models\CashOut;
 use App\Models\LedgerEntry;
 use App\Models\PayoutAccount;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
@@ -439,6 +440,24 @@ final class PaymentFixtures
                 $fired = true;
 
                 throw new \RuntimeException("Forced failure on {$event}.");
+            }
+        });
+    }
+
+    /**
+     * Throw right after the first statement whose SQL matches $pattern (a
+     * regex, case-insensitive), once. A query listener runs inside the
+     * connection call, so the throw aborts the surrounding transaction exactly
+     * as a failure at that point of the service would.
+     */
+    public static function failAfterSql(string $pattern): void
+    {
+        $fired = false;
+        DB::listen(function (QueryExecuted $query) use (&$fired, $pattern): void {
+            if (! $fired && preg_match($pattern.'i', $query->sql) === 1) {
+                $fired = true;
+
+                throw new \RuntimeException('Forced failure after: '.$query->sql);
             }
         });
     }

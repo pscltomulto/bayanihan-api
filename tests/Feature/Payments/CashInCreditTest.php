@@ -51,7 +51,7 @@ function assertCreditedOnce(User $user, CashIn $cashIn, int $points): void
         ->and($groups)->toHaveCount(1)
         ->and(WF::legs($groups[0]))->toBe([['cash_in', $user->id, 'available', $points, $points]])
         ->and(WF::groupSum($groups[0]))->toBe($points)
-        ->and(WF::keys($groups[0]))->toBe(["cashin:{$cashIn->id}"])
+        ->and(WF::keys($groups[0]))->toBe(["cashin:{$cashIn->id}:1"])
         ->and(A::noticeCount($user, 'cash_in_paid'))->toBe(1);
     PF::assertLedgerClean();
 }
