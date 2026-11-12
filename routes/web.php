@@ -1,3 +1,15 @@
 <?php
 
-// Public web routes: none. The admin console lives in routes/admin.php.
+use App\Enums\PaymentProvider;
+use App\Http\Controllers\FakeGateway\FakeCheckoutController;
+use Illuminate\Support\Facades\Route;
+
+// Public web routes: only the fake provider's checkout page, never in production.
+// The admin console lives in routes/admin.php.
+
+if (PaymentProvider::Fake->isUsable()) {
+    Route::middleware('signed')->prefix('fake-gateway')->name('fake-gateway.')->group(function () {
+        Route::get('checkout/{ref}', [FakeCheckoutController::class, 'show'])->name('checkout.show');
+        Route::post('checkout/{ref}', [FakeCheckoutController::class, 'submit'])->name('checkout.submit');
+    });
+}

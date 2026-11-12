@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Contracts\OtpSender;
 use App\Enums\AdminAbility;
+use App\Enums\PaymentProvider;
 use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\Application;
@@ -32,6 +33,7 @@ use App\Models\TaskPhoto;
 use App\Models\User;
 use App\Models\Verification;
 use App\Models\Wallet;
+use App\Payments\PaymentGatewayManager;
 use App\Services\Admin\AdminGate;
 use App\Services\Otp\FakeOtpSender;
 use App\Services\Otp\LogOtpSender;
@@ -55,6 +57,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 use Laravel\Sanctum\Sanctum;
+use LogicException;
 use MatanYadaev\EloquentSpatial\EloquentSpatial;
 use MatanYadaev\EloquentSpatial\Enums\Srid;
 use RuntimeException;
@@ -68,6 +71,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // One instance per request or job, so the platform user id is looked up once.
         $this->app->scoped(WalletService::class);
+        $this->app->singleton(PaymentGatewayManager::class);
 
         // Checked when resolved, not at boot: the log and fake drivers must never
         // run in production, where codes would end up in the logs (decision 0003).
@@ -152,6 +156,16 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Live payments on the fake driver would let anyone buy real points with fake money.
+     */
+    private function guardProductionPayments(): void
+    {
+        if (config('bayanihan.payments_live') && config('bayanihan.payments.driver') === PaymentProvider::Fake->value) {
+            throw new LogicException('PAYMENTS_LIVE needs a real payments driver in production; the fake driver is for local, testing and staging.');
+        }
+    }
+
+    /**
      * Bootstrap any application services.
      */
     public function boot(): void
@@ -163,6 +177,7 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isProduction()) {
             $this->guardProductionPush();
             $this->guardProductionHosts();
+            $this->guardProductionPayments();
             // TLS ends at the proxy, so the request scheme can read http; links must still be https.
             URL::forceScheme('https');
         }

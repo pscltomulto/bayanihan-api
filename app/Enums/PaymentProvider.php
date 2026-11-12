@@ -27,8 +27,13 @@ enum PaymentProvider: string
     {
         $environment ??= (string) app()->environment();
 
-        if ($this === self::Fake && ! in_array($environment, self::FAKE_ENVIRONMENTS, true)) {
+        if (! $this->isUsable($environment)) {
             throw new LogicException("The fake payment provider cannot be used in the [{$environment}] environment.");
         }
+    }
+
+    public function isUsable(?string $environment = null): bool
+    {
+        return $this !== self::Fake || in_array($environment ?? (string) app()->environment(), self::FAKE_ENVIRONMENTS, true);
     }
 }

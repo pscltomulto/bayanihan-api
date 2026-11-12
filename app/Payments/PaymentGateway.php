@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Payments;
+
+use App\Exceptions\Domain\InvalidPayload;
+use App\Exceptions\Domain\PaymentProviderUnavailable;
+use App\Models\CashIn;
+use App\Models\CashOut;
+
+/**
+ * The only way the app talks to a payment provider (golden rule 11: only
+ * FakeGateway exists until a real provider is chosen). Resolve it through
+ * PaymentGatewayManager, which refuses a provider in an environment it may not run in.
+ */
+interface PaymentGateway
+{
+    /**
+     * @throws PaymentProviderUnavailable
+     */
+    public function createCheckout(CashIn $cashIn): Checkout;
+
+    /**
+     * @param  array<string, list<string|null>|string|null>  $headers  lower-case names, as HeaderBag::all()
+     */
+    public function verifyWebhook(string $rawBody, array $headers): bool;
+
+    /**
+     * @throws InvalidPayload
+     */
+    public function parseWebhook(string $rawBody): WebhookEvent;
+
+    /**
+     * The same key twice must never pay twice.
+     */
+    public function sendPayout(CashOut $cashOut, string $idempotencyKey): PayoutResult;
+}
