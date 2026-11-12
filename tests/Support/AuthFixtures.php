@@ -22,7 +22,7 @@ final class AuthFixtures
     /** Keys of the Me resource (GET /me), in no particular order. */
     public const ME_KEYS = [
         'ulid', 'phone', 'display_name', 'photo_url', 'bio', 'language', 'barangay', 'tier', 'status',
-        'suspended_reason', 'profile_complete', 'missing', 'skills', 'verification', 'stats', 'created_at',
+        'suspended_reason', 'profile_complete', 'missing', 'skills', 'reverify_required', 'verification', 'stats', 'created_at',
     ];
 
     /** Keys of GET /me stats; standing is an int and only the user themselves ever sees it. */
