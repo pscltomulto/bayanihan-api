@@ -38,7 +38,7 @@ it('finds nothing wrong with a cash-out in each consistent state (:dataset)', fu
     }
 
     expect(auditProblems())->toBe([]);
-})->with([CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed, CashOutStatus::Reversed, CashOutStatus::Paid]);
+})->with(fn () => [CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed, CashOutStatus::Reversed, CashOutStatus::Paid]);
 
 it('reports a cash-out still :dataset after its points were returned', function (CashOutStatus $status) {
     [$user, $account] = PF::tierTwoWithAccount(2000);
@@ -47,7 +47,7 @@ it('reports a cash-out still :dataset after its points were returned', function 
     $cashOut->forceFill(['status' => $status])->save();
 
     expect(auditProblems())->not->toBe([]);
-})->with([CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed]);
+})->with(fn () => [CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed]);
 
 it('reports a cash-out still :dataset after it was completed', function (CashOutStatus $status) {
     [$user, $account] = PF::tierTwoWithAccount(2000);
@@ -56,7 +56,7 @@ it('reports a cash-out still :dataset after it was completed', function (CashOut
     $cashOut->forceFill(['status' => $status])->save();
 
     expect(auditProblems())->not->toBe([]);
-})->with([CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed]);
+})->with(fn () => [CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed]);
 
 it('reports a reversed cash-out whose points are still pending', function () {
     [$user, $account] = PF::tierTwoWithAccount(2000);

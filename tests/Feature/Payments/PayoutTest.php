@@ -169,7 +169,7 @@ it('sends nothing for a cash-out that is :dataset', function (CashOutStatus $sta
 
     expect($this->gateway->payouts)->toBe([])
         ->and($cashOut->fresh()->status)->toBe($status);
-})->with([CashOutStatus::Held, CashOutStatus::Failed, CashOutStatus::Paid, CashOutStatus::Reversed, CashOutStatus::Processing]);
+})->with(fn () => [CashOutStatus::Held, CashOutStatus::Failed, CashOutStatus::Paid, CashOutStatus::Reversed, CashOutStatus::Processing]);
 
 // --- definite failure and the auto-refund (Q8) ------------------------------------------
 

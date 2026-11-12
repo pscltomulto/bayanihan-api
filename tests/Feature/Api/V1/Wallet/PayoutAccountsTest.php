@@ -292,7 +292,7 @@ it('keeps the snapshot of a cash-out in flight when its account is deleted (:dat
         ->and($cashOut->account_name)->toBe($user->legal_name)
         ->and($cashOut->payout_account_id)->toBe($account->id)
         ->and($cashOut->status)->toBe($status);
-})->with([CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed]);
+})->with(fn () => [CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed]);
 
 it('answers 404 for another user\'s or an unknown account (:dataset)', function (string $method) {
     $owner = PF::tierTwo();

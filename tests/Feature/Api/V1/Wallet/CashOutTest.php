@@ -215,7 +215,7 @@ it('counts today\'s :dataset cash-out towards the daily limit', function (CashOu
     PF::cashOutIn($status, $user, $account, 500);
 
     assertErrorShape(PF::cashOut($user, 500, $account), 409, 'LIMIT_REACHED');
-})->with([CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed, CashOutStatus::Paid]);
+})->with(fn () => [CashOutStatus::Requested, CashOutStatus::Held, CashOutStatus::Processing, CashOutStatus::Failed, CashOutStatus::Paid]);
 
 it('allows another cash-out the same day after a reversed one (Q6)', function () {
     [$user, $account] = PF::tierTwoWithAccount(3000);
@@ -344,7 +344,7 @@ it('shows the user their own cash-out with the status the app understands (:data
     expect(array_keys($data))->toEqualCanonicalizing(CASH_OUT_KEYS)
         ->and($data['status'])->toBe($shown)
         ->and($data['account_number_masked'])->toBe('•••• 4567');
-})->with([
+})->with(fn () => [
     'requested' => [CashOutStatus::Requested, 'requested'],
     'held (shown as processing, Q7)' => [CashOutStatus::Held, 'processing'],
     'processing' => [CashOutStatus::Processing, 'processing'],
