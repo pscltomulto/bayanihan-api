@@ -48,6 +48,12 @@
 |   php tests/Support/task-op.php admin-word-action {adminUserId} {moderationWordId} {block|review}
 |   php tests/Support/task-op.php admin-deactivate-staff {adminUserId} {targetAdminUserId}
 |   php tests/Support/task-op.php debit-cash-out - {cashOutId}
+|   php tests/Support/task-op.php webhook - {base64 raw body} {base64 Fake-Signature}
+|   php tests/Support/task-op.php cash-out {sanctumToken} {base64 JSON body} {Idempotency-Key}
+|   php tests/Support/task-op.php make-default {sanctumToken} {payoutAccountUlid}
+|   php tests/Support/task-op.php process-cash-out - {cashOutId}
+|   php tests/Support/task-op.php job-expire-cash-ins - - [{now}]
+|   php tests/Support/task-op.php job-refund-failed-payouts - - [{now}]
 |
 | 8b admin ops assume these service methods (plan tasks 12, 13, 15, 16):
 |   AdjustmentService::approve(AdminUser, AdjustmentRequest)
@@ -57,6 +63,14 @@
 |   StaffService::deactivate(AdminUser $owner, AdminUser $staff, string $reason)
 | debit-cash-out calls WalletService::debitCashOut (the cash-out request's
 | money step; there is no cash-out endpoint before Phase 9).
+|
+| Phase 9 ops: webhook posts a signed fake provider event to
+| /api/v1/webhooks/fake; cash-out and make-default are the wallet endpoints;
+| process-cash-out runs ProcessCashOut::handle() for the cash-out. With
+| PAYMENT_OP_RECORDING=1 the child swaps tests/Support/RecordingGateway in
+| for the fake (every payout accepted) and reports how many payouts it sent
+| as "value". job-expire-cash-ins takes no row lock: its first locking
+| statement is the conditional UPDATE of cash_ins.
 |
 | The admin ops call the Phase 8 console services directly as that staff
 | member, with no request (the console is a session app; its row locks are
@@ -96,7 +110,10 @@ use App\Enums\ModerationAction;
 use App\Enums\StandingReason;
 use App\Exceptions\Domain\DomainException;
 use App\Jobs\AutoReleaseTasks;
+use App\Jobs\ExpireCashIns;
 use App\Jobs\ExpireTasks;
+use App\Jobs\ProcessCashOut;
+use App\Jobs\RefundFailedPayouts;
 use App\Jobs\RevealRatings;
 use App\Jobs\SendAutoReleaseWarnings;
 use App\Jobs\SendPickReminders;
@@ -125,6 +142,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\RecordingGateway;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -146,7 +164,8 @@ $goAt = null;
 
 $isLock = static fn (string $sql): bool => str_contains(strtolower($sql), 'for update')
     || (str_starts_with($op ?? '', 'standing-') && preg_match('/^\s*update\s+`?user_stats`?\s/i', $sql) === 1)
-    || (in_array($op, ['job-pick-reminders', 'job-auto-release-warnings'], true) && preg_match('/^\s*update\s+`?tasks`?\s.*(reminded_at|warned_at)/is', $sql) === 1);
+    || (in_array($op, ['job-pick-reminders', 'job-auto-release-warnings'], true) && preg_match('/^\s*update\s+`?tasks`?\s.*(reminded_at|warned_at)/is', $sql) === 1)
+    || ($op === 'job-expire-cash-ins' && preg_match('/^\s*update\s+`?cash_ins`?\s/i', $sql) === 1);
 
 $jobs = [
     'job-auto-release' => AutoReleaseTasks::class,
@@ -154,7 +173,11 @@ $jobs = [
     'job-pick-reminders' => SendPickReminders::class,
     'job-auto-release-warnings' => SendAutoReleaseWarnings::class,
     'job-reveal-ratings' => RevealRatings::class,
+    'job-expire-cash-ins' => ExpireCashIns::class,
+    'job-refund-failed-payouts' => RefundFailedPayouts::class,
 ];
+
+$recording = $op === 'process-cash-out' && getenv('PAYMENT_OP_RECORDING') === '1' ? RecordingGateway::install() : null;
 
 if (($op === 'accept' || isset($jobs[$op])) && $key !== null && $key !== '') {
     Carbon::setTestNow(Carbon::parse($key));
@@ -197,9 +220,13 @@ try {
         'report' => Request::create('/api/v1/reports', 'POST', [], [], [], $server, (string) base64_decode((string) $arg)),
         'cancel-request' => Request::create("/api/v1/tasks/{$arg}/cancel-request", 'POST', [], [], [], $server),
         'cancel-accept' => Request::create("/api/v1/tasks/{$arg}/cancel-request/accept", 'POST', [], [], [], $server),
+        'webhook' => Request::create('/api/v1/webhooks/fake', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_FAKE_SIGNATURE' => (string) base64_decode((string) $key)], (string) base64_decode((string) $arg)),
+        'cash-out' => Request::create('/api/v1/wallet/cash-outs', 'POST', [], [], [], $server + ['HTTP_IDEMPOTENCY_KEY' => (string) $key], (string) base64_decode((string) $arg)),
+        'make-default' => Request::create("/api/v1/wallet/payout-accounts/{$arg}", 'PATCH', [], [], [], $server, '{"is_default":true}'),
         'admin-resolve', 'admin-hide', 'admin-restore', 'admin-approve-verification', 'admin-suspend',
         'admin-approve-adjustment', 'admin-reject-adjustment', 'admin-request-adjustment', 'admin-freeze-cash-out', 'admin-word-action', 'admin-deactivate-staff', 'debit-cash-out',
-        'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings' => null,
+        'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings',
+        'process-cash-out', 'job-expire-cash-ins', 'job-refund-failed-payouts' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
     };
 
@@ -242,6 +269,17 @@ try {
         } catch (AuthorizationException) {
             [$status, $body] = [403, ['code' => 'FORBIDDEN']];
         }
+    } elseif ($op === 'process-cash-out') {
+        $body = [];
+        $status = 200;
+
+        try {
+            $app->call([new ProcessCashOut(CashOut::query()->findOrFail((int) $arg)), 'handle']);
+        } catch (DomainException $e) {
+            [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];
+        }
+
+        $value = $recording === null ? null : count($recording->payouts);
     } elseif ($op === 'debit-cash-out') {
         $body = [];
         $status = 200;

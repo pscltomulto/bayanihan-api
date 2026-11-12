@@ -1,15 +1,22 @@
 <?php
 
+use App\Jobs\ExpireCashIns;
+use App\Jobs\RefundFailedPayouts;
+use App\Jobs\ReprocessPaymentWebhooks;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\PaymentFixtures as PF;
+use Tests\Support\RecordingGateway;
 use Tests\Support\WalletFixtures as WF;
 
 /*
 | Plans of the Phase 9 reads (plan tasks 4 and 11). SQL is captured from the
 | real endpoint or job, then EXPLAINed with its bindings. Indexes are matched
-| by their columns (information_schema), not by name.
+| by their columns (information_schema), not by name. The fast cash-out
+| lookup (cash_ins(user_id, status, paid_at)) is queried only by the 9b rule
+| (plan task 13) and is planned there.
 */
 
 beforeEach(fn () => PF::boot());
@@ -115,4 +122,148 @@ it('lists a wallet\'s history groups newest first through ledger_entries(wallet_
         expect($plan->type)->not->toBe('ALL', $query['sql'])
             ->and($plan->key)->not->toBeNull($query['sql']);
     }
+});
+
+// --- plan task 11: the cash-in cap, the cash-out day, expiry, the sweeper, auto-refund ----
+
+/**
+ * Raw cash-ins across $users users and the last 30 days, mostly paid.
+ *
+ * @param  list<int>  $users
+ */
+function paymentsPlanCashIns(array $users, int $count, ?Closure $row = null): void
+{
+    $rows = [];
+
+    foreach (range(1, $count) as $i) {
+        $at = now()->subDays($i % 30)->subMinutes($i)->format('Y-m-d H:i:s');
+        $status = $i % 50 === 0 ? 'pending' : ($i % 7 === 0 ? 'expired' : 'paid');
+        $rows[] = ($row ?? fn (array $r) => $r)([
+            'ulid' => strtolower((string) Str::ulid()), 'user_id' => $users[$i % count($users)], 'points' => 100, 'amount_charged_centavos' => 10250,
+            'provider' => 'fake', 'channel' => 'gcash', 'provider_ref' => "fake_chk_plan_{$i}", 'status' => $status,
+            'paid_at' => $status === 'paid' ? $at : null, 'expires_at' => $at, 'request_key' => "plan-cash-in-{$i}", 'created_at' => $at, 'updated_at' => $at,
+        ], $i);
+    }
+
+    foreach (array_chunk($rows, 500) as $chunk) {
+        DB::table('cash_ins')->insert($chunk);
+    }
+
+    DB::statement('ANALYZE TABLE cash_ins');
+}
+
+/**
+ * Raw cash-outs across the users' accounts over the last 30 days, mostly paid.
+ *
+ * @param  array<int, int>  $accounts  user id => payout account id
+ */
+function paymentsPlanCashOuts(array $accounts, int $count, ?Closure $row = null): void
+{
+    $rows = [];
+    $users = array_keys($accounts);
+
+    foreach (range(1, $count) as $i) {
+        $user = $users[$i % count($users)];
+        $at = now()->subDays($i % 30)->subMinutes($i)->format('Y-m-d H:i:s');
+        $rows[] = ($row ?? fn (array $r) => $r)([
+            'ulid' => strtolower((string) Str::ulid()), 'user_id' => $user, 'payout_account_id' => $accounts[$user], 'channel' => 'gcash',
+            'account_number' => PF::NUMBER, 'account_name' => 'Rosa Maria Dumaguete', 'points' => 1000, 'fee' => 15, 'net_amount' => 985,
+            'status' => 'paid', 'retry_count' => 0, 'paid_at' => $at, 'request_key' => "plan-cash-out-{$i}", 'created_at' => $at, 'updated_at' => $at,
+        ], $i);
+    }
+
+    foreach (array_chunk($rows, 500) as $chunk) {
+        DB::table('cash_outs')->insert($chunk);
+    }
+
+    DB::statement('ANALYZE TABLE cash_outs');
+}
+
+it('checks the daily cash-in cap through an index on cash_ins led by user_id', function () {
+    $user = PF::tierOne();
+    $others = collect(range(1, 19))->map(fn () => PF::tierOne()->id)->push($user->id)->all();
+    paymentsPlanCashIns($others, 1000);
+    RecordingGateway::install();
+
+    $queries = paymentsPlanCapture('cash_ins', fn () => PF::cashIn($user, 100)->assertCreated(), ['select', 'sum(']);
+
+    expect($queries)->not->toBeEmpty();
+    foreach ($queries as $query) {
+        $plan = paymentsPlan($query, 'cash_ins');
+        expect($plan->type)->not->toBe('ALL', $query['sql'])
+            ->and(paymentsPlanIndexColumns('cash_ins', $plan->key)[0] ?? null)->toBe('user_id', $query['sql']);
+    }
+});
+
+it('counts the user\'s cash-outs of the day through cash_outs(user_id, created_at)', function () {
+    Queue::fake();
+    [$user, $account] = PF::tierTwoWithAccount(5000);
+    $accounts = [$user->id => $account->id];
+    foreach (range(1, 19) as $n) {
+        [$other, $otherAccount] = PF::tierTwoWithAccount(0, '0917'.str_pad((string) $n, 7, '0', STR_PAD_LEFT));
+        $accounts[$other->id] = $otherAccount->id;
+    }
+    paymentsPlanCashOuts($accounts, 1000, fn (array $r) => $r['user_id'] === $user->id ? array_merge($r, ['created_at' => now()->subDays(2)->format('Y-m-d H:i:s')]) : $r);
+
+    $queries = paymentsPlanCapture('cash_outs', fn () => PF::cashOut($user, 1000, $account)->assertCreated(), ['select', 'count(']);
+
+    expect($queries)->not->toBeEmpty();
+    foreach ($queries as $query) {
+        $plan = paymentsPlan($query, 'cash_outs');
+        expect(paymentsPlanIndexColumns('cash_outs', $plan->key))->toBe(['user_id', 'created_at'], $query['sql'])
+            ->and($plan->type)->toBe('range');
+    }
+});
+
+it('finds stale checkouts for the expiry job through cash_ins(status, expires_at)', function () {
+    $users = collect(range(1, 20))->map(fn () => PF::tierOne()->id)->all();
+    paymentsPlanCashIns($users, 1500);
+
+    $queries = paymentsPlanCapture('cash_ins', fn () => app()->call([new ExpireCashIns, 'handle']), ['expires_at']);
+
+    expect($queries)->not->toBeEmpty();
+    foreach ($queries as $query) {
+        $plan = paymentsPlan($query, 'cash_ins');
+        expect(paymentsPlanIndexColumns('cash_ins', $plan->key))->toBe(['status', 'expires_at'], $query['sql'])
+            ->and($plan->type)->toBe('range');
+    }
+});
+
+it('finds unprocessed webhooks for the sweeper through payment_webhooks(processed_at, created_at)', function () {
+    $rows = [];
+    foreach (range(1, 1500) as $i) {
+        $at = now()->subMinutes($i)->format('Y-m-d H:i:s');
+        $rows[] = [
+            'provider' => 'fake', 'event_id' => "evt_fake_plan_{$i}", 'event_type' => 'refund.created', 'signature_valid' => true,
+            'payload' => '{"id":"evt_fake_plan_'.$i.'","type":"refund.created","data":{}}', 'processed_at' => $i % 100 === 0 ? null : $at,
+            'attempts' => 0, 'created_at' => $at,
+        ];
+    }
+    foreach (array_chunk($rows, 500) as $chunk) {
+        DB::table('payment_webhooks')->insert($chunk);
+    }
+    DB::statement('ANALYZE TABLE payment_webhooks');
+
+    $queries = paymentsPlanCapture('payment_webhooks', fn () => app()->call([new ReprocessPaymentWebhooks, 'handle']), ['select', 'processed_at']);
+
+    expect($queries)->not->toBeEmpty();
+    $plan = paymentsPlan($queries[0], 'payment_webhooks');
+    expect(paymentsPlanIndexColumns('payment_webhooks', $plan->key))->toBe(['processed_at', 'created_at'])
+        ->and($plan->type)->not->toBe('ALL');
+});
+
+it('finds failed payouts due for refund through cash_outs(status, failed_at)', function () {
+    $accounts = [];
+    foreach (range(1, 20) as $n) {
+        [$user, $account] = PF::tierTwoWithAccount(0, '0918'.str_pad((string) $n, 7, '0', STR_PAD_LEFT));
+        $accounts[$user->id] = $account->id;
+    }
+    paymentsPlanCashOuts($accounts, 1500, fn (array $r, int $i) => $i % 200 === 0 ? array_merge($r, ['status' => 'failed', 'paid_at' => null, 'failed_at' => now()->subHours(2)->format('Y-m-d H:i:s')]) : $r);
+
+    $queries = paymentsPlanCapture('cash_outs', fn () => app()->call([new RefundFailedPayouts, 'handle']), ['select', 'failed_at']);
+
+    expect($queries)->not->toBeEmpty();
+    $plan = paymentsPlan($queries[0], 'cash_outs');
+    expect(paymentsPlanIndexColumns('cash_outs', $plan->key))->toBe(['status', 'failed_at'])
+        ->and($plan->type)->toBe('range');
 });
