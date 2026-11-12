@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AdminUser;
+use App\Services\Admin\FraudService;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -141,3 +142,16 @@ it('rolls back the action and the flag when the log write fails (:dataset)', fun
     expect(actionedState())->toBe($before)
         ->and(actionedFlag($this->flag)->status)->toBe('open');
 })->with('flag actions');
+
+it('leaves the flag open when the staff member may not manage fraud flags', function () {
+    $moderator = AF::staff('moderator');
+    $fraud = app(FraudService::class);
+
+    $result = DB::transaction(fn () => $fraud->actionFlag($moderator, $this->ana, $this->flag->ulid));
+
+    expect($result)->toBeNull()
+        ->and(actionedFlag($this->flag))->status->toBe('open')->reviewed_by->toBeNull()->reviewed_at->toBeNull();
+
+    expect(DB::transaction(fn () => $fraud->actionFlag($this->admin, $this->ana, $this->flag->ulid)))->not->toBeNull()
+        ->and(actionedFlag($this->flag))->status->toBe('actioned')->reviewed_by->toBe($this->admin->id);
+});

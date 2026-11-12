@@ -176,11 +176,13 @@ class FraudService
 
     /**
      * Marks the user's open flag actioned, inside the caller's transaction.
-     * A flag that is no longer open or does not name the user is left alone.
+     * A flag that is no longer open or does not name the user is left alone,
+     * and so is any flag when the staff member may not manage fraud flags:
+     * a suspension needs only users.suspend.
      */
     public function actionFlag(AdminUser $staff, User $user, ?string $flagUlid): ?FraudFlag
     {
-        if ($flagUlid === null) {
+        if ($flagUlid === null || ! $this->gate->allows($staff, AdminAbility::FraudManage)) {
             return null;
         }
 
