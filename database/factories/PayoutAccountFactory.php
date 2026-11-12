@@ -22,7 +22,7 @@ class PayoutAccountFactory extends Factory
             'channel' => fake()->randomElement(PayoutChannel::cases()),
             'account_number' => '09'.fake()->numerify('#########'),
             'account_name' => UserFactory::fullName(),
-            'is_default' => true,
+            'is_default' => fn (array $attributes) => ! PayoutAccount::query()->where('user_id', $attributes['user_id'])->where('is_default', true)->exists(),
         ];
     }
 }

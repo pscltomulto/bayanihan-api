@@ -45,4 +45,45 @@ class CashOutFactory extends Factory
             'paid_at' => null,
         ];
     }
+
+    public function processing(): static
+    {
+        return $this->state(fn () => [
+            'status' => CashOutStatus::Processing,
+            'attempt' => 1,
+            'attempted_at' => now(),
+            'provider_ref' => 'payout_'.fake()->unique()->bothify('????????????'),
+        ]);
+    }
+
+    public function unknownOutcome(): static
+    {
+        return $this->state(fn () => [
+            'status' => CashOutStatus::Processing,
+            'attempt' => 1,
+            'attempted_at' => now(),
+            'outcome_unknown' => true,
+        ]);
+    }
+
+    public function paid(): static
+    {
+        return $this->processing()->state(fn () => ['status' => CashOutStatus::Paid, 'paid_at' => now()]);
+    }
+
+    public function failed(): static
+    {
+        return $this->state(fn () => [
+            'status' => CashOutStatus::Failed,
+            'attempt' => 1,
+            'attempted_at' => now(),
+            'failed_at' => now(),
+            'failure_reason' => 'account_invalid',
+        ]);
+    }
+
+    public function held(string $reason = 'frozen'): static
+    {
+        return $this->state(fn () => ['status' => CashOutStatus::Held, 'held_reason' => $reason]);
+    }
 }

@@ -48,6 +48,7 @@ One row per app user. Private columns (phone, legal name, birth date) are hidden
 | `status` | VARCHAR(32) | | `active`, `suspended`, `closed` |
 | `suspended_reason` | VARCHAR(255) | Yes | Shown to the user |
 | `last_active_at` | TIMESTAMP | Yes | |
+| `reverify_required_at` | TIMESTAMP | Yes | Set when an account idle for 90 days or more that holds points or is tier 2 comes back; it must re-verify its ID before its first cash-out (decision 0003 #4, Phase 9) |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
 Indexes: `barangay_id`; `status`.
@@ -101,11 +102,13 @@ Only needed if the API sends its own SMS codes instead of using Firebase Auth fo
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id` | BIGINT UNSIGNED PK | | |
+| `ulid` | CHAR(26) UNIQUE | | Public id, the API route key (Phase 9; backfilled for existing rows) |
 | `user_id` | FK → users | | |
 | `channel` | VARCHAR(16) | | `gcash`, `maya` |
 | `account_number` | VARCHAR(16) | | Shown masked (•••• 4567) |
-| `account_name` | VARCHAR(120) | | Must match `users.legal_name` |
-| `is_default` | BOOLEAN | | One per user |
+| `account_name` | VARCHAR(120) | | Must match `users.legal_name`; set by the server, never returned by the API |
+| `is_default` | BOOLEAN | | One per user, held by `default_key` |
+| `default_key` | BIGINT UNSIGNED UNIQUE, generated | Yes | `IF(is_default AND deleted_at IS NULL, user_id, NULL)`: at most one live default per user; a deleted default does not count |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
 ### `verifications`
@@ -182,7 +185,12 @@ Indexes: (`wallet_user_id`, `created_at`) for history; `task_id`; (`created_at`,
 | `checkout_url` | VARCHAR(500) | Yes | |
 | `status` | VARCHAR(32) | | `pending`, `paid`, `failed`, `expired` |
 | `paid_at` | TIMESTAMP | Yes | Set from the webhook only |
+| `request_key` | VARCHAR(64) ascii_bin | Yes | The request's `Idempotency-Key`; UNIQUE with `user_id`, compared byte for byte |
+| `expires_at` | TIMESTAMP | Yes | When a pending checkout expires (`timers.cash_in_expiry_minutes`) |
+| `failure_reason` | VARCHAR(32) | Yes | `provider_unavailable`, `declined`, `expired`, `cancelled` |
 | `created_at` / `updated_at` | TIMESTAMP | | |
+
+Indexes: UNIQUE (`user_id`, `request_key`); (`user_id`, `created_at`) for the daily cap; (`status`, `expires_at`) for the expiry job; (`user_id`, `status`, `paid_at`) for the fast cash-out rule; `paid_at` for the settlement day.
 
 ### `cash_outs`
 
@@ -196,13 +204,20 @@ Indexes: (`wallet_user_id`, `created_at`) for history; `task_id`; (`created_at`,
 | `fee` | INT UNSIGNED | | 15 |
 | `net_amount` | INT UNSIGNED | | points − fee, in pesos |
 | `provider_ref` | VARCHAR(100) UNIQUE | Yes | Disbursement id |
-| `status` | VARCHAR(32) | | `requested`, `processing`, `paid`, `failed`, `reversed` |
+| `status` | VARCHAR(32) | | `requested`, `held`, `processing`, `paid`, `failed`, `reversed`; `held` = stopped by a frozen wallet or a fraud review (the API shows it as `processing`) |
 | `failure_reason` | VARCHAR(255) | Yes | |
-| `retry_count` | TINYINT UNSIGNED | | |
+| `retry_count` | TINYINT UNSIGNED | | Staff retries |
 | `paid_at` | TIMESTAMP | Yes | |
+| `request_key` | VARCHAR(64) ascii_bin | Yes | The request's `Idempotency-Key`; UNIQUE with `user_id`, compared byte for byte |
+| `attempt` | TINYINT UNSIGNED | | Default 0; the provider key's suffix (`payout:{ulid}:{attempt}`), changed only after a definite failure |
+| `attempted_at` | TIMESTAMP | Yes | Last payout attempt sent |
+| `outcome_unknown` | BOOLEAN | | Default false; the last attempt's result is unknown, so it may only be resent with the same key, never refunded |
+| `failed_at` | TIMESTAMP | Yes | Definite failure; starts the auto-refund timer |
+| `held_reason` | VARCHAR(32) | Yes | `frozen`, `fraud_review` |
+| `reversed_at` | TIMESTAMP | Yes | Refunded |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
-Indexes: (`status`, `created_at`); (`user_id`, `created_at`) for the one-per-day limit.
+Indexes: (`status`, `created_at`); (`user_id`, `created_at`) for the one-per-day limit; UNIQUE (`user_id`, `request_key`); `paid_at` for the settlement day; (`status`, `failed_at`) for the auto-refund.
 
 ### `payment_webhooks`
 
@@ -212,13 +227,17 @@ Every provider callback is stored before it is processed, so a retried webhook i
 | --- | --- | --- | --- |
 | `id` | BIGINT UNSIGNED PK | | |
 | `provider` | VARCHAR(16) | | |
-| `event_id` | VARCHAR(100) | | UNIQUE with `provider` |
+| `event_id` | VARCHAR(100) | | UNIQUE with `provider`; an event with an invalid signature is stored as `invalid:{ulid}` with the claimed id kept in `payload`, so it can't take a real id |
 | `event_type` | VARCHAR(64) | | |
 | `signature_valid` | BOOLEAN | | Rejected events are kept for audit |
-| `payload` | JSON | | |
+| `payload` | JSON | | Never sent to any client or console page |
 | `processed_at` | TIMESTAMP | Yes | |
 | `error` | TEXT | Yes | |
+| `attempts` | TINYINT UNSIGNED | | Default 0; processing attempts |
+| `event_ref` | VARCHAR(100) | Yes | The cash-in or payout ref the event is about, for the console |
 | `created_at` | TIMESTAMP | | |
+
+Indexes: (`processed_at`, `created_at`) for the sweeper.
 
 ## Reference data
 

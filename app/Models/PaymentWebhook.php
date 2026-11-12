@@ -19,6 +19,8 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed> $payload
  * @property Carbon|null $processed_at
  * @property string|null $error
+ * @property int $attempts
+ * @property string|null $event_ref
  * @property Carbon $created_at
  */
 class PaymentWebhook extends Model
@@ -42,6 +44,7 @@ class PaymentWebhook extends Model
             'signature_valid' => 'boolean',
             'payload' => 'array',
             'processed_at' => 'datetime',
+            'attempts' => 'integer',
         ];
     }
 }

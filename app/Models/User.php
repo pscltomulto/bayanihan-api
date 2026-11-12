@@ -37,6 +37,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property UserStatus $status
  * @property string|null $suspended_reason
  * @property Carbon|null $last_active_at
+ * @property Carbon|null $reverify_required_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -117,6 +118,7 @@ class User extends Authenticatable
             'birth_date' => 'date',
             'status' => UserStatus::class,
             'last_active_at' => 'datetime',
+            'reverify_required_at' => 'datetime',
         ];
     }
 

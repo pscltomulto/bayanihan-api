@@ -30,6 +30,13 @@ use Illuminate\Support\Carbon;
  * @property string|null $failure_reason
  * @property int $retry_count
  * @property Carbon|null $paid_at
+ * @property string|null $request_key
+ * @property int $attempt
+ * @property Carbon|null $attempted_at
+ * @property bool $outcome_unknown
+ * @property Carbon|null $failed_at
+ * @property string|null $held_reason
+ * @property Carbon|null $reversed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -70,6 +77,11 @@ class CashOut extends Model
             'status' => CashOutStatus::class,
             'retry_count' => 'integer',
             'paid_at' => 'datetime',
+            'attempt' => 'integer',
+            'attempted_at' => 'datetime',
+            'outcome_unknown' => 'boolean',
+            'failed_at' => 'datetime',
+            'reversed_at' => 'datetime',
         ];
     }
 

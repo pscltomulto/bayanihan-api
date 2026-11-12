@@ -25,6 +25,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $checkout_url
  * @property CashInStatus $status
  * @property Carbon|null $paid_at
+ * @property string|null $request_key
+ * @property Carbon|null $expires_at
+ * @property string|null $failure_reason
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -62,6 +65,7 @@ class CashIn extends Model
             'channel' => PayoutChannel::class,
             'status' => CashInStatus::class,
             'paid_at' => 'datetime',
+            'expires_at' => 'datetime',
         ];
     }
 

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PayoutChannel;
 use Database\Factories\PayoutAccountFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,11 +14,13 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property string $ulid
  * @property int $user_id
  * @property PayoutChannel $channel
  * @property string $account_number
  * @property string $account_name
  * @property bool $is_default
+ * @property int|null $default_key
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -25,11 +28,24 @@ use Illuminate\Support\Carbon;
 class PayoutAccount extends Model
 {
     /** @use HasFactory<PayoutAccountFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasUlids, SoftDeletes;
 
     protected $fillable = ['channel', 'account_number', 'account_name', 'is_default'];
 
     protected $hidden = ['account_number'];
+
+    /**
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['ulid'];
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'ulid';
+    }
 
     /**
      * @return array<string, string>
