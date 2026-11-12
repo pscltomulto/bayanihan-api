@@ -34,6 +34,20 @@ function webhookCashIn(int $points = 500)
     return PF::pendingCashIn(PF::tierOne(), $points);
 }
 
+/**
+ * MySQL's JSON column stores object keys in its own order, so both sides are key-sorted
+ * before the strict comparison.
+ *
+ * @param  array<array-key, mixed>  $value
+ * @return array<array-key, mixed>
+ */
+function webhookKeySorted(array $value): array
+{
+    ksort($value);
+
+    return array_map(fn ($item) => is_array($item) ? webhookKeySorted($item) : $item, $value);
+}
+
 it('stores a signed event with its payload, processes it and answers 200 received', function () {
     $cashIn = webhookCashIn();
     [$raw, $signature, $id] = PF::fakeWebhook('checkout.paid', ['ref' => $cashIn->provider_ref, 'amount_centavos' => $cashIn->amount_charged_centavos, 'channel' => 'gcash']);
@@ -46,7 +60,7 @@ it('stores a signed event with its payload, processes it and answers 200 receive
         ->and($webhook->event_id)->toBe($id)
         ->and($webhook->event_type)->toBe('checkout.paid')
         ->and($webhook->signature_valid)->toBeTrue()
-        ->and($webhook->payload)->toBe(json_decode($raw, true))
+        ->and(webhookKeySorted($webhook->payload))->toBe(webhookKeySorted(json_decode($raw, true)))
         ->and($webhook->processed_at)->not->toBeNull()
         ->and($webhook->error)->toBeNull()
         ->and($webhook->event_ref)->toBe($cashIn->provider_ref)
