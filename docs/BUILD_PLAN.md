@@ -101,6 +101,8 @@ Build in this order. Each phase ends with passing tests and a short summary. Do 
 - The payout job checks the user's cash-out freeze under the wallet lock before paying out, so a freeze set after a cash-out was requested still stops it (Phase 8b security review L4).
 - Real PayMongo or Xendit driver ONLY after the legal review and provider onboarding are done.
 
+**As built, 9a (decision 0009):** Phase 9 runs in two halves on one branch. **9a** (built): the `PaymentGateway` interface and `FakeGateway` (fake checkout page, signed self-webhook through the real `POST /webhooks/{provider}` route; production refuses to boot with live + fake), `GET /wallet` and `GET /wallet/history`, payout accounts (add, remove, default; 24-hour cooldown; account name from the legal name), cash-in create, poll and expiry, the webhook endpoint with crediting and its sweeper, the cash-out request, the `ProcessCashOut` payout job with payout events, failure and the hourly auto-refund, the freeze check under the wallet lock (`WalletService::lockForPayout`, so a cash-out frozen before its claim is `held`), unfreeze releasing held cash-outs, the 90-day idle re-verification, and `ledger:check` tying each cash-out's status to its pending points and settlement group. **9b** (next): staff retry and refund of a failed payout, the fast cash-in → cash-out rule, the settlement comparison and the console's live/fake states. Real drivers are still not built (golden rule 11).
+
 ## Phase 10 — Hardening
 
 - Rate limits review, Scribe docs published for the app developer, Sentry, Pulse, Horizon dashboard behind admin auth, daily off-site DB backups, `PurgeIdImages` job, security review of every Resource and Policy (run `/audit-money` and `/audit-privacy`).
