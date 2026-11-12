@@ -234,7 +234,51 @@ class LedgerAuditor
                 : "Cash-out {$row->cash_out_id} holds {$row->net} pending points instead of 0 or {$row->points}.";
         }
 
-        return $problems;
+        return [...$problems, ...$this->cashOutStatusProblems()];
+    }
+
+    /**
+     * A cash-out's status matches its ledger: open (requested, held, processing,
+     * failed) ⇒ pending net = points and no settlement; reversed ⇒ pending net 0
+     * with one reversal group; paid ⇒ pending net 0 with one completion group.
+     *
+     * @return list<string>
+     */
+    private function cashOutStatusProblems(): array
+    {
+        $open = [CashOutStatus::Requested->value, CashOutStatus::Held->value, CashOutStatus::Processing->value, CashOutStatus::Failed->value];
+        $openList = implode(', ', array_fill(0, count($open), '?'));
+
+        $rows = DB::select(
+            "SELECT id, status, points, net, completions, reversals,
+                    CASE WHEN status IN ({$openList}) THEN points ELSE 0 END AS expected_net,
+                    CASE WHEN status = ? THEN 1 ELSE 0 END AS expected_completions,
+                    CASE WHEN status = ? THEN 1 ELSE 0 END AS expected_reversals
+             FROM (
+                SELECT co.id, co.status, co.points,
+                       CAST(COALESCE(SUM(CASE WHEN le.bucket = ? THEN le.amount END), 0) AS SIGNED) AS net,
+                       COUNT(DISTINCT CASE WHEN le.bucket = ? AND le.amount < 0 AND le.type IN (?, ?) THEN le.group_ulid END) AS completions,
+                       COUNT(DISTINCT CASE WHEN le.bucket = ? AND le.amount < 0 AND le.type = ? THEN le.group_ulid END) AS reversals
+                FROM cash_outs co
+                LEFT JOIN ledger_entries le ON le.cash_out_id = co.id
+                GROUP BY co.id, co.status, co.points
+             ) state
+             HAVING net <> expected_net OR completions <> expected_completions OR reversals <> expected_reversals
+             ORDER BY id",
+            [
+                ...$open,
+                self::PAID_OUT,
+                CashOutStatus::Reversed->value,
+                self::PENDING,
+                self::PENDING, self::CASH_OUT, self::CASH_OUT_FEE,
+                self::PENDING, LedgerType::CashOutReversal->value,
+            ],
+        );
+
+        return array_map(
+            fn (object $row) => "Cash-out {$row->id} is {$row->status} but holds {$row->net} pending points with {$row->completions} completion and {$row->reversals} reversal groups (expected {$row->expected_net}, {$row->expected_completions} and {$row->expected_reversals}).",
+            $rows,
+        );
     }
 
     /**
