@@ -81,12 +81,34 @@ return [
     | Payments live
     |--------------------------------------------------------------------------
     |
-    | False until a real payment provider is wired (Phase 9). While false the
-    | console shows today's cash-ins and cash-outs as 0, "Payments not live".
+    | While false, new cash-ins and cash-outs answer 503 PAYMENTS_NOT_LIVE and
+    | the console shows today's cash-ins and cash-outs as 0, "Payments not
+    | live"; reads, payout accounts and webhooks keep working (decision 0009,
+    | Q3). Production refuses to boot live with the fake driver.
     |
     */
 
     'payments_live' => (bool) env('PAYMENTS_LIVE', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Payments gateway
+    |--------------------------------------------------------------------------
+    |
+    | Only the fake driver exists until the provider's legal review is done
+    | (golden rule 11); it is refused outside local, testing and staging. The
+    | fake refuses to sign or verify webhooks with an empty secret.
+    | fee_percent_tenths is the fake checkout's fee: 25 = 2.5 %.
+    |
+    */
+
+    'payments' => [
+        'driver' => env('PAYMENTS_DRIVER', 'fake'),
+        'fake' => [
+            'webhook_secret' => env('FAKE_GATEWAY_WEBHOOK_SECRET', ''),
+            'fee_percent_tenths' => 25,
+        ],
+    ],
 
     /*
     |--------------------------------------------------------------------------

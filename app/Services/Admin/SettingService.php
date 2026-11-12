@@ -6,6 +6,7 @@ use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
 use App\Models\AdminUser;
 use App\Models\Setting;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -30,6 +31,7 @@ class SettingService
         'limits.otp_verify_per_phone_hour', 'limits.otp_verify_per_ip_hour', 'limits.otp_verify_fail_per_phone_day',
         'limits.otp_global_hour', 'limits.otp_global_day', 'limits.task_deadline_min_minutes', 'limits.task_deadline_max_days',
         'limits.max_proof_photos', 'limits.report_hide_count',
+        'limits.cash_in_max', 'limits.cash_in_daily_max', 'limits.max_pending_cash_ins', 'limits.cash_out_max', 'limits.max_payout_accounts',
     ];
 
     /**
@@ -44,12 +46,23 @@ class SettingService
             ['tier1_max_task', 'tier2_max_task', false],
             ['max_shortlist', 'max_applicants', false],
             ['otp_global_hour', 'otp_global_day', false],
+            ['cash_in_max', 'cash_in_daily_max', false],
         ],
         'timers' => [
             ['auto_release_warning_hours', 'auto_release_hours', true],
             ['no_start_min_hours', 'no_start_hours', false],
             ['dispute_response_hours', 'dispute_hours', false],
         ],
+    ];
+
+    /**
+     * Across groups, lower at most higher; saving either group locks both rows.
+     *
+     * @var list<array{0: string, 1: string}>
+     */
+    private const ORDERED_ACROSS = [
+        ['fees.cash_in_min', 'limits.cash_in_max'],
+        ['fees.cash_out_min', 'limits.cash_out_max'],
     ];
 
     public function __construct(
@@ -66,14 +79,16 @@ class SettingService
     {
         return DB::transaction(function () use ($staff, $key, $value, $reason): Setting {
             $this->gate->authorize($staff, AdminAbility::SettingsEdit);
-            $setting = Setting::query()->whereKey($key)->lockForUpdate()->firstOrFail();
+            $locked = Setting::query()->whereIn('key', $this->groupsLockedWith($key))->orderBy('key')->lockForUpdate()->get()->keyBy('key');
+            $setting = $locked->get($key) ?? throw (new ModelNotFoundException)->setModel(Setting::class, [$key]);
 
             if (! in_array($key, self::EDITABLE, true)) {
                 throw ValidationException::withMessages(['value' => "The {$key} settings are read-only."]);
             }
 
             $stored = $setting->value;
-            $validated = $this->validate($key, $stored, $value);
+            $others = $locked->toBase()->except($key)->map(fn (Setting $other) => $other->value)->all();
+            $validated = $this->validate($key, $stored, $value, $others);
             $before = [];
             $after = [];
 
@@ -96,13 +111,32 @@ class SettingService
     }
 
     /**
+     * @return list<string>
+     */
+    private function groupsLockedWith(string $key): array
+    {
+        $groups = [$key];
+
+        foreach (self::ORDERED_ACROSS as $pair) {
+            $pairGroups = array_map(fn (string $name) => strstr($name, '.', true), $pair);
+
+            if (in_array($key, $pairGroups, true)) {
+                $groups = [...$groups, ...$pairGroups];
+            }
+        }
+
+        return array_values(array_unique($groups));
+    }
+
+    /**
      * @param  array<string, mixed>  $stored
      * @param  array<string, mixed>  $value
+     * @param  array<string, array<string, mixed>>  $others
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function validate(string $key, array $stored, array $value): array
+    private function validate(string $key, array $stored, array $value, array $others): array
     {
         $unknown = array_diff_key($value, $stored);
 
@@ -119,7 +153,7 @@ class SettingService
         }
 
         Validator::make(['value' => $value], $rules)->validate();
-        $this->assertConsistent($key, $value + $stored, $value);
+        $this->assertConsistent($key, $value + $stored, $value, $others);
 
         return $value;
     }
@@ -130,11 +164,13 @@ class SettingService
      *
      * @param  array<string, mixed>  $merged
      * @param  array<string, mixed>  $sent
+     * @param  array<string, array<string, mixed>>  $others
      *
      * @throws ValidationException
      */
-    private function assertConsistent(string $key, array $merged, array $sent): void
+    private function assertConsistent(string $key, array $merged, array $sent, array $others): void
     {
+        $groups = [$key => $merged] + $others;
         $errors = [];
 
         foreach (self::ORDERED[$key] ?? [] as [$lower, $higher, $strict]) {
@@ -147,6 +183,20 @@ class SettingService
             if (! $ok) {
                 $name = array_key_exists($lower, $sent) ? $lower : $higher;
                 $errors["value.{$name}"] = "{$key}.{$lower} ({$merged[$lower]}) must be ".($strict ? 'less than' : 'at most')." {$key}.{$higher} ({$merged[$higher]}).";
+            }
+        }
+
+        foreach (self::ORDERED_ACROSS as [$lower, $higher]) {
+            [$lowerGroup, $lowerName] = explode('.', $lower, 2);
+            [$higherGroup, $higherName] = explode('.', $higher, 2);
+            $own = $lowerGroup === $key ? $lowerName : ($higherGroup === $key ? $higherName : null);
+
+            if ($own === null || ! array_key_exists($lowerName, $groups[$lowerGroup] ?? []) || ! array_key_exists($higherName, $groups[$higherGroup] ?? [])) {
+                continue;
+            }
+
+            if ($groups[$lowerGroup][$lowerName] > $groups[$higherGroup][$higherName]) {
+                $errors["value.{$own}"] = "{$lower} ({$groups[$lowerGroup][$lowerName]}) must be at most {$higher} ({$groups[$higherGroup][$higherName]}).";
             }
         }
 

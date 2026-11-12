@@ -17,6 +17,7 @@ enum AdminAction: string
     case Refund = 'refund';
     case Adjustment = 'adjustment';
     case PayoutRetry = 'payout_retry';
+    case PayoutRefund = 'payout_refund';
     case CashOutFreeze = 'cash_out_freeze';
     case SettingChange = 'setting_change';
     case RoleChange = 'role_change';

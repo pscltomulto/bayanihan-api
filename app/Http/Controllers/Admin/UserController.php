@@ -50,7 +50,7 @@ class UserController extends Controller
     /** Moderators see no money (decision 0008, Q5), so these log rows stay off their history. */
     private const MONEY_ACTIONS = [
         AdminAction::Refund, AdminAction::Adjustment, AdminAction::AdjustmentRequest, AdminAction::AdjustmentApprove,
-        AdminAction::AdjustmentReject, AdminAction::PayoutRetry, AdminAction::CashOutFreeze, AdminAction::CashOutUnfreeze,
+        AdminAction::AdjustmentReject, AdminAction::PayoutRetry, AdminAction::PayoutRefund, AdminAction::CashOutFreeze, AdminAction::CashOutUnfreeze,
     ];
 
     public function index(Request $request): Response

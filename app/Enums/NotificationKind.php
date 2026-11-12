@@ -30,4 +30,5 @@ enum NotificationKind: string
     case StandingLowered = 'standing_lowered';
     case CancelRequested = 'cancel_requested';
     case AccountWarning = 'account_warning';
+    case PayoutAccountAdded = 'payout_account_added';
 }

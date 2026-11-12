@@ -22,6 +22,7 @@ enum AdminAbility: string
     case MoneyView = 'money.view';
     case AdjustmentsRequest = 'adjustments.request';
     case AdjustmentsApprove = 'adjustments.approve';
+    case PayoutsManage = 'payouts.manage';
     case FraudManage = 'fraud.manage';
     case SettingsView = 'settings.view';
     case SettingsEdit = 'settings.edit';
