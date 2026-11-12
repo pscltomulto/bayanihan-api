@@ -6,6 +6,7 @@ use App\Models\CashOut;
 use App\Models\LedgerEntry;
 use App\Models\PayoutAccount;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\AuthFixtures;
 use Tests\Support\PaymentFixtures as PF;
@@ -227,14 +228,14 @@ it('allows another cash-out the same day after a reversed one (Q6)', function ()
 });
 
 it('starts a new cash-out day at midnight Manila (16:00 UTC)', function () {
-    $this->travelTo('2026-11-12 15:00:00', 'UTC');
+    $this->travelTo(Carbon::parse('2026-11-12 15:00:00', 'UTC'));
     [$user, $account] = PF::tierTwoWithAccount(3000);
     PF::cashOut($user, 500, $account)->assertCreated();
 
-    $this->travelTo('2026-11-12 15:59:59', 'UTC');
+    $this->travelTo(Carbon::parse('2026-11-12 15:59:59', 'UTC'));
     assertErrorShape(PF::cashOut($user, 500, $account), 409, 'LIMIT_REACHED');
 
-    $this->travelTo('2026-11-12 16:00:00', 'UTC');
+    $this->travelTo(Carbon::parse('2026-11-12 16:00:00', 'UTC'));
     PF::cashOut($user, 500, $account)->assertCreated();
 });
 
@@ -249,9 +250,10 @@ it('reads the daily count from fees.cash_outs_per_day', function () {
 
 it('refuses a payout account the user cannot use with 422 on payout_account (:dataset)', function (Closure $target) {
     [$user] = PF::tierTwoWithAccount(2000);
+    $account = $target($user);
     $before = PF::state();
 
-    AuthFixtures::assertValidationError(PF::cashOut($user, 1000, $target($user)), 'payout_account');
+    AuthFixtures::assertValidationError(PF::cashOut($user, 1000, $account), 'payout_account');
 
     expect(PF::state())->toBe($before);
 })->with([

@@ -333,7 +333,7 @@ final class PaymentFixtures
         return self::api($user, 'GET', '/api/v1/wallet/cash-ins/'.($cashIn instanceof CashIn ? $cashIn->ulid : $cashIn));
     }
 
-    public static function cashOut(User $user, int|string $points, PayoutAccount|string $account, ?string $key = null): TestResponse
+    public static function cashOut(User $user, int|float|string|null $points, PayoutAccount|string $account, ?string $key = null): TestResponse
     {
         return self::api($user, 'POST', '/api/v1/wallet/cash-outs', [
             'points' => $points,
