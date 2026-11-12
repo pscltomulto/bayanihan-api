@@ -219,6 +219,7 @@ class AppServiceProvider extends ServiceProvider
         });
         RateLimiter::for('wallet-reads', fn (Request $request) => Limit::perMinute(60)->by('wallet-reads:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('cash-ins', fn (Request $request) => Limit::perHour(10)->by('cash-ins:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('payment-webhooks', fn (Request $request) => [Limit::perMinute(300)->by('payment-webhooks:'.$request->ip())]);
         RateLimiter::for('payout-accounts', fn (Request $request) => Limit::perDay(10)->by('payout-accounts:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('notification-reads', fn (Request $request) => Limit::perMinute(60)->by('notification-reads:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('ratings', fn (Request $request) => [Limit::perHour(20)->by('ratings:'.$request->user()?->getAuthIdentifier())]);

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PaymentProvider;
 use App\Http\Controllers\Api\V1\ApplicationController;
 use App\Http\Controllers\Api\V1\ApplicationPhotoController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\V1\MeApplicationController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
+use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\PayoutAccountController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
@@ -46,6 +48,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->whereUlid('task')->whereUlid('message')->middleware(['signed', 'throttle:work-photos'])->name('tasks.messages.image');
     Route::get('disputes/{dispute}/evidence/{evidence}', [DisputeEvidenceController::class, 'show'])
         ->whereUlid('dispute')->whereUlid('evidence')->middleware(['signed', 'throttle:dispute-photos'])->name('disputes.evidence.show');
+
+    // No auth: the provider's signature is the permission; checked in PaymentWebhookService.
+    Route::post('webhooks/{provider}', PaymentWebhookController::class)
+        ->whereIn('provider', array_column(PaymentProvider::cases(), 'value'))->middleware('throttle:payment-webhooks')->name('webhooks.store');
 
     Route::middleware(['auth:sanctum', RejectClosedAccount::class, TouchLastActive::class])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');

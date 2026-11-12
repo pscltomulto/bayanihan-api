@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\CashInStatus;
+use App\Enums\NotificationKind;
+use App\Enums\PaymentProvider;
+use App\Enums\PayoutChannel;
+use App\Exceptions\Domain\InvalidPayload;
+use App\Exceptions\Domain\InvalidSignature;
+use App\Jobs\ProcessPaymentWebhook;
+use App\Models\CashIn;
+use App\Models\PaymentWebhook;
+use App\Models\User;
+use App\Notifications\AccountNotice;
+use App\Payments\PaymentGateway;
+use App\Payments\PaymentGatewayManager;
+use App\Payments\WebhookEvent;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Provider webhooks: every request is stored (committed) before anything is
+ * done with it, and a cash-in is credited only from a verified, stored event
+ * (golden rule 9). Lock order: webhook row → cash-in row → wallets (inside WalletService).
+ */
+class PaymentWebhookService
+{
+    public const MAX_BYTES = 64 * 1024;
+
+    public const INVALID_PREFIX = 'invalid:';
+
+    private const MAX_EVENT_ID = 100;
+
+    private const CHECKOUT_FAILURE_REASONS = ['declined', 'cancelled'];
+
+    public function __construct(
+        private readonly PaymentGatewayManager $gateways,
+        private readonly WalletService $wallets,
+    ) {}
+
+    /**
+     * @param  array<string, list<string|null>|string|null>  $headers
+     *
+     * @throws InvalidSignature|InvalidPayload after the request is stored
+     */
+    public function receive(PaymentProvider $provider, PaymentGateway $gateway, string $raw, array $headers): PaymentWebhook
+    {
+        $verified = $gateway->verifyWebhook($raw, $headers);
+        $event = $this->parse($gateway, $raw);
+
+        if (! $verified || $event === null) {
+            // Only a verified event may own a provider id, so a forgery cannot squat a real one (0009 Q11).
+            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), $event->type ?? 'invalid', $verified, $this->payload($raw), $event?->ref);
+
+            throw $verified ? new InvalidPayload : new InvalidSignature;
+        }
+
+        try {
+            $webhook = $this->store($provider, $event->id, $event->type, true, $this->payload($raw), $event->ref);
+        } catch (UniqueConstraintViolationException) {
+            $webhook = PaymentWebhook::query()->where('provider', $provider)->where('event_id', $event->id)->firstOrFail();
+
+            if ($webhook->processed_at !== null) {
+                return $webhook;
+            }
+        }
+
+        try {
+            ProcessPaymentWebhook::dispatch($webhook);
+        } catch (Throwable $e) {
+            // The event is stored; ReprocessPaymentWebhooks retries it. The provider still gets its 200.
+            report($e);
+        }
+
+        return $webhook;
+    }
+
+    public function process(PaymentWebhook $webhook): void
+    {
+        $gateway = $this->gateways->for($webhook->provider);
+
+        try {
+            DB::transaction(function () use ($webhook, $gateway): void {
+                $webhook = PaymentWebhook::query()->whereKey($webhook->id)->lockForUpdate()->firstOrFail();
+
+                if ($webhook->processed_at !== null || ! $webhook->signature_valid || str_starts_with($webhook->event_id, self::INVALID_PREFIX)) {
+                    return;
+                }
+
+                $event = $gateway->parseWebhook((string) json_encode($webhook->payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+                // Payout events are applied by the payout flow; until then they stay unprocessed, so none is lost.
+                if (str_starts_with($event->type, 'payout.')) {
+                    return;
+                }
+
+                $error = str_starts_with($event->type, 'checkout.') ? $this->applyCheckout($webhook->provider, $event) : null;
+
+                $webhook->forceFill([
+                    'processed_at' => now(),
+                    'error' => $error,
+                    'event_ref' => $this->ref($event->ref),
+                ])->save();
+            });
+        } catch (Throwable $e) {
+            PaymentWebhook::query()->whereKey($webhook->id)->update([
+                'attempts' => DB::raw('LEAST(attempts + 1, 255)'),
+                'error' => Str::limit($e::class.': '.$e->getMessage(), 1000),
+            ]);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @return string|null an error code when the event needs a person, not a retry
+     */
+    private function applyCheckout(PaymentProvider $provider, WebhookEvent $event): ?string
+    {
+        $cashIn = $event->ref === null ? null : CashIn::query()->where('provider_ref', $event->ref)->lockForUpdate()->first();
+
+        if ($cashIn === null || $cashIn->provider !== $provider) {
+            return 'unknown_ref';
+        }
+
+        if ($cashIn->status === CashInStatus::Paid) {
+            return null;
+        }
+
+        if ($event->type !== 'checkout.paid') {
+            if ($cashIn->status === CashInStatus::Pending) {
+                $expired = $event->type === 'checkout.expired';
+                $cashIn->forceFill([
+                    'status' => $expired ? CashInStatus::Expired : CashInStatus::Failed,
+                    'failure_reason' => $expired ? 'expired' : (in_array($event->failureCode, self::CHECKOUT_FAILURE_REASONS, true) ? $event->failureCode : 'declined'),
+                ])->save();
+            }
+
+            return null;
+        }
+
+        if ($event->amountCentavos !== $cashIn->amount_charged_centavos) {
+            return 'amount_mismatch';
+        }
+
+        // An expired or failed checkout is still credited: the provider took the money (0009 D8).
+        $cashIn->forceFill(['status' => CashInStatus::Paid, 'paid_at' => $event->occurredAt, 'failure_reason' => null])->save();
+        $this->wallets->creditCashIn($cashIn);
+
+        /** @var User $user */
+        $user = $cashIn->user;
+        $label = $cashIn->channel === PayoutChannel::Gcash ? 'GCash' : 'Maya';
+        $user->notify(new AccountNotice(
+            NotificationKind::CashInPaid,
+            'Points added',
+            "{$cashIn->points} points from your {$label} payment are now in your wallet.",
+        ));
+
+        return null;
+    }
+
+    private function parse(PaymentGateway $gateway, string $raw): ?WebhookEvent
+    {
+        try {
+            $event = $gateway->parseWebhook($raw);
+        } catch (InvalidPayload) {
+            return null;
+        }
+
+        return strlen($event->id) > self::MAX_EVENT_ID ? null : $event;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function payload(string $raw): array
+    {
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? $decoded : ['unparsed_base64' => base64_encode($raw)];
+    }
+
+    private function ref(?string $ref): ?string
+    {
+        return $ref === null ? null : Str::limit($ref, 100, '');
+    }
+
+    /**
+     * @param  array<mixed>  $payload
+     */
+    private function store(PaymentProvider $provider, string $eventId, string $type, bool $signatureValid, array $payload, ?string $ref): PaymentWebhook
+    {
+        $webhook = new PaymentWebhook;
+        $webhook->forceFill([
+            'provider' => $provider,
+            'event_id' => $eventId,
+            'event_type' => $type,
+            'signature_valid' => $signatureValid,
+            'payload' => $payload,
+            'event_ref' => $this->ref($ref),
+        ])->save();
+
+        return $webhook;
+    }
+}
