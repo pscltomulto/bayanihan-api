@@ -63,6 +63,7 @@ final class AdminFixtures
         'adjustments.request' => ['owner' => true, 'admin' => true, 'moderator' => false],
         'adjustments.approve' => ['owner' => true, 'admin' => true, 'moderator' => false],
         'fraud.manage' => ['owner' => true, 'admin' => true, 'moderator' => false],
+        'payouts.manage' => ['owner' => true, 'admin' => true, 'moderator' => false],
         'settings.view' => ['owner' => true, 'admin' => true, 'moderator' => false],
         'settings.edit' => ['owner' => true, 'admin' => false, 'moderator' => false],
         'moderation_words.edit' => ['owner' => true, 'admin' => true, 'moderator' => true],
