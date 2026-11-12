@@ -4,6 +4,7 @@ use App\Enums\CashOutStatus;
 use App\Exceptions\Domain\CashOutFrozen;
 use App\Jobs\ProcessCashOut;
 use App\Jobs\RefundFailedPayouts;
+use App\Jobs\ReprocessPaymentWebhooks;
 use App\Models\CashOut;
 use App\Models\PaymentWebhook;
 use App\Models\User;
@@ -18,6 +19,7 @@ use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\RecordingGateway;
 use Tests\Support\WalletFixtures as WF;
+use Tests\Support\WorkFixtures;
 
 /*
 | Plan task 9 (Q7, Q8, D1, D7, BUILD_PLAN "freeze under the wallet lock"): the
@@ -248,7 +250,7 @@ it('changes nothing when the auto-refund runs again', function () {
 });
 
 it('reads the auto-refund delay from timers.failed_payout_refund_hours', function () {
-    Tests\Support\WorkFixtures::setSetting('timers', 'failed_payout_refund_hours', 2);
+    WorkFixtures::setSetting('timers', 'failed_payout_refund_hours', 2);
     [, $cashOut] = payoutCase();
     $this->gateway->willAnswer(RecordingGateway::failed());
     runPayout($cashOut);
@@ -342,7 +344,7 @@ it('rolls back a completion that fails after the ledger write; the sweeper compl
         ->and(A::noticeCount($user, 'cash_out_paid'))->toBe(0);
 
     $this->travel(3)->minutes();
-    app()->call([new App\Jobs\ReprocessPaymentWebhooks, 'handle']);
+    app()->call([new ReprocessPaymentWebhooks, 'handle']);
 
     assertCompletedOnce($user, $cashOut);
 });

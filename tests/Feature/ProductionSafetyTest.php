@@ -4,6 +4,7 @@ use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Services\Push\FcmPushSender;
 use App\Services\Push\PushSender;
+use Symfony\Component\Process\Process;
 use Tests\Support\PushFixtures;
 
 it('refuses to boot in production with APP_DEBUG on', function () {
@@ -155,7 +156,7 @@ it('boots on staging with payments live on the fake driver', function () {
 function routeNamesBootedIn(string $env): array
 {
     PushFixtures::configure();
-    $process = new Symfony\Component\Process\Process([PHP_BINARY, base_path('artisan'), 'route:list', '--json'], base_path(), [
+    $process = new Process([PHP_BINARY, base_path('artisan'), 'route:list', '--json'], base_path(), [
         'APP_ENV' => $env,
         'APP_DEBUG' => 'false',
         'APP_URL' => 'https://bayanihan.example',

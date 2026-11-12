@@ -3,6 +3,7 @@
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdminFixtures as AF;
+use Tests\Support\AuthFixtures;
 use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WalletFixtures as WF;
@@ -229,7 +230,7 @@ it('refuses a cursor that was tampered with', function () {
         WF::fund($user, $i);
     }
 
-    Tests\Support\AuthFixtures::assertValidationError(PF::history($user, ['cursor' => 'not-a-real-cursor']), 'cursor');
+    AuthFixtures::assertValidationError(PF::history($user, ['cursor' => 'not-a-real-cursor']), 'cursor');
 });
 
 it('refuses another user\'s history cursor', function () {
@@ -239,7 +240,7 @@ it('refuses another user\'s history cursor', function () {
     }
     $cursor = PF::history($user)->json('meta.next_cursor');
 
-    Tests\Support\AuthFixtures::assertValidationError(PF::history(PF::tierOne(), ['cursor' => $cursor]), 'cursor');
+    AuthFixtures::assertValidationError(PF::history(PF::tierOne(), ['cursor' => $cursor]), 'cursor');
 });
 
 it('shows an empty history to a new user', function () {

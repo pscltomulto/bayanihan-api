@@ -2,6 +2,7 @@
 
 use App\Enums\CashOutStatus;
 use App\Models\PaymentWebhook;
+use App\Models\User;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\PaymentFixtures as PF;
@@ -26,7 +27,7 @@ const SWEEP_PAYMENT_LEGAL_NAME = 'Wilhelmina Zamora Legalname';
 const SWEEP_PAYMENT_NUMBER = '09178765432';
 
 /**
- * @return array{user: \App\Models\User, other: \App\Models\User, responses: array<string, TestResponse>, show: list<string>, secrets: list<string>}
+ * @return array{user: User, other: User, responses: array<string, TestResponse>, show: list<string>, secrets: list<string>}
  */
 function paymentSweepWorld(): array
 {

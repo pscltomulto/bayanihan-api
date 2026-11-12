@@ -2,6 +2,7 @@
 
 use App\Enums\CashInStatus;
 use App\Enums\CashOutStatus;
+use App\Jobs\ProcessCashOut;
 use App\Models\CashIn;
 use App\Models\CashOut;
 use App\Models\LedgerEntry;
@@ -177,7 +178,7 @@ it('either refuses a cash-out racing a freeze with CASH_OUT_FROZEN or holds it a
             ->and(Wallet::query()->findOrFail($user->id)->available)->toBe(2000);
     } else {
         $gateway = RecordingGateway::install();
-        app()->call([new App\Jobs\ProcessCashOut($cashOut), 'handle']);
+        app()->call([new ProcessCashOut($cashOut), 'handle']);
         expect($cashOut->fresh()->status)->toBe(CashOutStatus::Held)
             ->and($gateway->payouts)->toBe([]);
     }

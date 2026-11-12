@@ -3,6 +3,7 @@
 use App\Enums\CashOutStatus;
 use App\Models\User;
 use Tests\Support\PaymentFixtures as PF;
+use Tests\Support\TaskFixtures;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WalletFixtures as WF;
 use Tests\Support\WorkFixtures as W;
@@ -154,7 +155,7 @@ it('blocks cash-in and cash-out with :dataset', function (Closure $arrange, ?str
 
 function walletTierZero(): User
 {
-    return Tests\Support\TaskFixtures::poster(0, 0);
+    return TaskFixtures::poster(0, 0);
 }
 
 it('lets a suspended user read the wallet', function () {

@@ -3,6 +3,7 @@
 use App\Enums\CashInStatus;
 use App\Enums\CashOutStatus;
 use App\Jobs\ProcessCashOut;
+use App\Jobs\RefundFailedPayouts;
 use App\Jobs\SendFakeWebhook;
 use App\Models\CashIn;
 use App\Models\CashOut;
@@ -151,7 +152,7 @@ it('refunds a payout to an account ending 0000 a day later and lets the user cas
     PF::showCashOut($user, $ulid)->assertJsonPath('data.status', 'failed')->assertJsonPath('data.failure_reason', 'account_invalid');
 
     $this->travel(24)->hours();
-    app()->call([new App\Jobs\RefundFailedPayouts, 'handle']);
+    app()->call([new RefundFailedPayouts, 'handle']);
 
     PF::showCashOut($user, $ulid)->assertJsonPath('data.status', 'refunded');
     expect(PF::balances($user))->toBe(['available' => 2000, 'locked' => 0, 'pending_cash_out' => 0])
@@ -169,7 +170,7 @@ it('keeps an account ending 1111 processing with an unknown outcome, resent with
         app()->call([$job, 'handle']);
     }
     $this->travel(3)->days();
-    app()->call([new App\Jobs\RefundFailedPayouts, 'handle']);
+    app()->call([new RefundFailedPayouts, 'handle']);
 
     $cashOut = CashOut::query()->where('ulid', $ulid)->sole();
     expect($cashOut->status)->toBe(CashOutStatus::Processing)
