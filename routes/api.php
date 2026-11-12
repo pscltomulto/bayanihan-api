@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\TaskRatingController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserRatingController;
 use App\Http\Controllers\Api\V1\VerificationController;
+use App\Http\Controllers\Api\V1\WalletController;
 use App\Http\Controllers\Api\V1\WorkPhotoController;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RejectClosedAccount;
@@ -63,6 +64,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('applications/{application}/messages', [ApplicationController::class, 'messages'])->whereUlid('application')->name('applications.messages.index');
         Route::get('me/applications', [MeApplicationController::class, 'index'])->name('me.applications.index');
         Route::get('me/notifications', [MeNotificationController::class, 'index'])->name('me.notifications.index');
+        Route::get('wallet', [WalletController::class, 'show'])->middleware('throttle:wallet-reads')->name('wallet.show');
+        Route::get('wallet/history', [WalletController::class, 'history'])->middleware('throttle:wallet-reads')->name('wallet.history');
         Route::post('me/notifications/read', [MeNotificationController::class, 'read'])
             ->middleware('throttle:notification-reads')->name('me.notifications.read');
         Route::get('disputes/{dispute}', [DisputeController::class, 'show'])->whereUlid('dispute')->name('disputes.show');
