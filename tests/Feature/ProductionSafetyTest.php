@@ -119,3 +119,71 @@ it('boots the console in production with a secure-only session cookie, and outsi
 it('documents SESSION_SECURE_COOKIE in .env.example', function () {
     expect((string) file_get_contents(base_path('.env.example')))->toMatch('/^SESSION_SECURE_COOKIE=/m');
 });
+
+/*
+| Phase 9 (plan task 2, Q3): the fake payment gateway never runs in production.
+*/
+
+it('refuses to boot in production with payments live on the fake driver', function () {
+    PushFixtures::configure();
+    $this->app['env'] = 'production';
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.payments_live' => true, 'bayanihan.payments.driver' => 'fake']);
+
+    expect(fn () => (new AppServiceProvider($this->app))->boot())->toThrow(LogicException::class);
+});
+
+it('boots in production with payments not live on the fake driver', function () {
+    PushFixtures::configure();
+    $this->app['env'] = 'production';
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.payments_live' => false, 'bayanihan.payments.driver' => 'fake']);
+
+    expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(LogicException::class);
+});
+
+it('boots on staging with payments live on the fake driver', function () {
+    $this->app['env'] = 'staging';
+    config(['app.debug' => false, 'bayanihan.payments_live' => true, 'bayanihan.payments.driver' => 'fake']);
+
+    expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(LogicException::class);
+});
+
+/**
+ * Route names of a fresh process booted with APP_ENV=$env (production needs its boot checks satisfied).
+ *
+ * @return list<string>
+ */
+function routeNamesBootedIn(string $env): array
+{
+    PushFixtures::configure();
+    $process = new Symfony\Component\Process\Process([PHP_BINARY, base_path('artisan'), 'route:list', '--json'], base_path(), [
+        'APP_ENV' => $env,
+        'APP_DEBUG' => 'false',
+        'APP_URL' => 'https://bayanihan.example',
+        'PUSH_DRIVER' => 'fcm',
+        'FCM_PROJECT_ID' => PushFixtures::PROJECT,
+        'FCM_CREDENTIALS' => (string) config('bayanihan.push.fcm.credentials'),
+        'TRUSTED_PROXIES' => '10.0.0.0/8',
+        'SESSION_SECURE_COOKIE' => 'true',
+        'PAYMENTS_LIVE' => 'false',
+        'PAYMENTS_DRIVER' => 'fake',
+        'FAKE_GATEWAY_WEBHOOK_SECRET' => 'whsec_route_list',
+        'CACHE_STORE' => 'array',
+        'QUEUE_CONNECTION' => 'sync',
+    ], null, 120);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput().$process->getOutput());
+
+    return array_values(array_filter(array_column(json_decode($process->getOutput(), true), 'name')));
+}
+
+it('registers the fake checkout routes on staging', function () {
+    expect(routeNamesBootedIn('staging'))->toContain('fake-gateway.checkout.show', 'fake-gateway.checkout.submit');
+});
+
+it('registers no fake checkout route in production', function () {
+    $names = routeNamesBootedIn('production');
+
+    expect($names)->toContain('api.v1.webhooks.store')
+        ->and(array_filter($names, fn (string $name) => str_starts_with($name, 'fake-gateway.')))->toBe([]);
+});
