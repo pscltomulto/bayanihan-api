@@ -503,3 +503,11 @@ it('opens the create form with the user\'s balance and a fresh key each time', f
 it('sends the form the largest adjustment the server accepts', function () {
     expect(AF::props(AF::get($this->requester, "/admin/adjustments/create?user={$this->user->ulid}"))['max_amount'])->toBe(1_000_000);
 });
+
+it('marks a pending request as the viewer\'s own only for the staff member who asked for it', function () {
+    $owner = AF::staff('owner');
+    AF::assertFlashSuccess(adjRequest($this->requester, $this->user, -1500));
+
+    expect(AF::props(AF::get($this->requester, '/admin/adjustments'))['pending'])->toHaveCount(1)->sequence(fn ($row) => $row->own_request->toBeTrue())
+        ->and(AF::props(AF::get($owner, '/admin/adjustments'))['pending'])->toHaveCount(1)->sequence(fn ($row) => $row->own_request->toBeFalse());
+});

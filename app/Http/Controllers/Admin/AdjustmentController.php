@@ -115,7 +115,7 @@ class AdjustmentController extends Controller
         /** @var User $user */
         $user = $row->user;
 
-        return (new AdjustmentRequestResource($row, $service->canApprove($staff, $row, $user), $service->canDecide($staff, $row, $user)))->resolve($request);
+        return (new AdjustmentRequestResource($row, $row->requested_by === $staff->id, $service->canApprove($staff, $row, $user), $service->canDecide($staff, $row, $user)))->resolve($request);
     }
 
     /**

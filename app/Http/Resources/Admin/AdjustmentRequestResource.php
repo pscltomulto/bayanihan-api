@@ -15,7 +15,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class AdjustmentRequestResource extends JsonResource
 {
-    public function __construct(AdjustmentRequest $resource, private readonly bool $canApprove, private readonly bool $canReject)
+    public function __construct(AdjustmentRequest $resource, private readonly bool $ownRequest, private readonly bool $canApprove, private readonly bool $canReject)
     {
         parent::__construct($resource);
     }
@@ -36,7 +36,7 @@ class AdjustmentRequestResource extends JsonResource
             'reason' => $row->reason,
             'user' => ['ulid' => $user->ulid, 'display_name' => $user->display_name, 'available' => $user->wallet->available ?? 0],
             'requested_by' => $row->requester?->name,
-            'own_request' => $row->requested_by === $request->user('admin')?->getAuthIdentifier(),
+            'own_request' => $this->ownRequest,
             'decided_by' => $row->decider?->name,
             'created_at' => $row->created_at?->toIso8601ZuluString(),
             'expires_at' => $row->expires_at->toIso8601ZuluString(),
