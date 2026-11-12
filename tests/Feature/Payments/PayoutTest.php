@@ -415,7 +415,7 @@ it('uses a new key only after a definite failure', function () {
     $cashOut = PF::requestedCashOut($user, $account, 1000);
     $this->gateway->willAnswer(RecordingGateway::failed());
     runPayout($cashOut);
-    $cashOut->forceFill(['status' => CashOutStatus::Requested])->save();
+    $cashOut->fresh()->forceFill(['status' => CashOutStatus::Requested])->save();
     $this->gateway->willAnswer(RecordingGateway::accepted());
 
     runPayout($cashOut);
@@ -472,7 +472,7 @@ it('releases held cash-outs on unfreeze and pays them', function () {
     runPayout($cashOut);
     expect($cashOut->fresh()->status)->toBe(CashOutStatus::Held);
 
-    Queue::fake();
+    Queue::fake([ProcessCashOut::class]);
     app(FraudService::class)->unfreezeCashOut($staff, $user->fresh(), 'Chargeback cleared');
 
     expect($cashOut->fresh()->status)->toBe(CashOutStatus::Requested)
