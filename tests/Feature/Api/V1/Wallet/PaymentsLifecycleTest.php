@@ -65,7 +65,7 @@ function deliverFakeWebhooks(): array
             continue;
         }
 
-        test()->delivered[] = spl_object_id($job);
+        test()->delivered = [...test()->delivered, spl_object_id($job)];
         app()->call([$job, 'handle']);
     }
 
