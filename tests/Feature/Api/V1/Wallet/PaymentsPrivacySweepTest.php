@@ -88,8 +88,8 @@ it('keeps every secret out of every Phase 9 response of the owner', function () 
 it('shows a masked number wherever an account appears', function () {
     $world = paymentSweepWorld();
 
-    expect((string) $world['responses']['cash-out store']->getContent())->toContain('•••• 5432')
-        ->and((string) $world['responses']['payout accounts']->getContent())->toContain('•••• 5432');
+    expect((string) json_encode($world['responses']['cash-out store']->json(), JSON_UNESCAPED_UNICODE))->toContain('•••• 5432')
+        ->and((string) json_encode($world['responses']['payout accounts']->json(), JSON_UNESCAPED_UNICODE))->toContain('•••• 5432');
 });
 
 it('answers 404 to another user for every cash-in and cash-out', function () {
