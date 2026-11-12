@@ -14,6 +14,7 @@ use Illuminate\Queue\NullQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -281,4 +282,54 @@ it('releases its claim when queueing a recipient\'s mail fails, so the next run 
 
     expect(Queue::pushed(SendQueuedMailable::class))->toHaveCount(2)
         ->and(DB::table('disputes')->where('id', $dispute->id)->value('sla_alerted_at'))->not->toBeNull();
+});
+
+function slaQueueFails(Closure $beforeThrowing): void
+{
+    $manager = new MailManager(app());
+    Mail::swap($manager);
+    app()->instance('mail.manager', $manager);
+    Queue::extend('unreachable', fn () => new class($beforeThrowing) implements ConnectorInterface
+    {
+        public function __construct(private Closure $beforeThrowing) {}
+
+        public function connect(array $config): NullQueue
+        {
+            return new class($this->beforeThrowing) extends NullQueue
+            {
+                public function __construct(private Closure $beforeThrowing) {}
+
+                public function push($job, $data = '', $queue = null)
+                {
+                    ($this->beforeThrowing)();
+
+                    throw new RuntimeException('Queue unreachable.');
+                }
+            };
+        }
+    });
+    config(['queue.connections.unreachable' => ['driver' => 'unreachable'], 'queue.default' => 'unreachable']);
+}
+
+it('rethrows the queue error and reports the release error when releasing the claim also fails', function () {
+    Exceptions::fake();
+    slaQueueFails(fn () => DB::beforeExecuting(function (string $sql, array $bindings) {
+        if (str_starts_with($sql, 'update `disputes` set `sla_alerted_at` = ?') && $bindings[0] === null) {
+            throw new LogicException('Release failed.');
+        }
+    }));
+    slaDispute('Unang gawain', ['status' => 'open', 'decision_due_at' => '2026-11-09 02:00:00']);
+
+    expect(fn () => slaRun())->toThrow(RuntimeException::class, 'Queue unreachable.');
+    Exceptions::assertReported(fn (LogicException $e) => $e->getMessage() === 'Release failed.');
+});
+
+it('releases only the disputes still carrying its own stamp', function () {
+    $restamped = slaDispute('Unang gawain', ['status' => 'open', 'decision_due_at' => '2026-11-09 02:00:00']);
+    $own = slaDispute('Ikalawang gawain', ['status' => 'open', 'decision_due_at' => '2026-11-09 03:00:00']);
+    slaQueueFails(fn () => DB::table('disputes')->where('id', $restamped->id)->update(['sla_alerted_at' => '2026-11-10 04:30:00']));
+
+    expect(fn () => slaRun())->toThrow(RuntimeException::class, 'Queue unreachable.');
+    expect(DB::table('disputes')->where('id', $restamped->id)->value('sla_alerted_at'))->toBe('2026-11-10 04:30:00')
+        ->and(DB::table('disputes')->where('id', $own->id)->value('sla_alerted_at'))->toBeNull();
 });

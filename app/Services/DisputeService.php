@@ -342,7 +342,11 @@ class DisputeService
         try {
             $recipients->each(fn (AdminUser $staff) => Mail::to($staff)->queue(clone $mail));
         } catch (Throwable $e) {
-            DB::table('disputes')->whereIn('id', $claimed->pluck('id'))->update(['sla_alerted_at' => null]);
+            try {
+                DB::table('disputes')->whereIn('id', $claimed->pluck('id'))->where('sla_alerted_at', $now)->update(['sla_alerted_at' => null]);
+            } catch (Throwable $release) {
+                report($release);
+            }
 
             throw $e;
         }
