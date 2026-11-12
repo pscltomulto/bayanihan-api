@@ -39,6 +39,10 @@ Every account can both post and take tasks; what an account may do depends on it
 
 **Admin** (web console, internal only): approves IDs, reviews reports and disputes, suspends accounts, issues manual refunds, and reviews flagged tasks. Every admin action is written to an audit log.
 
+Buying points (cash-in) needs tier 1: a tier 0 account can't post a task, so points are of no use to it (decision 0009 Q5). Cashing out stays tier 2.
+
+**Re-verification after 90 days idle.** When an account comes back after 90 days or more without activity and it is ID verified (tier 2) or holds points, it must re-verify its ID before its next cash-out (decision 0003 #4). Its tier is unchanged and a tier 2 account may submit a new ID check; the cash-out is refused with `REVERIFY_REQUIRED` until a check sent after the return is approved. A rejected check leaves the requirement in place. `GET /me` shows `reverify_required`, and the console's ID queue marks such checks "Re-verification".
+
 Limits above are starting values to tune after the pilot.
 
 ## 3. Points, escrow and fees
@@ -58,9 +62,9 @@ Limits above are starting values to tune after the pilot.
 - Cancellation after acceptance needs both parties to agree, or goes to dispute.
 - Points never move from the app. Only server code (`WalletService`) writes to the ledger.
 
-**Cash-in.** Minimum ₱50, via GCash or Maya through the payment provider. The user pays the provider's fee on top, so ₱500 of points costs ₱500 plus that fee.
+**Cash-in.** Tier 1 and up. Minimum ₱50 (`fees.cash_in_min`), at most ₱10,000 per cash-in (`limits.cash_in_max`) and ₱20,000 per Manila day (`limits.cash_in_daily_max`), with at most 3 unpaid checkouts open at once (`limits.max_pending_cash_ins`), via GCash or Maya through the payment provider. The user pays the provider's fee on top, so ₱500 of points costs ₱500 plus that fee. An unpaid checkout expires after 60 minutes (`timers.cash_in_expiry_minutes`); a provider payment that arrives after it expired or failed is still credited, because the money was taken. Cash-in statuses: `pending`, `paid`, `failed`, `expired`. These limits are anti-money-laundering starting values to confirm with the lawyer (decision 0009 Q4).
 
-**Cash-out.** Tier 2 only. Minimum ₱100, flat ₱15 fee per cash-out, at most one per day. Payouts go to a GCash or Maya number in the user's own verified name.
+**Cash-out.** Tier 2 only. Minimum ₱100, at most ₱10,000 per cash-out (`limits.cash_out_max`), flat ₱15 fee per cash-out, at most one per Manila day (a cash-out refunded after a failed payout doesn't count). Payouts go to a GCash or Maya number in the user's own verified name: the server sets the account name from the ID-verified legal name, and the number is always shown masked (•••• 4567). A user keeps at most 3 payout accounts (`limits.max_payout_accounts`) with one default; changing a number is remove + add. A newly added account can't receive a cash-out for 24 hours (`timers.payout_account_cooldown_hours`, `PAYOUT_ACCOUNT_COOLING_DOWN`), and adding one sends the user a push, against recycled SIMs. A suspended account can't cash out.
 
 **Fee examples** (worker side; provider fees to confirm with PayMongo or Xendit)
 
@@ -186,7 +190,8 @@ Many workers can apply to the same open task; the poster compares them side by s
 
 - Shows Available, Locked and full transaction history.
 - Buy Points: amount → provider checkout (GCash or Maya) → points credited on the provider's success webhook, never on the app's redirect.
-- Cash Out: amount → confirm payout account → request; status moves from pending to paid or failed.
+- Cash Out: amount → confirm payout account → request. The app sees the statuses `requested`, `processing`, `paid`, `failed` and `refunded`. A cash-out held by a cash-out freeze (or, from Phase 9b, a fraud review) shows as `processing`, never as held or under fraud review. A definite payout failure shows `failed` with the points still pending for staff to retry or refund; if nobody acts within 24 hours (`timers.failed_payout_refund_hours`) the points are refunded automatically (`refunded`). A payout whose outcome is unknown (a timeout) stays `processing` and is resent with the same provider key; it is never refunded automatically, because it may have been paid.
+- Payments go live with `payments_live`: until then buying points and cashing out answer `PAYMENTS_NOT_LIVE`, while the wallet, history, payout accounts and in-flight payments keep working. Only the fake gateway exists until a real provider is chosen.
 
 ### 5.9 Notifications
 
@@ -214,8 +219,8 @@ A web console where the team approves IDs, settles disputes, handles reports and
 | Reports and flagged tasks | Reported tasks, profiles, chat messages and ratings, grouped by target; tasks held by the keyword filter | Dismiss, hide task, restore a hidden task, approve a held task, warn user, suspend user | 24 hours |
 | Users | Search by name, phone or ulid; profile, tier, standing, rating, wallet (owner and admin), task, report and dispute history, notes | Warn, suspend or reinstate, reset tier, add internal note | — |
 | Task | Status, timeline, poster and worker, exact pin and landmark as plain coordinates (owner and admin), applications, photos, ledger groups (owner and admin), dispute, reports, chat | Remove an open task with a full refund | — |
-| Money | Ledger by user or task with every leg of each group; daily totals per entry type; cash-ins, cash-outs and failed payouts (read-only, empty until Phase 9); pending adjustment requests | Adjustment with reason (second approval below), approve or reject a pending one. Retry failed payout and the comparison with the provider's settlement report ship with Phase 9 | Failed payouts same day |
-| Fraud flags | Pair-trading alerts from the daily job, with both users and their tasks (the fast cash-in-to-cash-out rule ships with Phase 9) | Clear, freeze or unfreeze cash-out, suspend | 48 hours |
+| Money | Ledger by user or task with every leg of each group; daily totals per entry type; cash-ins, cash-outs and failed payouts (read-only, empty until Phase 9); pending adjustment requests | Adjustment with reason (second approval below), approve or reject a pending one. Retry failed payout and the comparison with the provider's settlement report ship with Phase 9b | Failed payouts same day |
+| Fraud flags | Pair-trading alerts from the daily job, with both users and their tasks (the fast cash-in-to-cash-out rule ships with Phase 9b) | Clear, freeze or unfreeze cash-out, suspend | 48 hours |
 | Settings | Fees, limits (tier limits included), timers, fraud rule and app settings, each group with who changed it last; location settings read-only | Owner edits a group with a reason; values that would switch a feature off or contradict a related value (e.g. tier 1 above tier 2) are refused; every change logged | — |
 | Moderation words, categories, barangays | Keyword lists (English, Filipino, Cebuano); categories; barangays with their centre and radius | Add and edit; words can be deleted, categories and barangays only deactivated; every change logged | — |
 | Staff (owner) | Staff members with role, linked app account, 2FA state and last sign-in | Create, change role, link or unlink an app account, deactivate, reactivate, reset 2FA, reset password | — |
@@ -226,7 +231,7 @@ A web console where the team approves IDs, settles disputes, handles reports and
 - Staff sign in to the admin console (Vue 3 + Inertia) with email, password and two-factor authentication on a separate admin guard; app accounts and app tokens can never reach it. 2FA (an authenticator app, through Laravel Fortify) is mandatory for every role: until it is confirmed, only the setup page and sign-out work. Sign-in shows the same message for a wrong password and an unknown email, takes the same time for both, and allows 5 attempts a minute and 20 an hour per email; the 2FA step allows 5 attempts a minute and 20 a day, and confirming the password 5 a minute. Each staff member gets 8 one-time recovery codes; a recovery code replaces a lost authenticator. Staff changes, settings changes and approving or rejecting an adjustment ask for the password again when it was not confirmed in the last 15 minutes. There is no "remember this device" and no "forgot password" e-mail: the owner resets staff passwords. The console session ends after 30 minutes without a request, and a deactivated staff member is signed out on the next request, as are a staff member's other sessions after their password change and all their sessions after the owner resets their password or 2FA; the browser history of console pages is encrypted and cleared when the session ends. Console pages cannot be framed by another site and are never cached. In production, console pages tell browsers to reach the site over HTTPS only for a year, subdomains included (HSTS). In production the app refuses to start unless the session cookie is HTTPS-only.
 - Every admin action goes through a Laravel service that re-checks the role and the self-action rule, locks its rows and writes exactly one `admin_logs` row in the same database transaction. A refused action shows a message on the same page; a role refusal shows an access-denied page.
 - An adjustment of more than `limits.adjustment_approval_over` (₱1,000) points, credit or debit, waits for a second approval when at least one other eligible approver exists: an active owner or admin with confirmed 2FA and a password of their own who is not the requester and not linked to the user. The limit counts the amount plus what the same staff member adjusted on the same user in the last 24 hours and still has pending, so splitting an adjustment can't avoid it. With no such approver it runs at once and its log says so, unless the user is linked to a staff account: then it is refused (`ADJUSTMENT_NEEDS_APPROVER`). A pending request expires after 72 hours (`timers.adjustment_request_hours`); approving it runs it, the requester can't approve their own but may withdraw it, a request whose requester was deactivated or can no longer request adjustments can only be rejected, and nobody linked to the user may approve or reject it. A debit larger than the user's available points is refused.
-- The daily fraud job (02:00 Manila) flags two users who completed at least `fraud.pair_tasks` (3) tasks with each other within `fraud.pair_days` (30) days; a pair has at most one open flag, and a reviewed pair is flagged again only after another `fraud.pair_tasks` tasks completed together since the review. The fast cash-in-to-cash-out rule ships with Phase 9, when cash-outs exist. Staff clear a flag, or freeze cash-out or suspend a user from it (the flag page opens the user page with the flag, whose suspend carries it), which marks it actioned; a flag whose user is already frozen or suspended can be marked actioned on its own. A cash-out freeze writes no ledger row.
+- The daily fraud job (02:00 Manila) flags two users who completed at least `fraud.pair_tasks` (3) tasks with each other within `fraud.pair_days` (30) days; a pair has at most one open flag, and a reviewed pair is flagged again only after another `fraud.pair_tasks` tasks completed together since the review. The fast cash-in-to-cash-out rule ships with Phase 9b: a cash-out requested within `fraud.fast_cash_out_hours` (24) of a paid cash-in with no task completed as worker since will be held for review at the request, and the daily job will sweep for it too (decision 0009 Q7). Until then a freeze is the only hold. Staff clear a flag, or freeze cash-out or suspend a user from it (the flag page opens the user page with the flag, whose suspend carries it), which marks it actioned; a flag whose user is already frozen or suspended can be marked actioned on its own. A cash-out freeze writes no ledger row.
 - Every hour, owners and admins get one e-mail listing the disputes newly past their decision time (each dispute alerted once), together with the disputes still waiting for a response past theirs; each recipient's e-mail is retried on its own if sending fails, and with no active owner or admin no dispute counts as alerted. Nothing is ruled automatically.
 - The owner creates staff accounts with a temporary password shown once; the first sign-in forces a new password, then 2FA setup. The last active owner can't be demoted or deactivated, and an owner can't change their own role. Every active owner and the staff member concerned get an e-mail (no password or code in it) when a staff account is created, made owner, linked to or unlinked from an app account by someone else, or has its password or 2FA reset. Categories and barangays are never deleted, only deactivated; moderation words can be deleted.
 - Staff cannot act on their own linked app account or on tasks it posted or works, including that task's dispute, reports and chat, its ID review, or an adjustment to it; nor on reports their linked account filed, or on a reported chat message in a thread their linked account works (as the task's applicant or worker); nor read the chat of a task where their linked account has a thread, a released former worker's included. This applies to every role, the owner included, and is refused with `ADMIN_SELF_ACTION`; the item is shown greyed with "Your own account — another staff member must act". On such a dispute or report page staff see neither the statements, evidence, work photos and chat nor the report details and the chat around a reported message, and the dispute photos are refused.
@@ -272,7 +277,7 @@ Bayanihan allows any legal everyday task; prohibited tasks are blocked at postin
 | Auto-release | Releases points 24 hours after proof if the poster is silent | After proof |
 | Disputes | The poster's "Report a Problem" freezes escrow and stops auto-release; each side gives one statement and up to 4 photos (`limits.max_dispute_photos`); admin reviews chat and photos and decides within 72 hours. Workers answer a dispute and report a problem poster with the Report button | After acceptance, until auto-release |
 | ID + selfie | Required to cash out and to post above ₱1,000 | Before first cash-out |
-| Fraud checks | Flags the same two users trading tasks repeatedly, and cash-in followed quickly by cash-out | Daily job |
+| Fraud checks | Flags the same two users trading tasks repeatedly, and cash-in followed quickly by cash-out (Phase 9b: also checked at the cash-out request) | Daily job |
 
 **Dispute outcomes:** full release to worker, full refund to poster, or a split. The fee is charged only on the part paid to the worker.
 
@@ -354,8 +359,11 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | `AutoReleaseTasks` | Scheduler, every 5 min | Releases tasks past `auto_release_at` with no open dispute |
 | `ExpireTasks` | Scheduler, every 15 min | Refunds open tasks past their deadline |
 | `SendPickReminders` | Scheduler, hourly | Reminds posters 24 h after the first applicant and 6 h before the deadline |
-| `PaymentWebhookController` | Provider webhook | Verifies the signature, stores the event, credits a cash-in once |
-| `ProcessCashOut` | Queue job | Sends the payout; reverses the points if it fails |
+| `PaymentWebhookController` | Provider webhook | Verifies the signature, stores the event (an invalid signature too, under its own id), processes it once: credits a cash-in, or completes or fails a payout |
+| `ReprocessPaymentWebhooks` | Scheduler, every 5 min | Retries stored events whose processing failed |
+| `ExpireCashIns` | Scheduler, every 5 min | Expires unpaid checkouts past `expires_at` |
+| `ProcessCashOut` | Queue job | Sends the payout under the key `payout:{ulid}:{attempt}`; holds it when the wallet is frozen; a definite failure marks it `failed` with the points still pending; an unknown outcome keeps it `processing` for a resend with the same key |
+| `RefundFailedPayouts` | Scheduler, hourly | Refunds payouts failed for `timers.failed_payout_refund_hours` with no staff action |
 | `PurgeChatImages` | Scheduler, daily 03:00 Manila | Deletes chat photos 30 days after the task ended; the message stays |
 | `PurgeIdImages` | Scheduler, daily | Deletes ID and selfie images 90 days after review |
 
@@ -399,7 +407,7 @@ Validate demand by hand for two weeks, then build for six, then launch in one ba
 | Wallet design needs a license | Settle in legal review first; fallback to provider-held escrow |
 | Too few workers or posters | Seed both sides by hand in one barangay before opening more |
 | Users settle in cash off-app | Low fee, ratings only count for in-app tasks, hide phone numbers |
-| Fraud through fake tasks | ID before cash-out, daily limits, pair-trading flags |
+| Fraud through fake tasks | ID before cash-out, daily limits (₱20,000 cash-in and one cash-out per Manila day), pair-trading flags |
 | SMS OTP abuse | Rate limits per number, device and IP |
 
 **Open questions**
