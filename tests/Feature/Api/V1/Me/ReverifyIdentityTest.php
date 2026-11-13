@@ -146,3 +146,27 @@ it('refuses to add a payout account while re-verification is pending with 403 RE
 
     expect(PF::accounts($user)->json('data'))->toBe($before);
 });
+
+it('shows no stored identity once the latest re-verification is :dataset', function (VerificationStatus $status) {
+    [$user, $verification] = reverifying();
+    $verification->forceFill(['status' => $status, 'reviewed_at' => now()])->save();
+
+    $props = AF::props(AF::get(AF::staff('moderator'), "/admin/verifications/{$user->ulid}"));
+
+    expect($props['stored_identity'])->toBeNull()
+        ->and(AF::logs('sensitive_view')->first()->reason)->not->toContain('stored legal name');
+})->with([
+    'approved' => [VerificationStatus::Approved],
+    'rejected' => [VerificationStatus::Rejected],
+]);
+
+it('shows no stored identity on a stamped user\'s first ID check, which has none', function () {
+    $user = PF::tierOne(500);
+    $user->forceFill(['reverify_required_at' => now()->subHour()])->save();
+    Verification::factory()->for($user)->create(['created_at' => now()->subMinutes(30)]);
+
+    $props = AF::props(AF::get(AF::staff('moderator'), "/admin/verifications/{$user->ulid}"));
+
+    expect($props['stored_identity'])->toBeNull()
+        ->and(AF::logs('sensitive_view')->first()->reason)->not->toContain('stored legal name');
+});

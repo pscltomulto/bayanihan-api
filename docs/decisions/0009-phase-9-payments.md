@@ -135,6 +135,7 @@ Code and security review findings fixed before 9b, numbered to continue the list
 Round 2 code and security review findings, numbered to continue the lists above.
 
 36. **A stamped user's first ID check is not compared (code review HIGH).** `VerificationService::comparesIdentity()` is true only for a re-verification (#17) of a user with a stored `legal_name`, i.e. an identity approved before (a later revocation keeps the name). A tier 1 user stamped for holding points has none, so every approval of their first check was refused with `IDENTITY_MISMATCH` and they could never reach tier 2 or clear the stamp. Now that check is approved like any first check and clears the stamp.
+37. **The stored identity is shown only while it can be compared (code review L6).** The ID review page sends `stored_identity`, and its `sensitive_view` row names it, only when the latest check is still `pending` and `comparesIdentity()` holds (#36). A decided check, or a stamped user's first check, shows and logs no stored name or birth date.
 
 ## Spec-doc updates (tasks 11 and 16)
 

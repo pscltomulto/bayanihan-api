@@ -56,7 +56,7 @@ class VerificationController extends Controller
         $latest = $verifications->first() ?? abort(404);
         $latest->setRelation('user', $user);
         $ownAccount = $gate->isSelf($staff, $latest);
-        $showStored = ! $ownAccount && VerificationService::isReverification($latest, $user);
+        $showStored = ! $ownAccount && $latest->status === VerificationStatus::Pending && VerificationService::comparesIdentity($latest, $user);
 
         if (! $ownAccount) {
             $logger->view($staff, $latest, $showStored ? 'Opened the ID review (re-verification: stored legal name and birth date shown)' : 'Opened the ID review');
