@@ -10,6 +10,7 @@ use App\Services\CashOutService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use LogicException;
 use Throwable;
 
 /**
@@ -50,7 +51,14 @@ class ProcessCashOut implements ShouldBeUnique, ShouldQueue
 
     public function handle(CashOutService $cashOuts, PaymentGatewayManager $gateways): void
     {
-        $gateway = $gateways->for($this->cashOut->provider);
+        try {
+            $gateway = $gateways->for($this->cashOut->provider);
+        } catch (LogicException $e) {
+            report(new PayoutStuck($cashOuts->holdUnsendable($this->cashOut), $e));
+
+            return;
+        }
+
         $cashOut = $cashOuts->claim($this->cashOut);
 
         if ($cashOut === null) {

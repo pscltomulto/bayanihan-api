@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\CashOutStatus;
+use App\Exceptions\PayoutStuck;
 use App\Jobs\DispatchRequestedCashOuts;
 use App\Jobs\ProcessCashOut;
 use App\Models\CashOut;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\RecordingGateway;
@@ -101,4 +103,52 @@ it('schedules DispatchRequestedCashOuts every five minutes, without overlapping,
         ->and($event->expression)->toBe('*/5 * * * *')
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->onOneServer)->toBeTrue();
+});
+
+it('holds a cash-out whose provider cannot be used as provider_unavailable, reports it once, and stops queuing it', function () {
+    Exceptions::fake();
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $cashOut = PF::requestedCashOut($user, $account, 1000, attributes: ['provider' => 'paymongo']);
+
+    app()->call([new ProcessCashOut($cashOut), 'handle']);
+
+    $row = $cashOut->fresh();
+    expect($row->status)->toBe(CashOutStatus::Held)
+        ->and($row->held_reason)->toBe('provider_unavailable')
+        ->and(WF::wallet($user)->pending_cash_out)->toBe(1000)
+        ->and($this->gateway->payouts)->toBe([]);
+    Exceptions::assertReported(fn (PayoutStuck $e) => str_contains($e->getMessage(), $cashOut->ulid) && str_contains($e->getMessage(), 'provider_unavailable'));
+
+    Queue::fake([ProcessCashOut::class]);
+    $this->travel(DispatchRequestedCashOuts::MIN_AGE_MINUTES + 1)->minutes();
+    dispatchRequestedCashOuts();
+    Queue::assertNotPushed(ProcessCashOut::class);
+    PF::assertLedgerClean();
+});
+
+it('leaves a resend whose provider cannot be used processing with an unknown outcome, never held', function () {
+    Exceptions::fake();
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $cashOut = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['provider' => 'paymongo', 'outcome_unknown' => true, 'attempted_at' => now()->subHour()]);
+
+    app()->call([new ProcessCashOut($cashOut), 'handle']);
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and($cashOut->fresh()->outcome_unknown)->toBeTrue();
+    Exceptions::assertReported(PayoutStuck::class);
+});
+
+it('reaches every requested cash-out over successive runs, even with more than one batch waiting', function () {
+    Queue::fake([ProcessCashOut::class]);
+    [$user, $account] = PF::tierTwoWithAccount();
+    $ids = CashOut::factory()->count(DispatchRequestedCashOuts::BATCH + 1)->create([
+        'user_id' => $user->id, 'payout_account_id' => $account->id, 'account_number' => $account->account_number,
+        'account_name' => $account->account_name, 'created_at' => now()->subHour(),
+    ])->pluck('id')->sort()->values()->all();
+
+    dispatchRequestedCashOuts();
+    dispatchRequestedCashOuts();
+
+    $pushed = Queue::pushed(ProcessCashOut::class)->map(fn (ProcessCashOut $job) => $job->cashOut->id)->unique()->sort()->values()->all();
+    expect($pushed)->toBe($ids);
 });

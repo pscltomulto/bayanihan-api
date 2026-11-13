@@ -44,6 +44,8 @@ class CashOutService
 
     public const HELD_SUSPENDED = 'suspended';
 
+    public const HELD_PROVIDER_UNAVAILABLE = 'provider_unavailable';
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly CashOutEligibility $eligibility,
@@ -171,6 +173,24 @@ class CashOutService
             }
 
             $cashOut->forceFill(['status' => CashOutStatus::Processing, 'attempted_at' => now(), 'outcome_unknown' => true, 'gave_up_at' => null])->save();
+
+            return $cashOut;
+        }, 3);
+    }
+
+    /**
+     * A requested cash-out whose stored provider cannot be used here goes held,
+     * so it is not queued again every few minutes; a resend stays processing
+     * because it may have been paid.
+     */
+    public function holdUnsendable(CashOut $cashOut): CashOut
+    {
+        return DB::transaction(function () use ($cashOut): CashOut {
+            $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
+
+            if ($cashOut->status === CashOutStatus::Requested) {
+                $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => self::HELD_PROVIDER_UNAVAILABLE])->save();
+            }
 
             return $cashOut;
         }, 3);
