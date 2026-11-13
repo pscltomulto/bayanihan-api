@@ -44,7 +44,7 @@ class CashInController extends Controller
      * @response 403 scenario="Suspended" {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}
      * @response 409 scenario="Key reused with another body" {"message": "This idempotency key was already used for a different operation.", "code": "IDEMPOTENCY_CONFLICT", "errors": {}}
      * @response 409 scenario="Daily maximum" {"message": "You can buy at most 20000 points a day.", "code": "LIMIT_REACHED", "errors": {"limit": "cash_in_daily_max", "max": 20000}}
-     * @response 409 scenario="Too many unpaid checkouts" {"message": "You can have at most 3 unpaid checkouts.", "code": "LIMIT_REACHED", "errors": {"limit": "max_pending_cash_ins", "max": 3}}
+     * @response 409 scenario="Too many unpaid checkouts" {"message": "You can have at most 3 unpaid checkouts. A cancelled or declined checkout counts until shortly after it expires.", "code": "LIMIT_REACHED", "errors": {"limit": "max_pending_cash_ins", "max": 3}}
      * @response 422 {"message": "The points field must be at least 50.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field must be at least 50."]}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      * @response 502 {"message": "The payment provider could not be reached. Please try again.", "code": "PAYMENT_PROVIDER_UNAVAILABLE", "errors": {}}

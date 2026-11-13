@@ -42,6 +42,16 @@ it('refuses a fourth checkout while three cancelled ones can still be paid', fun
         ->and(PF::wallet($user)->json('data.cash_in.blocked_reason'))->toBe('limit_reached');
 });
 
+it('tells the user that a cancelled or declined checkout counts until shortly after it expires', function () {
+    $user = PF::tierOne();
+    foreach (range(1, 3) as $i) {
+        cancelCheckout(PF::cashIn($user, 100)->assertCreated()->json('data.ulid'));
+    }
+
+    expect(PF::cashIn($user, 100)->json('message'))
+        ->toBe('You can have at most 3 unpaid checkouts. A cancelled or declined checkout counts until shortly after it expires.');
+});
+
 it('refuses passing the daily maximum through cancelled checkouts, and still credits one paid later', function () {
     $user = PF::tierOne();
     $first = cancelCheckout(PF::cashIn($user, 10000)->assertCreated()->json('data.ulid'));

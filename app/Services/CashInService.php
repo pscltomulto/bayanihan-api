@@ -69,7 +69,7 @@ class CashInService
             $maxPending = (int) Settings::get('limits.max_pending_cash_ins');
 
             if ($this->eligibility->pendingCount($user) >= $maxPending) {
-                throw new LimitReached('max_pending_cash_ins', $maxPending, "You can have at most {$maxPending} unpaid checkouts.");
+                throw new LimitReached('max_pending_cash_ins', $maxPending, "You can have at most {$maxPending} unpaid checkouts. A cancelled or declined checkout counts until shortly after it expires.");
             }
 
             if ($this->eligibility->leftToday($user) < $points) {
