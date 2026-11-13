@@ -231,8 +231,8 @@ Every provider callback is stored before it is processed, so a retried webhook i
 | `event_id` | VARCHAR(100) | | UNIQUE with `provider`; an event with an invalid signature is stored as `invalid:{ulid}` with the claimed id kept in `payload`, so it can't take a real id |
 | `event_type` | VARCHAR(64) | | |
 | `signature_valid` | BOOLEAN | | Rejected events are kept for audit |
-| `payload` | JSON | | Never sent to any client or console page |
-| `processed_at` | TIMESTAMP | Yes | |
+| `payload` | JSON | | Never sent to any client or console page. An invalid signature keeps only `{claimed_id, bytes, truncated_base64}` (the body's first 1,536 bytes, 2 KB of base64) |
+| `processed_at` | TIMESTAMP | Yes | Also set when the row is closed without being applied: an invalid signature at once (`error` = `invalid_signature`), a verified event after 10 attempts |
 | `error` | TEXT | Yes | |
 | `attempts` | TINYINT UNSIGNED | | Default 0; processing attempts |
 | `event_ref` | VARCHAR(100) | Yes | The cash-in or payout ref the event is about, for the console |

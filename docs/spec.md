@@ -359,7 +359,7 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | `AutoReleaseTasks` | Scheduler, every 5 min | Releases tasks past `auto_release_at` with no open dispute |
 | `ExpireTasks` | Scheduler, every 15 min | Refunds open tasks past their deadline |
 | `SendPickReminders` | Scheduler, hourly | Reminds posters 24 h after the first applicant and 6 h before the deadline |
-| `PaymentWebhookController` | Provider webhook | Verifies the signature, stores the event (an invalid signature too, under its own id), processes it once: credits a cash-in, or completes or fails a payout |
+| `PaymentWebhookController` | Provider webhook | Verifies the signature, stores the event (an invalid signature too, under its own id, as a short closed audit record; more than 20 a minute from one IP are refused and not stored), processes it once: credits a cash-in, or completes or fails a payout |
 | `ReprocessPaymentWebhooks` | Scheduler, every 5 min | Retries stored events whose processing failed |
 | `ExpireCashIns` | Scheduler, every 5 min | Expires unpaid checkouts past `expires_at` |
 | `ProcessCashOut` | Queue job | Sends the payout under the key `payout:{ulid}:{attempt}` through the provider the cash-out was requested with; holds it when the user is suspended or the wallet is frozen; a definite failure marks it `failed` with the points still pending; an unknown outcome, or a worker that stopped before recording the result, keeps it `processing` for a resend with the same key |

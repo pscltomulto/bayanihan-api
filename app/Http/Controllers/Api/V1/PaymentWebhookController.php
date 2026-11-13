@@ -24,7 +24,9 @@ class PaymentWebhookController extends Controller
      * from a verified checkout.paid event whose amount equals the amount
      * charged. A duplicate event, an event type that is not handled and a
      * processing error all answer 200; a failed event is retried later.
-     * Bodies over 64 KB are refused and not stored.
+     * Bodies over 64 KB are refused and not stored. An invalid signature is
+     * kept only as a short audit record, and more than 20 a minute from one
+     * IP are refused with 429 and not stored.
      *
      * @unauthenticated
      *
@@ -55,7 +57,7 @@ class PaymentWebhookController extends Controller
         $raw = $request->getContent();
         abort_if(strlen($raw) > PaymentWebhookService::MAX_BYTES, 413);
 
-        $webhooks->receive($provider, $gateway, $raw, $request->headers->all());
+        $webhooks->receive($provider, $gateway, $raw, $request->headers->all(), $request->ip());
 
         return response()->json(['received' => true]);
     }

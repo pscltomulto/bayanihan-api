@@ -10,6 +10,7 @@ use App\Enums\PayoutChannel;
 use App\Exceptions\Domain\InvalidPayload;
 use App\Exceptions\Domain\InvalidSignature;
 use App\Jobs\ProcessPaymentWebhook;
+use App\Jobs\ReprocessPaymentWebhooks;
 use App\Models\CashIn;
 use App\Models\CashOut;
 use App\Models\PaymentWebhook;
@@ -19,8 +20,11 @@ use App\Payments\PaymentGateway;
 use App\Payments\PaymentGatewayManager;
 use App\Payments\WebhookEvent;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -33,6 +37,12 @@ class PaymentWebhookService
     public const MAX_BYTES = 64 * 1024;
 
     public const INVALID_PREFIX = 'invalid:';
+
+    /** Start of a forged body kept for audit: 1,536 bytes = 2,048 characters of base64. */
+    public const INVALID_BODY_BYTES = 1536;
+
+    /** Invalid signatures stored per minute per IP; more are answered 429 and not stored. */
+    public const INVALID_PER_MINUTE = 20;
 
     private const MAX_EVENT_ID = 100;
 
@@ -48,17 +58,32 @@ class PaymentWebhookService
      * @param  array<string, list<string|null>|string|null>  $headers
      *
      * @throws InvalidSignature|InvalidPayload after the request is stored
+     * @throws ThrottleRequestsException for an invalid signature over INVALID_PER_MINUTE from $clientIp, not stored
      */
-    public function receive(PaymentProvider $provider, PaymentGateway $gateway, string $raw, array $headers): PaymentWebhook
+    public function receive(PaymentProvider $provider, PaymentGateway $gateway, string $raw, array $headers, ?string $clientIp = null): PaymentWebhook
     {
         $verified = $gateway->verifyWebhook($raw, $headers);
         $event = $this->parse($gateway, $raw);
 
-        if (! $verified || $event === null) {
-            // Only a verified event may own a provider id, so a forgery cannot squat a real one (0009 Q11).
-            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), $event->type ?? 'invalid', $verified, $this->payload($raw), $event?->ref);
+        // Only a verified event may own a provider id, so a forgery cannot squat a real one (0009 Q11).
+        if (! $verified) {
+            if ($clientIp !== null && ! RateLimiter::attempt('payment-webhooks-invalid:'.$clientIp, self::INVALID_PER_MINUTE, fn () => true)) {
+                throw new ThrottleRequestsException('Too Many Attempts.');
+            }
 
-            throw $verified ? new InvalidPayload : new InvalidSignature;
+            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), $event->type ?? 'invalid', false, [
+                'claimed_id' => $event === null ? null : Str::limit($event->id, self::MAX_EVENT_ID, ''),
+                'bytes' => strlen($raw),
+                'truncated_base64' => base64_encode(substr($raw, 0, self::INVALID_BODY_BYTES)),
+            ], $event?->ref, 'invalid_signature');
+
+            throw new InvalidSignature;
+        }
+
+        if ($event === null) {
+            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), 'invalid', true, $this->payload($raw), null);
+
+            throw new InvalidPayload;
         }
 
         try {
@@ -121,6 +146,7 @@ class PaymentWebhookService
                 'attempts' => DB::raw('LEAST(attempts + 1, 255)'),
                 'error' => Str::limit($e::class.': '.$e->getMessage(), 1000),
             ]);
+            $this->closeIfExhausted($webhook);
 
             throw $e;
         }
@@ -131,6 +157,22 @@ class PaymentWebhookService
                 'attempts' => DB::raw('LEAST(attempts + 1, 255)'),
                 'error' => 'unknown_ref',
             ]);
+            $this->closeIfExhausted($webhook);
+        }
+    }
+
+    /**
+     * An event that reached MAX_ATTEMPTS is closed, so the sweeper's
+     * unprocessed range stays small, and reported for staff.
+     */
+    private function closeIfExhausted(PaymentWebhook $webhook): void
+    {
+        $closed = PaymentWebhook::query()->whereKey($webhook->id)->whereNull('processed_at')
+            ->where('attempts', '>=', ReprocessPaymentWebhooks::MAX_ATTEMPTS)
+            ->update(['processed_at' => now()]);
+
+        if ($closed > 0) {
+            report(new RuntimeException("Gave up on payment webhook {$webhook->id} ({$webhook->event_type}) after ".ReprocessPaymentWebhooks::MAX_ATTEMPTS.' attempts; it needs staff.'));
         }
     }
 
@@ -235,7 +277,7 @@ class PaymentWebhookService
     /**
      * @param  array<mixed>  $payload
      */
-    private function store(PaymentProvider $provider, string $eventId, string $type, bool $signatureValid, array $payload, ?string $ref): PaymentWebhook
+    private function store(PaymentProvider $provider, string $eventId, string $type, bool $signatureValid, array $payload, ?string $ref, ?string $closedWith = null): PaymentWebhook
     {
         $webhook = new PaymentWebhook;
         $webhook->forceFill([
@@ -245,6 +287,8 @@ class PaymentWebhookService
             'signature_valid' => $signatureValid,
             'payload' => $payload,
             'event_ref' => $this->ref($ref),
+            'processed_at' => $closedWith === null ? null : now(),
+            'error' => $closedWith,
         ])->save();
 
         return $webhook;
