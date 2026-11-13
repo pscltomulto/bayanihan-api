@@ -131,8 +131,11 @@ class UserAdminService
             }
 
             $user->forceFill(['status' => UserStatus::Active, 'suspended_reason' => null])->save();
-            $this->cashOuts->releaseHeld($user, CashOutService::HELD_SUSPENDED);
-            $this->logger->write($staff, AdminAction::UserReinstate, $user, $reason, ['status' => UserStatus::Suspended->value], ['status' => UserStatus::Active->value]);
+            $released = $this->cashOuts->releaseHeld($user, CashOutService::HELD_SUSPENDED);
+            $this->logger->write($staff, AdminAction::UserReinstate, $user, $reason,
+                ['status' => UserStatus::Suspended->value],
+                ['status' => UserStatus::Active->value, 'cash_outs_released' => $released],
+            );
 
             return $user;
         }, 3);

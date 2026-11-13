@@ -198,8 +198,8 @@ class CashOutService
 
     /**
      * Back to requested, the user's cash-outs held for $heldReason, inside the
-     * caller's transaction after it locked the users row; their payouts are
-     * queued after commit.
+     * caller's transaction and before it locks the wallet; their payouts are
+     * queued after commit. Returns how many were released.
      */
     public function releaseHeld(User $user, string $heldReason): int
     {

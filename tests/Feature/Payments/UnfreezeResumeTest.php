@@ -3,6 +3,8 @@
 use App\Enums\CashOutStatus;
 use App\Jobs\ProcessCashOut;
 use App\Services\Admin\FraudService;
+use App\Services\Admin\UserAdminService;
+use App\Services\CashOutService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -77,4 +79,40 @@ it('locks the unknown-outcome cash-outs before the wallet on unfreeze', function
     expect($locks[0] ?? null)->toBe('cash_outs')
         ->and($locks)->toContain('wallets');
     Queue::assertPushed(ProcessCashOut::class, fn (ProcessCashOut $job) => $job->cashOut->is($cashOut));
+});
+
+it('releases only frozen holds, resumes unknown-outcome payouts and records both counts in the admin log', function () {
+    [$user, $account] = PF::tierTwoWithAccount(5000);
+    $frozenHolds = [
+        PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => CashOutService::HELD_FROZEN]),
+        PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => CashOutService::HELD_FROZEN]),
+    ];
+    $suspendedHold = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => CashOutService::HELD_SUSPENDED]);
+    $resend = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => true, 'attempted_at' => now()->subHour()]);
+    app(FraudService::class)->freezeCashOut($this->staff, $user, 'Checking a reported chargeback');
+    Queue::fake([ProcessCashOut::class]);
+
+    app(FraudService::class)->unfreezeCashOut($this->staff, $user->fresh(), 'Chargeback cleared');
+
+    foreach ($frozenHolds as $cashOut) {
+        expect($cashOut->fresh()->status)->toBe(CashOutStatus::Requested)
+            ->and($cashOut->fresh()->held_reason)->toBeNull();
+    }
+    expect($suspendedHold->fresh()->status)->toBe(CashOutStatus::Held)
+        ->and($resend->fresh()->status)->toBe(CashOutStatus::Processing);
+    Queue::assertPushed(ProcessCashOut::class, 3);
+    expect(AF::logs('cash_out_unfreeze')->sole()->after)
+        ->toEqual(['cash_out_frozen' => false, 'cash_outs_released' => 2, 'cash_outs_resumed' => 1]);
+});
+
+it('records the number of released cash-outs in the reinstatement log', function () {
+    [$user, $account] = PF::tierTwoWithAccount(5000);
+    PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => CashOutService::HELD_SUSPENDED]);
+    PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => CashOutService::HELD_FROZEN]);
+    app(UserAdminService::class)->suspend($this->staff, $user, 'Reported for no-shows');
+    Queue::fake([ProcessCashOut::class]);
+
+    app(UserAdminService::class)->reinstate($this->staff, $user->fresh(), 'Cleared after a call');
+
+    expect(AF::logs('user_reinstate')->sole()->after)->toBe(['status' => 'active', 'cash_outs_released' => 1]);
 });

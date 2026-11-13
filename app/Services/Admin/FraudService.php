@@ -20,7 +20,6 @@ use App\Models\Wallet;
 use App\Services\CashOutService;
 use App\Services\WalletService;
 use App\Support\Settings;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +40,7 @@ class FraudService
         private readonly AdminGate $gate,
         private readonly AdminLogger $logger,
         private readonly WalletService $wallets,
+        private readonly CashOutService $cashOuts,
     ) {}
 
     /**
@@ -208,28 +208,30 @@ class FraudService
             $this->gate->assertNotSelf($staff, $user);
 
             $flag = $frozen ? $this->actionFlag($staff, $user, $flagUlid) : null;
-            // Lock order exception (0009 b): the cash-outs to resume are locked before the wallet.
-            $resume = $frozen ? collect() : CashOut::query()
-                ->where('user_id', $user->id)
-                ->where(fn (Builder $query) => $query
-                    ->where(fn (Builder $held) => $held->where('status', CashOutStatus::Held)->where('held_reason', CashOutService::HELD_FROZEN))
-                    ->orWhere(fn (Builder $unknown) => $unknown->where('status', CashOutStatus::Processing)->where('outcome_unknown', true)))
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
+            $counts = [];
+
+            // Lock order exception (0009 b): the cash-outs to release or resume are locked before the wallet.
+            if (! $frozen) {
+                $counts['cash_outs_released'] = $this->cashOuts->releaseHeld($user, CashOutService::HELD_FROZEN);
+                $resends = CashOut::query()
+                    ->where('user_id', $user->id)
+                    ->where('status', CashOutStatus::Processing)
+                    ->where('outcome_unknown', true)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+                $counts['cash_outs_resumed'] = $resends->count();
+            }
+
             $this->wallets->setCashOutFrozen($user, $frozen, $staff, $reason);
 
-            foreach ($resume as $cashOut) {
-                if ($cashOut->status === CashOutStatus::Held) {
-                    $cashOut->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
-                }
-
+            foreach ($resends ?? [] as $cashOut) {
                 ProcessCashOut::dispatch($cashOut);
             }
 
             $this->logger->write($staff, $frozen ? AdminAction::CashOutFreeze : AdminAction::CashOutUnfreeze, $user, $reason,
                 ['cash_out_frozen' => ! $frozen],
-                ['cash_out_frozen' => $frozen] + ($flag === null ? [] : ['fraud_flag' => $flag->ulid]),
+                ['cash_out_frozen' => $frozen] + $counts + ($flag === null ? [] : ['fraud_flag' => $flag->ulid]),
             );
 
             return $user;
