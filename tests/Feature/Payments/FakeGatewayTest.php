@@ -10,6 +10,7 @@ use App\Payments\PaymentGateway;
 use App\Payments\PaymentGatewayManager;
 use App\Payments\WebhookEvent;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -348,6 +349,28 @@ it('refuses the checkout page without a valid signature (:dataset)', function (C
     'unsigned' => [fn (CashIn $c) => strtok((string) $c->checkout_url, '?')],
     'another ref on the same signature' => [fn (CashIn $c) => str_replace((string) $c->provider_ref, 'fake_chk_01JCB2H6N8Q0S2U4W6Y8A0C2E4', (string) $c->checkout_url)],
 ]);
+
+it('answers 404 on the checkout page and its Pay post wherever the fake provider is not usable, even with a valid signature', function () {
+    Queue::fake();
+    $cashIn = fakeCheckoutCashIn();
+    app()->detectEnvironment(fn () => 'production');
+
+    $this->get($cashIn->checkout_url)->assertNotFound();
+    // Outside the testing environment the request forgery check runs first; past it the guard still answers 404.
+    $this->withoutMiddleware(PreventRequestForgery::class)->post($cashIn->checkout_url, ['outcome' => 'pay'])->assertNotFound();
+
+    Queue::assertNotPushed(SendFakeWebhook::class);
+});
+
+it('throttles the fake checkout routes to 30 requests a minute per IP', function () {
+    $cashIn = fakeCheckoutCashIn();
+
+    foreach (range(1, 30) as $i) {
+        $this->get($cashIn->checkout_url)->assertOk();
+    }
+
+    $this->get($cashIn->checkout_url)->assertStatus(429);
+});
 
 it('refuses the checkout page once its signed URL has expired', function () {
     $cashIn = fakeCheckoutCashIn();
