@@ -18,13 +18,16 @@ use App\Exceptions\Domain\PayoutAccountCoolingDown;
 use App\Exceptions\Domain\ReverifyRequired;
 use App\Exceptions\Domain\TierTooLow;
 use App\Jobs\ProcessCashOut;
+use App\Jobs\ProcessPaymentWebhook;
 use App\Models\CashOut;
+use App\Models\PaymentWebhook;
 use App\Models\PayoutAccount;
 use App\Models\User;
 use App\Notifications\AccountNotice;
 use App\Payments\PayoutResult;
 use App\Support\Settings;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -243,6 +246,10 @@ class CashOutService
             ])->save();
             $this->wallets->completeCashOut($cashOut);
 
+            if ($ref !== null) {
+                $this->processWaitingEvents($cashOut, $ref);
+            }
+
             $this->notify($cashOut, NotificationKind::CashOutPaid, 'Cash-out sent',
                 "₱{$cashOut->net_amount} was sent to your {$this->channelLabel($cashOut)} account ending in ".substr($cashOut->account_number, -4).'.');
 
@@ -306,8 +313,34 @@ class CashOutService
             return;
         }
 
-        CashOut::query()->whereKey($cashOut->id)->where('status', CashOutStatus::Processing)
+        $stored = CashOut::query()->whereKey($cashOut->id)->where('status', CashOutStatus::Processing)
             ->update(['provider_ref' => $ref, 'outcome_unknown' => false]);
+
+        if ($stored > 0) {
+            $this->processWaitingEvents($cashOut, $ref);
+        }
+    }
+
+    /**
+     * Payout events that arrived before the ref was stored, including ones the
+     * sweeper gave up on, are processed now (after commit when in a transaction).
+     */
+    private function processWaitingEvents(CashOut $cashOut, string $ref): void
+    {
+        PaymentWebhook::query()
+            ->where('provider', $cashOut->provider)
+            ->where('event_ref', $ref)
+            ->where('event_type', 'like', 'payout.%')
+            ->where(fn (Builder $query) => $query->whereNull('processed_at')->orWhere('error', PaymentWebhookService::UNKNOWN_REF))
+            ->orderBy('id')
+            ->get()
+            ->each(function (PaymentWebhook $webhook): void {
+                try {
+                    ProcessPaymentWebhook::dispatch($webhook);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            });
     }
 
     private function notify(CashOut $cashOut, NotificationKind $kind, string $title, string $body): void

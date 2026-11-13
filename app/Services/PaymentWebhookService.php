@@ -38,6 +38,9 @@ class PaymentWebhookService
 
     public const INVALID_PREFIX = 'invalid:';
 
+    /** The error of a payout event whose ref no cash-out held yet; it is applied once the ref is stored. */
+    public const UNKNOWN_REF = 'unknown_ref';
+
     /** Start of a forged body kept for audit: 1,536 bytes = 2,048 characters of base64. */
     public const INVALID_BODY_BYTES = 1536;
 
@@ -115,7 +118,10 @@ class PaymentWebhookService
             DB::transaction(function () use ($webhook, $gateway, &$unmatchedPayout): void {
                 $webhook = PaymentWebhook::query()->whereKey($webhook->id)->lockForUpdate()->firstOrFail();
 
-                if ($webhook->processed_at !== null || ! $webhook->signature_valid || str_starts_with($webhook->event_id, self::INVALID_PREFIX)) {
+                // A payout event closed while its ref was still unknown was never applied (#27).
+                $applied = $webhook->processed_at !== null && ! ($webhook->error === self::UNKNOWN_REF && str_starts_with($webhook->event_type, 'payout.'));
+
+                if ($applied || ! $webhook->signature_valid || str_starts_with($webhook->event_id, self::INVALID_PREFIX)) {
                     return;
                 }
 
@@ -155,7 +161,7 @@ class PaymentWebhookService
             // The provider can answer before the payout job stores its ref, so the sweeper retries it instead of closing it.
             PaymentWebhook::query()->whereKey($webhook->id)->whereNull('processed_at')->update([
                 'attempts' => DB::raw('LEAST(attempts + 1, 255)'),
-                'error' => 'unknown_ref',
+                'error' => self::UNKNOWN_REF,
             ]);
             $this->closeIfExhausted($webhook);
         }

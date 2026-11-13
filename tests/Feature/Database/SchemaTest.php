@@ -130,7 +130,7 @@ function expectedSchema(): array
             'id' => $big, 'provider' => 'varchar(16)', 'event_id' => 'varchar(100)', 'event_type' => 'varchar(64)',
             'signature_valid' => $bool, 'payload' => 'json', 'processed_at' => $tsN, 'error' => 'text?',
             'attempts' => 'tinyint unsigned', 'event_ref' => 'varchar(100)?', 'created_at' => $ts,
-        ], unique: [['provider', 'event_id']], index: [['processed_at', 'created_at']]),
+        ], unique: [['provider', 'event_id']], index: [['processed_at', 'created_at'], ['provider', 'event_ref']]),
 
         'categories' => $table([
             'id' => $big, 'key' => 'varchar(32)', 'label_en' => 'varchar(40)', 'label_fil' => 'varchar(40)',

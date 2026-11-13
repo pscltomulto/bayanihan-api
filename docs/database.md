@@ -238,7 +238,7 @@ Every provider callback is stored before it is processed, so a retried webhook i
 | `event_ref` | VARCHAR(100) | Yes | The cash-in or payout ref the event is about, for the console |
 | `created_at` | TIMESTAMP | | |
 
-Indexes: (`processed_at`, `created_at`) for the sweeper.
+Indexes: (`processed_at`, `created_at`) for the sweeper; (`provider`, `event_ref`) to find the payout events that arrived before their cash-out stored the ref.
 
 ## Reference data
 
