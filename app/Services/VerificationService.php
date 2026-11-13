@@ -23,6 +23,7 @@ use App\Notifications\AccountNotice;
 use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
 use App\Support\JpegImage;
+use App\Support\LegalName;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -267,9 +268,7 @@ class VerificationService
 
     private static function sameIdentity(User $user, string $legalName, CarbonImmutable $birth): bool
     {
-        $normalized = fn (string $name): string => mb_strtolower((string) preg_replace('/\s+/u', ' ', trim($name)));
-
-        return $normalized((string) $user->legal_name) === $normalized($legalName)
+        return LegalName::same((string) $user->legal_name, $legalName)
             && $user->birth_date?->format('Y-m-d') === $birth->format('Y-m-d');
     }
 

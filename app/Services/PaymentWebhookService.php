@@ -6,7 +6,6 @@ use App\Enums\CashInStatus;
 use App\Enums\CashOutStatus;
 use App\Enums\NotificationKind;
 use App\Enums\PaymentProvider;
-use App\Enums\PayoutChannel;
 use App\Exceptions\Domain\InvalidPayload;
 use App\Exceptions\Domain\InvalidSignature;
 use App\Jobs\ProcessPaymentWebhook;
@@ -249,11 +248,10 @@ class PaymentWebhookService
 
         /** @var User $user */
         $user = $cashIn->user;
-        $label = $cashIn->channel === PayoutChannel::Gcash ? 'GCash' : 'Maya';
         $user->notify(new AccountNotice(
             NotificationKind::CashInPaid,
             'Points added',
-            "{$cashIn->points} points from your {$label} payment are now in your wallet.",
+            "{$cashIn->points} points from your {$cashIn->channel->label()} payment are now in your wallet.",
         ));
 
         return null;

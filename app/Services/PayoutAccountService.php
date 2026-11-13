@@ -67,11 +67,10 @@ class PayoutAccountService
                 'is_default' => $accounts->isEmpty(),
             ])->save();
 
-            $label = $channel === PayoutChannel::Gcash ? 'GCash' : 'Maya';
             $user->notify(new AccountNotice(
                 NotificationKind::PayoutAccountAdded,
                 'Payout account added',
-                "A {$label} account ending in ".substr($number, -4).' was added for cash-outs. If this was not you, contact Bayanihan support.',
+                "A {$channel->label()} account ending in ".substr($number, -4).' was added for cash-outs. If this was not you, contact Bayanihan support.',
             ));
 
             return $account->refresh();

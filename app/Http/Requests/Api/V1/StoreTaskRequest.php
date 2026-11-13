@@ -4,10 +4,9 @@ namespace App\Http\Requests\Api\V1;
 
 use App\Enums\LocationSource;
 use App\Http\Requests\Api\V1\Concerns\ChecksFreeText;
-use Closure;
+use App\Http\Requests\Api\V1\Concerns\ChecksIdempotencyKey;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 /**
  * Shape only. The points range, deadline window, tier and limits are checked
@@ -16,6 +15,7 @@ use Illuminate\Validation\Validator;
 class StoreTaskRequest extends FormRequest
 {
     use ChecksFreeText;
+    use ChecksIdempotencyKey;
 
     /**
      * @return array<string, mixed>
@@ -48,27 +48,5 @@ class StoreTaskRequest extends FormRequest
         return [
             'deadline_at.date_format' => 'The deadline must be an ISO 8601 date and time, e.g. 2026-10-28T09:00:00Z.',
         ] + $this->freeTextMessages();
-    }
-
-    /**
-     * The Idempotency-Key header is checked here rather than in rules() so it is
-     * never mistaken for a body field (errors go under idempotency_key).
-     *
-     * @return list<Closure(Validator): void>
-     */
-    public function after(): array
-    {
-        return [function (Validator $validator): void {
-            $key = $this->header('Idempotency-Key');
-
-            if (! is_string($key) || preg_match('/^[A-Za-z0-9_-]{8,64}$/', $key) !== 1) {
-                $validator->errors()->add('idempotency_key', 'Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores.');
-            }
-        }];
-    }
-
-    public function idempotencyKey(): string
-    {
-        return (string) $this->header('Idempotency-Key');
     }
 }

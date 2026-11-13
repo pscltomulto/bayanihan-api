@@ -3,11 +3,10 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\PayoutChannel;
+use App\Http\Requests\Api\V1\Concerns\ChecksIdempotencyKey;
 use App\Support\Settings;
-use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 /**
  * Shape and the per-cash-in range. Tier, status and the daily and pending caps
@@ -15,6 +14,8 @@ use Illuminate\Validation\Validator;
  */
 class StoreCashInRequest extends FormRequest
 {
+    use ChecksIdempotencyKey;
+
     /**
      * @return array<string, mixed>
      */
@@ -29,20 +30,6 @@ class StoreCashInRequest extends FormRequest
         ];
     }
 
-    /**
-     * @return list<Closure(Validator): void>
-     */
-    public function after(): array
-    {
-        return [function (Validator $validator): void {
-            $key = $this->header('Idempotency-Key');
-
-            if (! is_string($key) || preg_match('/^[A-Za-z0-9_-]{8,64}$/', $key) !== 1) {
-                $validator->errors()->add('idempotency_key', 'Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores.');
-            }
-        }];
-    }
-
     public function points(): int
     {
         return (int) $this->validated('points');
@@ -51,10 +38,5 @@ class StoreCashInRequest extends FormRequest
     public function channel(): PayoutChannel
     {
         return PayoutChannel::from((string) $this->validated('channel'));
-    }
-
-    public function idempotencyKey(): string
-    {
-        return (string) $this->header('Idempotency-Key');
     }
 }

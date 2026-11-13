@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\CashOutStatus;
 use App\Enums\NotificationKind;
 use App\Enums\PaymentProvider;
-use App\Enums\PayoutChannel;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountSuspended;
@@ -25,6 +24,7 @@ use App\Models\PayoutAccount;
 use App\Models\User;
 use App\Notifications\AccountNotice;
 use App\Payments\PayoutResult;
+use App\Support\LegalName;
 use App\Support\Settings;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -251,7 +251,7 @@ class CashOutService
             }
 
             $this->notify($cashOut, NotificationKind::CashOutPaid, 'Cash-out sent',
-                "₱{$cashOut->net_amount} was sent to your {$this->channelLabel($cashOut)} account ending in ".substr($cashOut->account_number, -4).'.');
+                "₱{$cashOut->net_amount} was sent to your {$cashOut->channel->label()} account ending in ".substr($cashOut->account_number, -4).'.');
 
             return true;
         }, 3);
@@ -299,7 +299,7 @@ class CashOutService
             $this->wallets->reverseCashOut($cashOut);
 
             $this->notify($cashOut, NotificationKind::CashOutFailed, 'Cash-out refunded',
-                "We could not send your cash-out to your {$this->channelLabel($cashOut)} account, so your {$cashOut->points} points are back in your wallet.");
+                "We could not send your cash-out to your {$cashOut->channel->label()} account, so your {$cashOut->points} points are back in your wallet.");
 
             return true;
         }, 3);
@@ -350,11 +350,6 @@ class CashOutService
         $user->notify(new AccountNotice($kind, $title, $body));
     }
 
-    private function channelLabel(CashOut $cashOut): string
-    {
-        return $cashOut->channel === PayoutChannel::Gcash ? 'GCash' : 'Maya';
-    }
-
     /**
      * @throws ValidationException|PayoutAccountCoolingDown
      */
@@ -366,7 +361,7 @@ class CashOutService
             throw ValidationException::withMessages(['payout_account' => 'Choose one of your payout accounts.']);
         }
 
-        if ($this->normalizedName($account->account_name) !== $this->normalizedName((string) $user->legal_name)) {
+        if (! LegalName::same($account->account_name, (string) $user->legal_name)) {
             throw ValidationException::withMessages(['payout_account' => 'Add this account again in your verified name.']);
         }
 
@@ -377,10 +372,5 @@ class CashOutService
         }
 
         return $account;
-    }
-
-    private function normalizedName(string $name): string
-    {
-        return mb_strtolower((string) preg_replace('/\s+/u', ' ', trim($name)));
     }
 }

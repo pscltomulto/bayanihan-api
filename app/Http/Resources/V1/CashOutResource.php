@@ -4,6 +4,7 @@ namespace App\Http\Resources\V1;
 
 use App\Enums\CashOutStatus;
 use App\Models\CashOut;
+use App\Models\PayoutAccount;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -29,7 +30,7 @@ class CashOutResource extends JsonResource
             'fee' => $cashOut->fee,
             'net_amount' => $cashOut->net_amount,
             'channel' => $cashOut->channel->value,
-            'account_number_masked' => '•••• '.substr($cashOut->account_number, -4),
+            'account_number_masked' => PayoutAccount::maskNumber($cashOut->account_number),
             'status' => match ($cashOut->status) {
                 CashOutStatus::Held => CashOutStatus::Processing->value,
                 CashOutStatus::Reversed => 'refunded',

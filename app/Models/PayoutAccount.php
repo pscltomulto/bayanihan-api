@@ -73,4 +73,12 @@ class PayoutAccount extends Model
     {
         return $this->hasMany(CashOut::class);
     }
+
+    /**
+     * The only form of an account number that leaves the server (0009 D14).
+     */
+    public static function maskNumber(string $number): string
+    {
+        return '•••• '.substr($number, -4);
+    }
 }
