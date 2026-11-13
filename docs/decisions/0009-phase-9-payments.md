@@ -111,6 +111,7 @@ Calls made while building 9a, within the decisions above:
 Code and security review findings fixed before 9b, numbered to continue the lists above.
 
 17. **O5 Re-verification identity (owner).** Approving a re-verification (a check sent after `reverify_required_at`) is refused with 409 `IDENTITY_MISMATCH` (`App\Exceptions\Domain\IdentityMismatch`) when the entered legal name or birth date differs from the stored ones; the name is compared trimmed, with spaces collapsed and in any case. Nothing is written and the stamp stays, so the user still can't cash out. A first ID check, and an older check approved while stamped, are not compared. The review page shows the stored legal name and birth date for a re-verification only (not on one's own account), and that view's `sensitive_view` row says so. Adding a payout account while stamped is refused with 403 `REVERIFY_REQUIRED` (checked after the tier).
+18. **Step-up on unfreeze (security M3).** `POST /admin/users/{user}/cash-out-unfreeze` needs the password confirmed in the last 15 minutes (`$stepUp`, as 0008 #15), because an unfreeze releases held and stuck payouts. The freeze itself (it sends no money) and dispute rulings get it with the rest of Q10 in 9b.
 
 ## Spec-doc updates (tasks 11 and 16)
 

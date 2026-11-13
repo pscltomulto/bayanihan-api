@@ -109,7 +109,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::post('{task}/remove', [TaskController::class, 'remove'])->middleware('can:admin.tasks.remove')->name('remove');
                 });
 
-                Route::middleware('can:admin.users.view')->prefix('users')->name('users.')->group(function () {
+                Route::middleware('can:admin.users.view')->prefix('users')->name('users.')->group(function () use ($stepUp) {
                     Route::get('/', [UserController::class, 'index'])->name('index');
                     Route::get('{user}', [UserController::class, 'show'])->middleware('throttle:admin-user-pages')->name('show');
                     Route::post('{user}/warn', [UserController::class, 'warn'])->middleware('can:admin.users.warn')->name('warn');
@@ -118,7 +118,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::post('{user}/reset-tier', [UserController::class, 'resetTier'])->middleware('can:admin.users.reset_tier')->name('reset-tier');
                     Route::post('{user}/notes', [UserController::class, 'note'])->middleware('can:admin.users.note')->name('notes');
                     Route::post('{user}/cash-out-freeze', [FraudFlagController::class, 'freeze'])->middleware('can:admin.fraud.manage')->name('cash-out-freeze');
-                    Route::post('{user}/cash-out-unfreeze', [FraudFlagController::class, 'unfreeze'])->middleware('can:admin.fraud.manage')->name('cash-out-unfreeze');
+                    Route::post('{user}/cash-out-unfreeze', [FraudFlagController::class, 'unfreeze'])->middleware(['can:admin.fraud.manage', $stepUp])->name('cash-out-unfreeze');
                 });
 
                 Route::get('logs', [AdminLogController::class, 'index'])->middleware('can:admin.logs.view')->name('logs.index');
