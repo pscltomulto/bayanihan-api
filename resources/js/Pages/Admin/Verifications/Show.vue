@@ -14,6 +14,7 @@ const props = defineProps({
     attempts: { type: Array, required: true },
     own_account: { type: Boolean, required: true },
     reject_reasons: { type: Array, required: true },
+    stored_identity: { type: Object, default: null },
 });
 
 const base = `/admin/verifications/${props.user.ulid}`;
@@ -76,6 +77,16 @@ const statusTone = { pending: 'amber', approved: 'green', rejected: 'red' };
         </div>
 
         <section v-if="pending && !own_account" class="mt-5 rounded-lg border border-line bg-white p-4">
+            <div v-if="stored_identity" class="mb-4 rounded-md bg-caution-soft px-3 py-2 text-sm">
+                <p class="font-semibold">Re-verification — must match the ID approved before</p>
+                <dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                    <dt class="text-muted">Legal name</dt>
+                    <dd>{{ stored_identity.legal_name ?? '—' }}</dd>
+                    <dt class="text-muted">Birth date</dt>
+                    <dd>{{ stored_identity.birth_date ?? '—' }}</dd>
+                </dl>
+                <p class="mt-1 text-xs text-muted">A different name or birth date is refused. Reject the check if the ID belongs to someone else.</p>
+            </div>
             <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="approve">
                 <TextField v-model="approveForm.legal_name" label="Legal name (as on the ID)" maxlength="120" required :error="approveForm.errors.legal_name" />
                 <TextField v-model="approveForm.birth_date" label="Birth date" type="date" required :error="approveForm.errors.birth_date" />

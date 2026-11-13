@@ -52,6 +52,7 @@ New cases (VARCHAR columns, no migration): `CashOutStatus::Held`, `AdminAction::
 | `PaymentsNotLive` | 503 | `PAYMENTS_NOT_LIVE` | — |
 | `PaymentProviderUnavailable` | 502 | `PAYMENT_PROVIDER_UNAVAILABLE` | — |
 | `ReverifyRequired` | 403 | `REVERIFY_REQUIRED` | — |
+| `IdentityMismatch` | 409 | `IDENTITY_MISMATCH` | — |
 | `PayoutAccountCoolingDown` | 409 | `PAYOUT_ACCOUNT_COOLING_DOWN` | `available_at` |
 | `InvalidSignature` | 401 | `INVALID_SIGNATURE` | — |
 | `InvalidPayload` | 400 | `INVALID_PAYLOAD` | — |
@@ -94,7 +95,7 @@ Calls made while building 9a, within the decisions above:
 - **History.** A `PayoutRefund` admin action is hidden from moderators in the user's console history; the app's history shows "Adjustment" with no reason or staff name (Q15).
 - **Gateway.** The fake checkout page reads only its signed URL; Cancel sends `checkout.failed` with failure code `cancelled`. The fake remembers each payout key for 30 days (`Cache::add`), so the same key never pays twice. Its `payout.paid` / `payout.failed` event is queued with a 5-second delay; on a sync queue it can arrive before the payout job stored the provider ref (see "unknown ref" below). Real drivers throw "not built".
 - **Wallet summary `blocked_reason` order.** Cash-out: `payments_not_live` → `suspended` → `tier_too_low` → `reverify_required` → `under_review` (a cash-out freeze, never called fraud) → `limit_reached` → `no_payout_account`. Cash-in: `payments_not_live` → `suspended` → `tier_too_low` → `limit_reached` (less than `fees.cash_in_min` left today, or `limits.max_pending_cash_ins` unpaid checkouts). Suspended users can still read their wallet.
-- **Payout accounts.** All checks run under the user row lock in the order suspended (403) → tier (403) → duplicate (422) → limit (409). Removing the default promotes the newest remaining account. Body validation runs before ownership (422 before 404).
+- **Payout accounts.** All checks run under the user row lock in the order suspended (403) → tier (403) → re-verification pending (403, fix round 1 #17) → duplicate (422) → limit (409). Removing the default promotes the newest remaining account. Body validation runs before ownership (422 before 404).
 - **Cash-in.** `failure_reason` is in the app resource; `amount_charged_centavos` is 0 until the checkout exists. Only `PaymentProviderUnavailable` marks a new cash-in `failed`; any other checkout error leaves it `pending` for the expiry job. A replayed `Idempotency-Key` is answered before the caps are checked.
 - **Webhooks.** A body over 64 KB is answered 413 and not stored. A failed queue dispatch still answers 200 (the event is stored; the sweeper `ReprocessPaymentWebhooks` picks it up, at most 10 attempts).
 - **Payout events.** A `payout.*` event whose ref no cash-out holds yet (the provider answered before `ProcessCashOut` stored the ref) is left unprocessed with `error = unknown_ref`, and the sweeper retries it (at most 10 attempts). `payout.paid` completes a `processing` or `failed` cash-out (the money went out after all); on a `reversed` one it is recorded as `paid_after_refund` and on an amount mismatch as `amount_mismatch`, both for staff. `payout.failed` after `paid` is recorded as `failed_after_paid` and changes nothing.
@@ -104,6 +105,12 @@ Calls made while building 9a, within the decisions above:
 - **Ledger check.** `ledger:check` also ties each cash-out's status to the ledger: `requested|held|processing|failed` ⇒ pending net = points and no settlement group; `reversed` ⇒ pending net 0 with one reversal group; `paid` ⇒ pending net 0 with one completion group. A `pending|failed|expired` cash-in with a credit is reported by the existing cash-in check.
 
 9a spec-doc updates are done (database.md, spec §2, §3, §5.8, §5.10, §6, §8 jobs table, §10, BUILD_PLAN "as built", README "Testing payments on staging"); the 9b items (fast cash-out rule, staff retry and refund, settlement comparison, console live/fake states) are updated in task 16.
+
+## 9a fix round 1 (2026-11-13)
+
+Code and security review findings fixed before 9b, numbered to continue the lists above.
+
+17. **O5 Re-verification identity (owner).** Approving a re-verification (a check sent after `reverify_required_at`) is refused with 409 `IDENTITY_MISMATCH` (`App\Exceptions\Domain\IdentityMismatch`) when the entered legal name or birth date differs from the stored ones; the name is compared trimmed, with spaces collapsed and in any case. Nothing is written and the stamp stays, so the user still can't cash out. A first ID check, and an older check approved while stamped, are not compared. The review page shows the stored legal name and birth date for a re-verification only (not on one's own account), and that view's `sensitive_view` row says so. Adding a payout account while stamped is refused with 403 `REVERIFY_REQUIRED` (checked after the tier).
 
 ## Spec-doc updates (tasks 11 and 16)
 

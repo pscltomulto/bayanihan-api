@@ -8,6 +8,7 @@ use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountSuspended;
 use App\Exceptions\Domain\LimitReached;
+use App\Exceptions\Domain\ReverifyRequired;
 use App\Exceptions\Domain\TierTooLow;
 use App\Models\PayoutAccount;
 use App\Models\User;
@@ -26,7 +27,7 @@ use Illuminate\Validation\ValidationException;
 class PayoutAccountService
 {
     /**
-     * @throws AccountSuspended|TierTooLow|LimitReached|ValidationException
+     * @throws AccountSuspended|TierTooLow|ReverifyRequired|LimitReached|ValidationException
      */
     public function add(User $user, PayoutChannel $channel, string $number): PayoutAccount
     {
@@ -39,6 +40,10 @@ class PayoutAccountService
 
             if ($user->tier !== Tier::IdVerified) {
                 throw new TierTooLow('Verify your ID before adding a payout account.');
+            }
+
+            if ($user->reverify_required_at !== null) {
+                throw new ReverifyRequired('Please verify your ID again before adding a payout account.');
             }
 
             $accounts = $this->lockAccounts($user);

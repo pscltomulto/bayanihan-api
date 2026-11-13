@@ -12,6 +12,7 @@ use App\Enums\VerificationRejectReason;
 use App\Enums\VerificationStatus;
 use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\AlreadyVerified;
+use App\Exceptions\Domain\IdentityMismatch;
 use App\Exceptions\Domain\TierTooLow;
 use App\Exceptions\Domain\VerificationNotPending;
 use App\Exceptions\Domain\VerificationPending;
@@ -90,9 +91,10 @@ class VerificationService
      * Approve with the legal name and birth date (Y-m-d) read from the ID. The
      * check is rejected instead, without an exception, when the user is under 18
      * on the review date in Manila (underage) or the account is closed or
-     * deleted (other).
+     * deleted (other). A re-verification is refused with IDENTITY_MISMATCH
+     * unless the name and birth date match the stored ones (owner decision O5).
      *
-     * @throws AuthorizationException|AdminSelfAction|VerificationNotPending|InvalidArgumentException
+     * @throws AuthorizationException|AdminSelfAction|VerificationNotPending|InvalidArgumentException|IdentityMismatch
      */
     public function approve(Verification $verification, AdminUser $admin, string $legalName, string $birthDate): Verification
     {
@@ -103,6 +105,10 @@ class VerificationService
                 $this->markRejected($verification, $user, $admin, VerificationRejectReason::Other, 'account closed');
 
                 return;
+            }
+
+            if (self::isReverification($verification, $user) && ! self::sameIdentity($user, $legalName, $birth)) {
+                throw new IdentityMismatch;
             }
 
             $today = CarbonImmutable::today((string) config('app.display_timezone'));
@@ -257,6 +263,14 @@ class VerificationService
         return $user->reverify_required_at !== null
             && $verification->created_at !== null
             && $verification->created_at->gte($user->reverify_required_at);
+    }
+
+    private static function sameIdentity(User $user, string $legalName, CarbonImmutable $birth): bool
+    {
+        $normalized = fn (string $name): string => mb_strtolower((string) preg_replace('/\s+/u', ' ', trim($name)));
+
+        return $normalized((string) $user->legal_name) === $normalized($legalName)
+            && $user->birth_date?->format('Y-m-d') === $birth->format('Y-m-d');
     }
 
     /**

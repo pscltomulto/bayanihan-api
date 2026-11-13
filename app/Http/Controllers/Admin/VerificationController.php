@@ -56,9 +56,10 @@ class VerificationController extends Controller
         $latest = $verifications->first() ?? abort(404);
         $latest->setRelation('user', $user);
         $ownAccount = $gate->isSelf($staff, $latest);
+        $showStored = ! $ownAccount && VerificationService::isReverification($latest, $user);
 
         if (! $ownAccount) {
-            $logger->view($staff, $latest, 'Opened the ID review');
+            $logger->view($staff, $latest, $showStored ? 'Opened the ID review (re-verification: stored legal name and birth date shown)' : 'Opened the ID review');
         }
 
         return Inertia::render('Admin/Verifications/Show', [
@@ -79,6 +80,10 @@ class VerificationController extends Controller
                 'reviewed_at' => $attempt->reviewed_at?->toIso8601ZuluString(),
             ])->values()->all(),
             'own_account' => $ownAccount,
+            'stored_identity' => $showStored ? [
+                'legal_name' => $user->legal_name,
+                'birth_date' => $user->birth_date?->format('Y-m-d'),
+            ] : null,
             'reject_reasons' => array_map(fn (VerificationRejectReason $reason) => $reason->value, VerificationRejectReason::cases()),
         ]);
     }
