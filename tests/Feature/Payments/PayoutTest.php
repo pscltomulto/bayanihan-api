@@ -361,7 +361,9 @@ it('marks an unknown outcome and resends with the same key, never a new one', fu
         ->and($after->outcome_unknown)->toBeTrue()
         ->and($after->attempt)->toBe(0);
 
+    $this->travel(ProcessCashOut::TIMEOUT_SECONDS + 1)->seconds();
     runPayout($cashOut);
+    $this->travel(ProcessCashOut::TIMEOUT_SECONDS + 1)->seconds();
     runPayout($cashOut);
 
     expect($this->gateway->keys())->toBe(array_fill(0, 3, "payout:{$cashOut->ulid}:0"))
@@ -404,6 +406,7 @@ it('completes an unknown outcome when the provider later reports it paid', funct
     $this->gateway->willAnswer(RecordingGateway::unknown(), RecordingGateway::paid('rec_po_resend_paid'));
     runPayout($cashOut);
 
+    $this->travel(ProcessCashOut::TIMEOUT_SECONDS + 1)->seconds();
     runPayout($cashOut);
 
     assertCompletedOnce($user, $cashOut);
