@@ -38,6 +38,8 @@ class CashOutService
 {
     public const HELD_FROZEN = 'frozen';
 
+    public const HELD_SUSPENDED = 'suspended';
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly CashOutEligibility $eligibility,
@@ -126,11 +128,13 @@ class CashOutService
      * The claim itself marks the outcome unknown, so a worker that dies before
      * recording the result leaves it for the next delivery to resend; a claim
      * younger than the job timeout may still be sending, so it is left alone.
-     * A frozen wallet holds a requested cash-out instead. Null: nothing to send.
+     * A suspended, closed or deleted user, or a frozen wallet, holds a
+     * requested cash-out instead. Null: nothing to send.
      */
     public function claim(CashOut $cashOut): ?CashOut
     {
         return DB::transaction(function () use ($cashOut): ?CashOut {
+            $user = User::withTrashed()->whereKey($cashOut->user_id)->lockForUpdate()->firstOrFail();
             $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
             $resend = $cashOut->status === CashOutStatus::Processing && $cashOut->outcome_unknown
                 && ($cashOut->attempted_at === null || $cashOut->attempted_at->lte(now()->subSeconds(ProcessCashOut::TIMEOUT_SECONDS)));
@@ -139,10 +143,16 @@ class CashOutService
                 return null;
             }
 
+            // A resend may already have been paid, so it is never held (held can be refunded).
+            if (! $resend && ($user->trashed() || $user->status !== UserStatus::Active)) {
+                $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => self::HELD_SUSPENDED])->save();
+
+                return null;
+            }
+
             try {
                 $this->wallets->lockForPayout($cashOut);
             } catch (CashOutFrozen) {
-                // A resend may already have been paid, so it is never held (held can be refunded); staff decide.
                 if (! $resend) {
                     $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => self::HELD_FROZEN])->save();
                 }
@@ -154,6 +164,29 @@ class CashOutService
 
             return $cashOut;
         }, 3);
+    }
+
+    /**
+     * Back to requested, the user's cash-outs held for $heldReason, inside the
+     * caller's transaction after it locked the users row; their payouts are
+     * queued after commit.
+     */
+    public function releaseHeld(User $user, string $heldReason): int
+    {
+        $held = CashOut::query()
+            ->where('user_id', $user->id)
+            ->where('status', CashOutStatus::Held)
+            ->where('held_reason', $heldReason)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($held as $cashOut) {
+            $cashOut->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
+            ProcessCashOut::dispatch($cashOut);
+        }
+
+        return $held->count();
     }
 
     /**

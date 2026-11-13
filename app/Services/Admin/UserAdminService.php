@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Models\Verification;
 use App\Notifications\AccountNotice;
 use App\Services\ApplicationService;
+use App\Services\CashOutService;
 use App\Services\ReportService;
 use App\Services\TaskService;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,7 @@ class UserAdminService
         private readonly ApplicationService $applications,
         private readonly ModerationService $moderation,
         private readonly FraudService $fraud,
+        private readonly CashOutService $cashOuts,
     ) {}
 
     /**
@@ -115,6 +117,10 @@ class UserAdminService
         }, 3);
     }
 
+    /**
+     * Also releases the cash-outs held because of the suspension and queues
+     * their payouts after commit.
+     */
     public function reinstate(AdminUser $staff, User $user, string $reason): User
     {
         return DB::transaction(function () use ($staff, $user, $reason): User {
@@ -125,6 +131,7 @@ class UserAdminService
             }
 
             $user->forceFill(['status' => UserStatus::Active, 'suspended_reason' => null])->save();
+            $this->cashOuts->releaseHeld($user, CashOutService::HELD_SUSPENDED);
             $this->logger->write($staff, AdminAction::UserReinstate, $user, $reason, ['status' => UserStatus::Suspended->value], ['status' => UserStatus::Active->value]);
 
             return $user;

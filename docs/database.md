@@ -214,7 +214,7 @@ Indexes: UNIQUE (`user_id`, `request_key`); (`user_id`, `created_at`) for the da
 | `attempted_at` | TIMESTAMP | Yes | Last payout attempt sent |
 | `outcome_unknown` | BOOLEAN | | Default false; set by the claim that moves the cash-out to `processing` and cleared only by a result, so it means the last attempt's result is unknown: it may only be resent with the same key (once `attempted_at` is older than the payout job's 45-second timeout), never refunded |
 | `failed_at` | TIMESTAMP | Yes | Definite failure; starts the auto-refund timer |
-| `held_reason` | VARCHAR(32) | Yes | `frozen`, `fraud_review` |
+| `held_reason` | VARCHAR(32) | Yes | `frozen`, `suspended` (the user was suspended, closed or deleted when the payout was claimed; released on reinstatement), `fraud_review` |
 | `reversed_at` | TIMESTAMP | Yes | Refunded |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
