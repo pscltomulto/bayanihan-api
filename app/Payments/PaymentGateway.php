@@ -15,6 +15,9 @@ use App\Models\CashOut;
 interface PaymentGateway
 {
     /**
+     * The checkout must close no later than $cashIn->expires_at, so it can't
+     * be paid after the cash-in stops counting towards the caps.
+     *
      * @throws PaymentProviderUnavailable
      */
     public function createCheckout(CashIn $cashIn): Checkout;

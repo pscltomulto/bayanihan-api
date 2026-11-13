@@ -39,7 +39,9 @@ class FakeGateway implements PaymentGateway
         $tenths = (int) config('bayanihan.payments.fake.fee_percent_tenths');
         $amount = $base + intdiv($base * $tenths + 999, 1000);
         $ref = 'fake_chk_'.$cashIn->ulid;
-        $expiresAt = CarbonImmutable::now()->addMinutes(self::CHECKOUT_MINUTES);
+        $expiresAt = $cashIn->expires_at === null
+            ? CarbonImmutable::now()->addMinutes(self::CHECKOUT_MINUTES)
+            : CarbonImmutable::instance($cashIn->expires_at);
 
         $url = URL::temporarySignedRoute('fake-gateway.checkout.show', $expiresAt, [
             'ref' => $ref,

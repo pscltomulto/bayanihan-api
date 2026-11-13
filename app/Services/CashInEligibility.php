@@ -5,13 +5,17 @@ namespace App\Services;
 use App\Enums\CashInStatus;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
+use App\Jobs\ExpireCashIns;
 use App\Models\CashIn;
 use App\Models\User;
 use App\Support\Settings;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Whether the user may start a cash-in now, and the points left under the
- * Manila-day cap (paid and pending checkouts count, failed and expired don't).
+ * Manila-day cap. Paid and pending checkouts count, and so does a failed or
+ * expired one the provider opened until its expiry grace has passed, because
+ * it can still be paid (0009 D8).
  */
 class CashInEligibility
 {
@@ -48,7 +52,7 @@ class CashInEligibility
         $today = (int) CashIn::query()
             ->where('user_id', $user->id)
             ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->utc())
-            ->whereIn('status', [CashInStatus::Pending, CashInStatus::Paid])
+            ->where(fn (Builder $query) => $this->payable($query->orWhere('status', CashInStatus::Paid)))
             ->sum('points');
 
         return max(0, (int) Settings::get('limits.cash_in_daily_max') - $today);
@@ -56,6 +60,18 @@ class CashInEligibility
 
     public function pendingCount(User $user): int
     {
-        return CashIn::query()->where('user_id', $user->id)->where('status', CashInStatus::Pending)->count();
+        return CashIn::query()->where('user_id', $user->id)->where(fn (Builder $query) => $this->payable($query))->count();
+    }
+
+    /**
+     * @param  Builder<CashIn>  $query
+     * @return Builder<CashIn>
+     */
+    private function payable(Builder $query): Builder
+    {
+        return $query->orWhere('status', CashInStatus::Pending)->orWhere(fn (Builder $closed) => $closed
+            ->whereIn('status', [CashInStatus::Failed, CashInStatus::Expired])
+            ->whereNotNull('provider_ref')
+            ->where('expires_at', '>', now()->subMinutes(ExpireCashIns::GRACE_MINUTES)));
     }
 }
