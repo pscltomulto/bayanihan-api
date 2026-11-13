@@ -119,13 +119,17 @@ class CashOutService
     /**
      * Takes a requested cash-out to processing, or picks up a processing one
      * whose last send had an unknown outcome, for a resend with the same key.
+     * The claim itself marks the outcome unknown, so a worker that dies before
+     * recording the result leaves it for the next delivery to resend; a claim
+     * younger than the job timeout may still be sending, so it is left alone.
      * A frozen wallet holds a requested cash-out instead. Null: nothing to send.
      */
     public function claim(CashOut $cashOut): ?CashOut
     {
         return DB::transaction(function () use ($cashOut): ?CashOut {
             $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
-            $resend = $cashOut->status === CashOutStatus::Processing && $cashOut->outcome_unknown;
+            $resend = $cashOut->status === CashOutStatus::Processing && $cashOut->outcome_unknown
+                && ($cashOut->attempted_at === null || $cashOut->attempted_at->lte(now()->subSeconds(ProcessCashOut::TIMEOUT_SECONDS)));
 
             if (! $resend && $cashOut->status !== CashOutStatus::Requested) {
                 return null;
@@ -142,7 +146,7 @@ class CashOutService
                 return null;
             }
 
-            $cashOut->forceFill(['status' => CashOutStatus::Processing, 'attempted_at' => now()])->save();
+            $cashOut->forceFill(['status' => CashOutStatus::Processing, 'attempted_at' => now(), 'outcome_unknown' => true])->save();
 
             return $cashOut;
         }, 3);

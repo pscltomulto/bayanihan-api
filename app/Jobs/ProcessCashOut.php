@@ -20,6 +20,15 @@ class ProcessCashOut implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Above PaymentGateway::HTTP_TIMEOUT_SECONDS and below every queue
+     * connection's retry_after (90), so a job is never redelivered while it
+     * still runs; a claim younger than this may still be in flight.
+     */
+    public const TIMEOUT_SECONDS = 45;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
+
     public int $tries = 5;
 
     /** @var list<int> */

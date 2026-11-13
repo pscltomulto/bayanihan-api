@@ -15,6 +15,12 @@ use App\Models\CashOut;
 interface PaymentGateway
 {
     /**
+     * Real drivers must give up on a provider call within this, so a payout
+     * job always ends before its own timeout (ProcessCashOut::TIMEOUT_SECONDS).
+     */
+    public const HTTP_TIMEOUT_SECONDS = 30;
+
+    /**
      * The checkout must close no later than $cashIn->expires_at, so it can't
      * be paid after the cash-in stops counting towards the caps.
      *
