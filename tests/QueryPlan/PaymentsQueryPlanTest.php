@@ -168,7 +168,7 @@ function paymentsPlanCashOuts(array $accounts, int $count, ?Closure $row = null)
         $rows[] = ($row ?? fn (array $r) => $r)([
             'ulid' => strtolower((string) Str::ulid()), 'user_id' => $user, 'payout_account_id' => $accounts[$user], 'channel' => 'gcash',
             'account_number' => PF::NUMBER, 'account_name' => 'Rosa Maria Dumaguete', 'points' => 1000, 'fee' => 15, 'net_amount' => 985,
-            'status' => 'paid', 'retry_count' => 0, 'paid_at' => $at, 'failed_at' => null, 'request_key' => "plan-cash-out-{$i}", 'created_at' => $at, 'updated_at' => $at,
+            'provider' => 'fake', 'status' => 'paid', 'retry_count' => 0, 'paid_at' => $at, 'failed_at' => null, 'request_key' => "plan-cash-out-{$i}", 'created_at' => $at, 'updated_at' => $at,
         ], $i);
     }
 

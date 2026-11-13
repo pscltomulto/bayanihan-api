@@ -71,7 +71,7 @@ function phase9OldRows(): array
     DB::table('cash_outs')->insert([
         'ulid' => strtolower((string) Str::ulid()), 'user_id' => $user->id, 'payout_account_id' => $accounts[0], 'channel' => 'gcash',
         'account_number' => '09171234567', 'account_name' => 'Rosa Maria Dumaguete', 'points' => 1000, 'fee' => 15, 'net_amount' => 985,
-        'status' => 'requested', 'retry_count' => 0, 'created_at' => $at, 'updated_at' => $at,
+        'provider' => 'fake', 'status' => 'requested', 'retry_count' => 0, 'created_at' => $at, 'updated_at' => $at,
     ]);
 
     return ['user' => $user->id, 'accounts' => $accounts];
