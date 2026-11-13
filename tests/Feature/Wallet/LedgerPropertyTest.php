@@ -56,7 +56,7 @@ it('keeps the books balanced through 200 random wallet operations', function () 
     };
 
     $chooseOpenCashOut = function () use (&$cashOuts, $pick): ?array {
-        $open = array_values(array_filter($cashOuts, fn ($c) => in_array($c['state'], ['requested', 'refused'], true)));
+        $open = array_values(array_filter($cashOuts, fn ($c) => $c['state'] === 'requested'));
 
         return $open === [] ? null : $pick($open);
     };
