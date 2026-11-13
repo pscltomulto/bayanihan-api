@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CashOutStatus;
+use App\Jobs\ExpireCashIns;
 use App\Models\User;
 use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\TaskFixtures;
@@ -64,12 +65,12 @@ it('reads the limits from the settings the owner set', function () {
         ->and($data['cash_out']['left_today'])->toBe(2);
 });
 
-it('counts today\'s pending and paid cash-ins against left_today, never failed or expired ones', function () {
+it('counts today\'s pending and paid cash-ins against left_today, never failed or expired ones past their expiry grace', function () {
     $user = PF::tierOne();
     WF::fund($user, 3000);
     PF::pendingCashIn($user, 2000);
-    PF::pendingCashIn($user, 700, ['status' => 'failed']);
-    PF::pendingCashIn($user, 900, ['status' => 'expired']);
+    PF::pendingCashIn($user, 700, ['status' => 'failed', 'expires_at' => now()->subMinutes(ExpireCashIns::GRACE_MINUTES + 1)]);
+    PF::pendingCashIn($user, 900, ['status' => 'expired', 'expires_at' => now()->subMinutes(ExpireCashIns::GRACE_MINUTES + 1)]);
 
     expect(PF::wallet($user)->json('data.cash_in.left_today'))->toBe(20000 - 3000 - 2000);
 });

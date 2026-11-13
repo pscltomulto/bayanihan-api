@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CashInStatus;
+use App\Jobs\ExpireCashIns;
 use App\Models\CashIn;
 use App\Models\LedgerEntry;
 use Illuminate\Support\Carbon;
@@ -209,11 +210,11 @@ it('refuses a fourth unpaid checkout with 409 LIMIT_REACHED max_pending_cash_ins
         ->and($this->gateway->checkoutCalls)->toBe(3);
 });
 
-it('does not count paid, failed or expired cash-ins as unpaid checkouts', function () {
+it('does not count paid cash-ins, or failed or expired ones past their expiry grace, as unpaid checkouts', function () {
     $user = PF::tierOne();
     WF::fund($user, 100);
-    PF::pendingCashIn($user, 100, ['status' => CashInStatus::Failed]);
-    PF::pendingCashIn($user, 100, ['status' => CashInStatus::Expired]);
+    PF::pendingCashIn($user, 100, ['status' => CashInStatus::Failed, 'expires_at' => now()->subMinutes(ExpireCashIns::GRACE_MINUTES + 1)]);
+    PF::pendingCashIn($user, 100, ['status' => CashInStatus::Expired, 'expires_at' => now()->subMinutes(ExpireCashIns::GRACE_MINUTES + 1)]);
     PF::pendingCashIn($user, 100);
     PF::pendingCashIn($user, 100);
 
@@ -240,10 +241,10 @@ it('accepts a cash-in that reaches the daily maximum exactly', function () {
     PF::cashIn($user, 1000)->assertCreated();
 });
 
-it('does not count failed or expired cash-ins towards the daily maximum', function () {
+it('does not count failed or expired cash-ins past their expiry grace towards the daily maximum', function () {
     $user = PF::tierOne();
-    PF::pendingCashIn($user, 10000, ['status' => CashInStatus::Failed]);
-    PF::pendingCashIn($user, 10000, ['status' => CashInStatus::Expired]);
+    PF::pendingCashIn($user, 10000, ['status' => CashInStatus::Failed, 'expires_at' => now()->subMinutes(ExpireCashIns::GRACE_MINUTES + 1)]);
+    PF::pendingCashIn($user, 10000, ['status' => CashInStatus::Expired, 'expires_at' => now()->subMinutes(ExpireCashIns::GRACE_MINUTES + 1)]);
     PF::pendingCashIn($user, 10000);
 
     PF::cashIn($user, 10000)->assertCreated();
