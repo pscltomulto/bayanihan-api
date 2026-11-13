@@ -2,7 +2,9 @@
 
 use App\Enums\PaymentProvider;
 use App\Jobs\ProcessPaymentWebhook;
+use App\Jobs\ReprocessPaymentWebhooks;
 use App\Models\PaymentWebhook;
+use App\Services\PaymentWebhookService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
@@ -20,7 +22,8 @@ use Tests\Support\PaymentFixtures as PF;
 |     verified → event_id = the provider's id, event_type = the parsed type, signature_valid true;
 |     bad or missing signature → 401 INVALID_SIGNATURE, stored with signature_valid false under
 |       event_id "invalid:{ulid}" (the claimed id stays inside payload), never processed (Q11);
-|     unparseable body → 400 INVALID_PAYLOAD, stored under an "invalid:{ulid}" id.
+|     unparseable body → 400 INVALID_PAYLOAD, stored under an "invalid:{ulid}" id, bounded
+|       like an invalid signature and closed with error invalid_payload (fix round 2 G5).
 |   200 {"received": true} for a new event, a duplicate (provider, event_id), an ignored type
 |   and a processing error. 404 for an unknown or disabled provider (paymongo, xendit: no
 |   driver yet; fake outside local/testing/staging). 413 over 64 KB, not stored.
@@ -121,14 +124,31 @@ it('stores each forged event under its own id, so two forgeries with one claimed
         ->and(PaymentWebhook::query()->pluck('event_id')->unique())->toHaveCount(2);
 });
 
-it('refuses an unparseable body with 400 INVALID_PAYLOAD and stores it', function () {
-    $raw = '{"id":"evt_fake_broken","type":"checkout.paid"';
+it('refuses an unparseable body with 400 INVALID_PAYLOAD and stores it bounded, closed and never processed', function () {
+    $cashIn = webhookCashIn();
+    $raw = '{"id":"evt_fake_broken","type":"checkout.paid","data":{"ref":"'.$cashIn->provider_ref.'"},"note":"'.str_repeat('x', 4000).'"';
 
     assertErrorShape(PF::postRaw($raw, PF::sign($raw)), 400, 'INVALID_PAYLOAD');
 
     $webhook = PaymentWebhook::query()->sole();
     expect($webhook->event_id)->toStartWith('invalid:')
-        ->and($webhook->processed_at)->toBeNull();
+        ->and($webhook->signature_valid)->toBeTrue()
+        ->and($webhook->processed_at)->not->toBeNull()
+        ->and($webhook->error)->toBe('invalid_payload')
+        ->and($webhook->payload)->toEqual([
+            'claimed_id' => null,
+            'bytes' => strlen($raw),
+            'truncated_base64' => base64_encode(substr($raw, 0, PaymentWebhookService::INVALID_BODY_BYTES)),
+        ]);
+
+    $this->travel(ReprocessPaymentWebhooks::MIN_AGE_MINUTES + 1)->minutes();
+    app()->call([new ReprocessPaymentWebhooks, 'handle']);
+    app(PaymentWebhookService::class)->process($webhook);
+
+    expect($webhook->fresh()->attempts)->toBe(0)
+        ->and($webhook->fresh()->error)->toBe('invalid_payload')
+        ->and($cashIn->fresh()->status->value)->toBe('pending')
+        ->and(PF::groups($cashIn))->toBe([]);
 });
 
 it('refuses a body over 64 KB with 413 and stores nothing', function () {
