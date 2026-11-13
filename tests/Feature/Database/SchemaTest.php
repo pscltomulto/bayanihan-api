@@ -119,7 +119,7 @@ function expectedSchema(): array
         'cash_outs' => $table([
             'id' => $big, 'ulid' => $ulid, 'user_id' => $big, 'payout_account_id' => $big,
             'channel' => 'varchar(16)', 'account_number' => 'varchar(16)', 'account_name' => 'varchar(120)',
-            'points' => $uint, 'fee' => $uint, 'net_amount' => $uint, 'provider_ref' => 'varchar(100)?',
+            'points' => $uint, 'fee' => $uint, 'net_amount' => $uint, 'provider' => 'varchar(16)', 'provider_ref' => 'varchar(100)?',
             'status' => 'varchar(32)', 'failure_reason' => 'varchar(255)?', 'retry_count' => 'tinyint unsigned',
             'paid_at' => $tsN, 'request_key' => 'varchar(64)?', 'attempt' => 'tinyint unsigned', 'attempted_at' => $tsN,
             'outcome_unknown' => $bool, 'failed_at' => $tsN, 'held_reason' => 'varchar(32)?', 'reversed_at' => $tsN,

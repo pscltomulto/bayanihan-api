@@ -48,7 +48,7 @@ class ProcessCashOut implements ShouldBeUnique, ShouldQueue
 
     public function handle(CashOutService $cashOuts, PaymentGatewayManager $gateways): void
     {
-        $gateway = $gateways->default();
+        $gateway = $gateways->for($this->cashOut->provider);
         $cashOut = $cashOuts->claim($this->cashOut);
 
         if ($cashOut === null) {

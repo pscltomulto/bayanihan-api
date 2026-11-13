@@ -105,7 +105,7 @@ class PaymentWebhookService
                         return;
                     }
 
-                    $error = $this->applyPayout($cashOut, $event);
+                    $error = $cashOut->provider === $webhook->provider ? $this->applyPayout($cashOut, $event) : 'provider_mismatch';
                 } else {
                     $error = str_starts_with($event->type, 'checkout.') ? $this->applyCheckout($webhook->provider, $event) : null;
                 }

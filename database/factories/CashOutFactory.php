@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\CashOutStatus;
+use App\Enums\PaymentProvider;
 use App\Enums\PayoutChannel;
 use App\Models\CashOut;
 use App\Models\PayoutAccount;
@@ -38,6 +39,7 @@ class CashOutFactory extends Factory
             'points' => $points,
             'fee' => $fee,
             'net_amount' => $points - $fee,
+            'provider' => PaymentProvider::Fake,
             'provider_ref' => null,
             'status' => CashOutStatus::Requested,
             'failure_reason' => null,

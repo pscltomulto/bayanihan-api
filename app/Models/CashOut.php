@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CashOutStatus;
+use App\Enums\PaymentProvider;
 use App\Enums\PayoutChannel;
 use Database\Factories\CashOutFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -25,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property int $points
  * @property int $fee
  * @property int $net_amount
+ * @property PaymentProvider $provider
  * @property string|null $provider_ref
  * @property CashOutStatus $status
  * @property string|null $failure_reason
@@ -71,6 +73,7 @@ class CashOut extends Model
     {
         return [
             'channel' => PayoutChannel::class,
+            'provider' => PaymentProvider::class,
             'points' => 'integer',
             'fee' => 'integer',
             'net_amount' => 'integer',

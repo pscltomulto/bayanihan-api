@@ -203,6 +203,7 @@ Indexes: UNIQUE (`user_id`, `request_key`); (`user_id`, `created_at`) for the da
 | `points` | INT UNSIGNED | | Min 100 |
 | `fee` | INT UNSIGNED | | 15 |
 | `net_amount` | INT UNSIGNED | | points − fee, in pesos |
+| `provider` | VARCHAR(16) | | `paymongo`, `xendit`, `fake`; the provider configured at request time. Every send and resend goes through it, and only its payout events apply |
 | `provider_ref` | VARCHAR(100) UNIQUE | Yes | Disbursement id |
 | `status` | VARCHAR(32) | | `requested`, `held`, `processing`, `paid`, `failed`, `reversed`; `held` = stopped by a frozen wallet or a fraud review (the API shows it as `processing`) |
 | `failure_reason` | VARCHAR(255) | Yes | |

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CashOutStatus;
 use App\Enums\NotificationKind;
+use App\Enums\PaymentProvider;
 use App\Enums\PayoutChannel;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
@@ -53,7 +54,9 @@ class CashOutService
             throw new PaymentsNotLive;
         }
 
-        [$cashOut, $created] = DB::transaction(function () use ($user, $points, $accountUlid, $key): array {
+        $provider = PaymentProvider::from((string) config('bayanihan.payments.driver'));
+
+        [$cashOut, $created] = DB::transaction(function () use ($user, $points, $accountUlid, $key, $provider): array {
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             if ($user->status !== UserStatus::Active) {
@@ -100,6 +103,7 @@ class CashOutService
                 'points' => $points,
                 'fee' => $fee,
                 'net_amount' => $points - $fee,
+                'provider' => $provider,
                 'status' => CashOutStatus::Requested,
                 'request_key' => $key,
             ])->save();
