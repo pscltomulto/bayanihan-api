@@ -101,8 +101,9 @@ it('releases only frozen holds, resumes unknown-outcome payouts and records both
     expect($suspendedHold->fresh()->status)->toBe(CashOutStatus::Held)
         ->and($resend->fresh()->status)->toBe(CashOutStatus::Processing);
     Queue::assertPushed(ProcessCashOut::class, 3);
-    expect(AF::logs('cash_out_unfreeze')->sole()->after)
-        ->toEqual(['cash_out_frozen' => false, 'cash_outs_released' => 2, 'cash_outs_resumed' => 1]);
+    $after = AF::logs('cash_out_unfreeze')->sole()->after;
+    ksort($after);
+    expect($after)->toBe(['cash_out_frozen' => false, 'cash_outs_released' => 2, 'cash_outs_resumed' => 1]);
 });
 
 it('records the number of released cash-outs in the reinstatement log', function () {
