@@ -85,6 +85,31 @@ it('replays the same key and body with 200, one debit and one queued payout', fu
     Queue::assertPushed(ProcessCashOut::class, 1);
 });
 
+it('replays a stored request with 200 even when the user is now :dataset, writing nothing', function (Closure $change) {
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $first = PF::cashOut($user, 1000, $account, 'cash-out-key-replay')->assertCreated();
+    $change($user);
+    $before = WF::state();
+
+    $second = PF::cashOut($user, 1000, $account, 'cash-out-key-replay')->assertOk();
+
+    expect($second->json('data.ulid'))->toBe($first->json('data.ulid'))
+        ->and(CashOut::query()->count())->toBe(1)
+        ->and(WF::state())->toBe($before);
+})->with([
+    'below tier 2' => [fn (User $u) => $u->forceFill(['tier' => 1])->save()],
+    'due for re-verification' => [fn (User $u) => $u->forceFill(['reverify_required_at' => now()])->save()],
+]);
+
+it('still refuses a replay from a suspended user, since every write route is closed to them (Q16)', function () {
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    PF::cashOut($user, 1000, $account, 'cash-out-key-suspended')->assertCreated();
+    R::suspend($user);
+
+    assertErrorShape(PF::cashOut($user, 1000, $account, 'cash-out-key-suspended'), 403, 'ACCOUNT_SUSPENDED');
+    expect(CashOut::query()->count())->toBe(1);
+});
+
 it('refuses the same key with another body as 409 IDEMPOTENCY_CONFLICT (:dataset)', function (Closure $body) {
     [$user, $account] = PF::tierTwoWithAccount(3000);
     $other = PF::account($user, '09181234567');

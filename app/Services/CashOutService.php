@@ -65,18 +65,6 @@ class CashOutService
         [$cashOut, $created] = DB::transaction(function () use ($user, $points, $accountUlid, $key, $provider): array {
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-            if ($user->status !== UserStatus::Active) {
-                throw new AccountSuspended;
-            }
-
-            if ($user->tier !== Tier::IdVerified) {
-                throw new TierTooLow('Verify your ID before cashing out.');
-            }
-
-            if ($user->reverify_required_at !== null) {
-                throw new ReverifyRequired;
-            }
-
             $existing = CashOut::query()->where('user_id', $user->id)->where('request_key', $key)->first();
 
             if ($existing !== null) {
@@ -87,6 +75,18 @@ class CashOutService
                 }
 
                 return [$existing, false];
+            }
+
+            if ($user->status !== UserStatus::Active) {
+                throw new AccountSuspended;
+            }
+
+            if ($user->tier !== Tier::IdVerified) {
+                throw new TierTooLow('Verify your ID before cashing out.');
+            }
+
+            if ($user->reverify_required_at !== null) {
+                throw new ReverifyRequired;
             }
 
             $account = $this->usableAccount($user, $accountUlid);
