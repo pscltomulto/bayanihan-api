@@ -98,6 +98,7 @@ Keep the queue worker (`php artisan horizon`) and the scheduler running: the fak
 
 ## Deploy notes
 
+- Build the route cache (`php artisan route:cache`, or `optimize`) on the target server, in its own environment, never copied from another one. Routes chosen by environment (the fake gateway's checkout page exists only outside production) are fixed when the cache is built; the fake checkout routes also answer 404 at request time wherever the fake provider is not usable.
 - When rotating `APP_KEY`, put the old key in `APP_PREVIOUS_KEYS`: admin 2FA secrets are stored encrypted and cannot be read without it.
 
 ## Docs
