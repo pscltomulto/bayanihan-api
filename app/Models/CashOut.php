@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Enums\CashOutStatus;
 use App\Enums\PaymentProvider;
 use App\Enums\PayoutChannel;
-use App\Jobs\ProcessCashOut;
 use Database\Factories\CashOutFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -38,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property int $attempt
  * @property Carbon|null $attempted_at
  * @property bool $outcome_unknown
+ * @property Carbon|null $gave_up_at
  * @property Carbon|null $failed_at
  * @property string|null $held_reason
  * @property Carbon|null $reversed_at
@@ -64,19 +64,33 @@ class CashOut extends Model
     }
 
     /**
-     * Payouts the job gave up on or a worker left mid-send: processing with an
-     * unknown outcome, claimed longer ago than the job timeout. Staff resend
-     * them with the same key (9b); they are never refunded automatically.
+     * Longer than the payout job's whole retry schedule (backoff 81 minutes)
+     * and its unique lock, so a payout this old with no result has no job on it.
+     */
+    public const STUCK_AFTER_HOURS = 3;
+
+    /**
+     * Payouts that need staff, oldest attempt first: the job gave up
+     * (gave_up_at), the outcome is unknown and no job has touched it for
+     * STUCK_AFTER_HOURS, or the provider accepted it that long ago and its
+     * event never came. A payout only waiting out a backoff is not listed.
+     * Staff resend them with the same key (9b); none is refunded automatically.
      *
      * @return Builder<CashOut>
      */
     public static function stuckPayouts(): Builder
     {
+        $before = now()->subHours(self::STUCK_AFTER_HOURS);
+
         return self::query()
             ->where('status', CashOutStatus::Processing)
-            ->where('outcome_unknown', true)
-            ->where('attempted_at', '<=', now()->subSeconds(ProcessCashOut::TIMEOUT_SECONDS))
-            ->orderBy('attempted_at');
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $unknown) => $unknown->where('outcome_unknown', true)
+                    ->where(fn (Builder $idle) => $idle->whereNotNull('gave_up_at')->orWhere('attempted_at', '<=', $before)))
+                ->orWhere(fn (Builder $accepted) => $accepted->where('outcome_unknown', false)
+                    ->whereNotNull('provider_ref')->where('attempted_at', '<=', $before)))
+            ->orderBy('attempted_at')
+            ->orderBy('id');
     }
 
     public function getRouteKeyName(): string
@@ -101,6 +115,7 @@ class CashOut extends Model
             'attempt' => 'integer',
             'attempted_at' => 'datetime',
             'outcome_unknown' => 'boolean',
+            'gave_up_at' => 'datetime',
             'failed_at' => 'datetime',
             'reversed_at' => 'datetime',
         ];

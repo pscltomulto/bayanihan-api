@@ -170,7 +170,7 @@ class CashOutService
                 return null;
             }
 
-            $cashOut->forceFill(['status' => CashOutStatus::Processing, 'attempted_at' => now(), 'outcome_unknown' => true])->save();
+            $cashOut->forceFill(['status' => CashOutStatus::Processing, 'attempted_at' => now(), 'outcome_unknown' => true, 'gave_up_at' => null])->save();
 
             return $cashOut;
         }, 3);

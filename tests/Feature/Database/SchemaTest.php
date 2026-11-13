@@ -122,7 +122,7 @@ function expectedSchema(): array
             'points' => $uint, 'fee' => $uint, 'net_amount' => $uint, 'provider' => 'varchar(16)', 'provider_ref' => 'varchar(100)?',
             'status' => 'varchar(32)', 'failure_reason' => 'varchar(255)?', 'retry_count' => 'tinyint unsigned',
             'paid_at' => $tsN, 'request_key' => 'varchar(64)?', 'attempt' => 'tinyint unsigned', 'attempted_at' => $tsN,
-            'outcome_unknown' => $bool, 'failed_at' => $tsN, 'held_reason' => 'varchar(32)?', 'reversed_at' => $tsN,
+            'outcome_unknown' => $bool, 'gave_up_at' => $tsN, 'failed_at' => $tsN, 'held_reason' => 'varchar(32)?', 'reversed_at' => $tsN,
             ...$createdUpdated,
         ], unique: [['ulid'], ['provider_ref'], ['user_id', 'request_key']], index: [['status', 'created_at'], ['user_id', 'created_at'], ['paid_at'], ['status', 'failed_at']]),
 
