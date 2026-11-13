@@ -73,17 +73,13 @@ class PaymentWebhookService
                 throw new ThrottleRequestsException('Too Many Attempts.');
             }
 
-            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), $event->type ?? 'invalid', false, [
-                'claimed_id' => $event === null ? null : Str::limit($event->id, self::MAX_EVENT_ID, ''),
-                'bytes' => strlen($raw),
-                'truncated_base64' => base64_encode(substr($raw, 0, self::INVALID_BODY_BYTES)),
-            ], $event?->ref, 'invalid_signature');
+            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), $event->type ?? 'invalid', false, $this->bounded($raw, $event), $event?->ref, 'invalid_signature');
 
             throw new InvalidSignature;
         }
 
         if ($event === null) {
-            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), 'invalid', true, $this->payload($raw), null);
+            $this->store($provider, self::INVALID_PREFIX.Str::ulid(), 'invalid', true, $this->bounded($raw, null), null, 'invalid_payload');
 
             throw new InvalidPayload;
         }
@@ -266,6 +262,20 @@ class PaymentWebhookService
         }
 
         return strlen($event->id) > self::MAX_EVENT_ID ? null : $event;
+    }
+
+    /**
+     * What is kept of a body that is never processed: the claimed id, the size and its start.
+     *
+     * @return array{claimed_id: string|null, bytes: int, truncated_base64: string}
+     */
+    private function bounded(string $raw, ?WebhookEvent $event): array
+    {
+        return [
+            'claimed_id' => $event === null ? null : Str::limit($event->id, self::MAX_EVENT_ID, ''),
+            'bytes' => strlen($raw),
+            'truncated_base64' => base64_encode(substr($raw, 0, self::INVALID_BODY_BYTES)),
+        ];
     }
 
     /**
