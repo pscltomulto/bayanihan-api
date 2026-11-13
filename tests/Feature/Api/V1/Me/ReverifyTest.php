@@ -212,3 +212,22 @@ it('marks a re-verification in the console ID queue', function () {
     expect($rows->firstWhere('ulid', $user->ulid)['reverification'] ?? null)->toBeTrue()
         ->and($rows->firstWhere('ulid', $first->ulid)['reverification'] ?? null)->toBeFalse();
 });
+
+it('approves a stamped tier 1 user\'s first ID check without comparing identity, and clears the stamp', function () {
+    $user = idleFor(PF::tierOne(500), 90);
+    reverifyPing($user)->assertJsonPath('data.reverify_required', true);
+    reverifySubmit($user)->assertCreated();
+    $verification = $user->verifications()->sole();
+
+    $response = AF::post(AF::staff('admin'), "/admin/verifications/{$user->ulid}/approve", [
+        'verification_id' => $verification->id, 'legal_name' => 'Juan Dela Cruz', 'birth_date' => '1990-01-01',
+    ]);
+
+    $response->assertSessionMissing('flash.error');
+    $user = $user->fresh();
+    expect($verification->fresh()->status)->toBe(VerificationStatus::Approved)
+        ->and($user->tier)->toBe(Tier::IdVerified)
+        ->and($user->legal_name)->toBe('Juan Dela Cruz')
+        ->and($user->reverify_required_at)->toBeNull();
+    reverifyPing($user)->assertJsonPath('data.reverify_required', false);
+});

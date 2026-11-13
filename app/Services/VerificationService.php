@@ -92,8 +92,9 @@ class VerificationService
      * Approve with the legal name and birth date (Y-m-d) read from the ID. The
      * check is rejected instead, without an exception, when the user is under 18
      * on the review date in Manila (underage) or the account is closed or
-     * deleted (other). A re-verification is refused with IDENTITY_MISMATCH
-     * unless the name and birth date match the stored ones (owner decision O5).
+     * deleted (other). A re-verification of an approved identity is refused
+     * with IDENTITY_MISMATCH unless the name and birth date match the stored
+     * ones (owner decision O5).
      *
      * @throws AuthorizationException|AdminSelfAction|VerificationNotPending|InvalidArgumentException|IdentityMismatch
      */
@@ -108,7 +109,7 @@ class VerificationService
                 return;
             }
 
-            if (self::isReverification($verification, $user) && ! self::sameIdentity($user, $legalName, $birth)) {
+            if (self::comparesIdentity($verification, $user) && ! self::sameIdentity($user, $legalName, $birth)) {
                 throw new IdentityMismatch;
             }
 
@@ -264,6 +265,15 @@ class VerificationService
         return $user->reverify_required_at !== null
             && $verification->created_at !== null
             && $verification->created_at->gte($user->reverify_required_at);
+    }
+
+    /**
+     * A re-verification of an identity already approved once; a stamped user's
+     * first ID check has no stored name to compare with.
+     */
+    public static function comparesIdentity(Verification $verification, User $user): bool
+    {
+        return $user->legal_name !== null && self::isReverification($verification, $user);
     }
 
     private static function sameIdentity(User $user, string $legalName, CarbonImmutable $birth): bool
