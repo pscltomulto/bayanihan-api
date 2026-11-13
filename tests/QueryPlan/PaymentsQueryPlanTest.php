@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\DispatchRequestedCashOuts;
 use App\Jobs\ExpireCashIns;
 use App\Jobs\RefundFailedPayouts;
 use App\Jobs\ReprocessPaymentWebhooks;
@@ -266,4 +267,21 @@ it('finds failed payouts due for refund through cash_outs(status, failed_at)', f
     $plan = paymentsPlan($queries[0], 'cash_outs');
     expect(paymentsPlanIndexColumns('cash_outs', $plan->key))->toBe(['status', 'failed_at'])
         ->and($plan->type)->toBe('range');
+});
+
+it('finds cash-outs still requested for the dispatch sweeper through cash_outs(status, created_at)', function () {
+    Queue::fake();
+    $accounts = [];
+    foreach (range(1, 20) as $n) {
+        [$user, $account] = PF::tierTwoWithAccount(0, '0919'.str_pad((string) $n, 7, '0', STR_PAD_LEFT));
+        $accounts[$user->id] = $account->id;
+    }
+    paymentsPlanCashOuts($accounts, 1500, fn (array $r, int $i) => $i % 200 === 0 ? array_merge($r, ['status' => 'requested', 'paid_at' => null]) : $r);
+
+    $queries = paymentsPlanCapture('cash_outs', fn () => app()->call([new DispatchRequestedCashOuts, 'handle']), ['select', 'created_at']);
+
+    expect($queries)->not->toBeEmpty();
+    $plan = paymentsPlan($queries[0], 'cash_outs');
+    expect(paymentsPlanIndexColumns('cash_outs', $plan->key))->toBe(['status', 'created_at'])
+        ->and($plan->type)->toBeIn(['ref', 'range']);
 });

@@ -362,7 +362,8 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | `PaymentWebhookController` | Provider webhook | Verifies the signature, stores the event (an invalid signature too, under its own id), processes it once: credits a cash-in, or completes or fails a payout |
 | `ReprocessPaymentWebhooks` | Scheduler, every 5 min | Retries stored events whose processing failed |
 | `ExpireCashIns` | Scheduler, every 5 min | Expires unpaid checkouts past `expires_at` |
-| `ProcessCashOut` | Queue job | Sends the payout under the key `payout:{ulid}:{attempt}`; holds it when the wallet is frozen; a definite failure marks it `failed` with the points still pending; an unknown outcome keeps it `processing` for a resend with the same key |
+| `ProcessCashOut` | Queue job | Sends the payout under the key `payout:{ulid}:{attempt}` through the provider the cash-out was requested with; holds it when the user is suspended or the wallet is frozen; a definite failure marks it `failed` with the points still pending; an unknown outcome, or a worker that stopped before recording the result, keeps it `processing` for a resend with the same key |
+| `DispatchRequestedCashOuts` | Scheduler, every 5 min | Queues the payout of cash-outs still `requested` 5 minutes after the request (a lost queue dispatch) |
 | `RefundFailedPayouts` | Scheduler, hourly | Refunds payouts failed for `timers.failed_payout_refund_hours` with no staff action |
 | `PurgeChatImages` | Scheduler, daily 03:00 Manila | Deletes chat photos 30 days after the task ended; the message stays |
 | `PurgeIdImages` | Scheduler, daily | Deletes ID and selfie images 90 days after review |

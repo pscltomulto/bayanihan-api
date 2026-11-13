@@ -27,6 +27,7 @@ use App\Support\Settings;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Cash-out requests and payouts. Lock order (0009): the user row, then the
@@ -115,8 +116,14 @@ class CashOutService
             return [$cashOut->refresh(), true];
         }, 3);
 
-        if ($created) {
-            ProcessCashOut::dispatch($cashOut);
+        // A replay re-queues a payout whose first dispatch was lost; the job is unique per cash-out.
+        if ($created || $cashOut->status === CashOutStatus::Requested) {
+            try {
+                ProcessCashOut::dispatch($cashOut);
+            } catch (Throwable $e) {
+                // The debit is committed; DispatchRequestedCashOuts queues it later.
+                report($e);
+            }
         }
 
         return [$cashOut, $created];

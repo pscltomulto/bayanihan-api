@@ -3,6 +3,7 @@
 use App\Jobs\AlertOverdueDisputes;
 use App\Jobs\AutoReleaseTasks;
 use App\Jobs\DetectFraud;
+use App\Jobs\DispatchRequestedCashOuts;
 use App\Jobs\ExpireCashIns;
 use App\Jobs\ExpireTasks;
 use App\Jobs\HideTaskLocations;
@@ -38,3 +39,4 @@ Schedule::job(new AlertOverdueDisputes)->hourly()->withoutOverlapping()->onOneSe
 Schedule::job(new ExpireCashIns)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::job(new ReprocessPaymentWebhooks)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::job(new RefundFailedPayouts)->hourly()->withoutOverlapping()->onOneServer();
+Schedule::job(new DispatchRequestedCashOuts)->everyFiveMinutes()->withoutOverlapping()->onOneServer();
