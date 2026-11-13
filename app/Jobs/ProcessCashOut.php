@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\PayoutStuck;
 use App\Models\CashOut;
 use App\Payments\PaymentGatewayManager;
 use App\Services\CashOutService;
@@ -68,5 +69,15 @@ class ProcessCashOut implements ShouldBeUnique, ShouldQueue
         if ($result->status === 'unknown') {
             $this->release($this->backoff[min($this->attempts(), count($this->backoff)) - 1]);
         }
+    }
+
+    /**
+     * Tries ran out or the job failed for good. A claimed cash-out stays
+     * processing with an unknown outcome (CashOut::stuckPayouts()); one never
+     * claimed stays requested for DispatchRequestedCashOuts.
+     */
+    public function failed(?Throwable $e): void
+    {
+        report(new PayoutStuck($this->cashOut->fresh() ?? $this->cashOut, $e));
     }
 }

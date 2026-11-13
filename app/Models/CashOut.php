@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Enums\CashOutStatus;
 use App\Enums\PaymentProvider;
 use App\Enums\PayoutChannel;
+use App\Jobs\ProcessCashOut;
 use Database\Factories\CashOutFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -59,6 +61,22 @@ class CashOut extends Model
     public function uniqueIds(): array
     {
         return ['ulid'];
+    }
+
+    /**
+     * Payouts the job gave up on or a worker left mid-send: processing with an
+     * unknown outcome, claimed longer ago than the job timeout. Staff resend
+     * them with the same key (9b); they are never refunded automatically.
+     *
+     * @return Builder<CashOut>
+     */
+    public static function stuckPayouts(): Builder
+    {
+        return self::query()
+            ->where('status', CashOutStatus::Processing)
+            ->where('outcome_unknown', true)
+            ->where('attempted_at', '<=', now()->subSeconds(ProcessCashOut::TIMEOUT_SECONDS))
+            ->orderBy('attempted_at');
     }
 
     public function getRouteKeyName(): string
