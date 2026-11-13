@@ -268,12 +268,14 @@ class VerificationService
     }
 
     /**
-     * A re-verification of an identity already approved once; a stamped user's
-     * first ID check has no stored name to compare with.
+     * A re-verification of an identity already approved once (a stored name,
+     * or an approved check on file, revoked or not); a stamped user's first
+     * ID check has nothing to compare with.
      */
     public static function comparesIdentity(Verification $verification, User $user): bool
     {
-        return $user->legal_name !== null && self::isReverification($verification, $user);
+        return self::isReverification($verification, $user)
+            && ($user->legal_name !== null || $user->verifications()->where('status', VerificationStatus::Approved)->exists());
     }
 
     private static function sameIdentity(User $user, string $legalName, CarbonImmutable $birth): bool

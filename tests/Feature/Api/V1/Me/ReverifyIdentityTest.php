@@ -170,3 +170,16 @@ it('shows no stored identity on a stamped user\'s first ID check, which has none
     expect($props['stored_identity'])->toBeNull()
         ->and(AF::logs('sensitive_view')->first()->reason)->not->toContain('stored legal name');
 });
+
+it('compares a re-verification of a user with an approved check on file even when no legal name is stored', function () {
+    $user = PF::tierOne(500);
+    Verification::factory()->for($user)->create(['status' => VerificationStatus::Approved, 'reviewed_at' => now()->subYear(), 'revoked_at' => now()->subMonths(6), 'created_at' => now()->subYear()]);
+    $user->forceFill(['legal_name' => null, 'birth_date' => null, 'reverify_required_at' => now()->subHour()])->save();
+    $verification = Verification::factory()->for($user)->create(['created_at' => now()->subMinutes(30)]);
+
+    expect(VerificationService::comparesIdentity($verification, $user->fresh()))->toBeTrue()
+        ->and(fn () => app(VerificationService::class)->approve($verification, AF::staff('admin'), 'Juan Dela Cruz', '1990-01-01'))
+        ->toThrow(IdentityMismatch::class);
+    expect($verification->fresh()->status)->toBe(VerificationStatus::Pending)
+        ->and($user->fresh()->reverify_required_at)->not->toBeNull();
+});
