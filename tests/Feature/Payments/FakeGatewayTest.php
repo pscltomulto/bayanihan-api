@@ -14,6 +14,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Tests\Support\PaymentFixtures as PF;
 
 /*
@@ -276,6 +277,32 @@ it('honours the idempotency key: the same key twice is one payout with the same 
     expect($second->ref)->toBe($first->ref)
         ->and($second->status)->toBe($first->status);
     Queue::assertPushed(SendFakeWebhook::class, 1);
+});
+
+it('sends the payout event on a resend with the same key when queueing it failed the first time', function () {
+    $queue = new class(app()) extends QueueFake
+    {
+        public int $failures = 1;
+
+        public function later($delay, $job, $data = '', $queue = null)
+        {
+            if ($this->failures-- > 0) {
+                throw new RuntimeException('Queue down');
+            }
+
+            return parent::later($delay, $job, $data, $queue);
+        }
+    };
+    Queue::swap($queue);
+    $cashOut = fakeCashOutTo('09171234567');
+
+    expect(fn () => fakeGateway()->sendPayout($cashOut, "payout:{$cashOut->ulid}:0"))->toThrow(RuntimeException::class, 'Queue down');
+    $result = fakeGateway()->sendPayout($cashOut, "payout:{$cashOut->ulid}:0");
+
+    expect($result->status)->toBe('accepted');
+    Queue::assertPushed(SendFakeWebhook::class, 1);
+    $body = json_decode(fakeWebhooksSent()[0]->body(), true);
+    expect($body['data']['ref'])->toBe($result->ref);
 });
 
 it('treats a new key as a new payout with a new ref', function () {

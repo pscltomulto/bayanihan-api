@@ -106,14 +106,14 @@ class FakeGateway implements PaymentGateway
         };
 
         $cacheKey = 'fake-gateway:payout:'.hash('sha256', $idempotencyKey);
+        /** @var array{0: string, 1: string|null, 2: string|null}|null $known */
+        $known = Cache::get($cacheKey);
 
-        if (! Cache::add($cacheKey, [$result->status, $result->ref, $result->failureCode], now()->addDays(self::PAYOUT_MEMORY_DAYS))) {
-            /** @var array{0: string, 1: string|null, 2: string|null} $known */
-            $known = Cache::get($cacheKey);
-
+        if ($known !== null) {
             return new PayoutResult(status: $known[0], ref: $known[1], failureCode: $known[2]);
         }
 
+        // Queued before the key is remembered: if queueing throws, a resend with this key sends the event.
         if ($result->status === 'accepted') {
             $failed = str_ends_with($cashOut->account_number, '2222');
             SendFakeWebhook::dispatch($failed ? 'payout.failed' : 'payout.paid', array_filter([
@@ -121,6 +121,13 @@ class FakeGateway implements PaymentGateway
                 'amount_centavos' => $cashOut->net_amount * 100,
                 'failure_code' => $failed ? 'account_closed' : null,
             ], fn (mixed $value) => $value !== null))->delay(now()->addSeconds(5));
+        }
+
+        if (! Cache::add($cacheKey, [$result->status, $result->ref, $result->failureCode], now()->addDays(self::PAYOUT_MEMORY_DAYS))) {
+            /** @var array{0: string, 1: string|null, 2: string|null} $known */
+            $known = Cache::get($cacheKey);
+
+            return new PayoutResult(status: $known[0], ref: $known[1], failureCode: $known[2]);
         }
 
         return $result;
