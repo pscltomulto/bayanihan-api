@@ -28,6 +28,8 @@ final class RecordingGateway implements PaymentGateway
 
     public bool $checkoutDown = false;
 
+    public ?\Throwable $checkoutThrows = null;
+
     /** @var list<array{cash_out_id: int, key: string, transaction_level: int}> */
     public array $payouts = [];
 
@@ -96,6 +98,10 @@ final class RecordingGateway implements PaymentGateway
 
         if ($this->checkoutDown) {
             throw new PaymentProviderUnavailable;
+        }
+
+        if ($this->checkoutThrows !== null) {
+            throw $this->checkoutThrows;
         }
 
         return $this->fake->createCheckout($cashIn);

@@ -99,9 +99,12 @@ class CashInService
 
         try {
             $checkout = $gateway->createCheckout($cashIn);
-        } catch (PaymentProviderUnavailable $e) {
-            CashIn::query()->whereKey($cashIn->id)->where('status', CashInStatus::Pending)
-                ->update(['status' => CashInStatus::Failed, 'failure_reason' => 'provider_unavailable']);
+        } catch (\Throwable $e) {
+            // No checkout URL reached the user, so nothing can pay this row; a replay returns it as failed.
+            CashIn::query()->whereKey($cashIn->id)->where('status', CashInStatus::Pending)->update([
+                'status' => CashInStatus::Failed,
+                'failure_reason' => $e instanceof PaymentProviderUnavailable ? 'provider_unavailable' : 'provider_error',
+            ]);
 
             throw $e;
         }

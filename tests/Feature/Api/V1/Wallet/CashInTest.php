@@ -305,6 +305,27 @@ it('replays a key whose checkout failed with the same failed record and no secon
     PF::cashIn($user, 500, 'gcash', 'provider-down-3')->assertCreated();
 });
 
+it('keeps the cash-in as failed with provider_error when the checkout fails in any other way, and replays that record', function () {
+    $this->gateway->checkoutThrows = new RuntimeException('Malformed provider answer');
+    $user = PF::tierOne();
+    $before = WF::state();
+
+    PF::cashIn($user, 500, 'gcash', 'provider-error-1')->assertStatus(500);
+
+    $cashIn = CashIn::query()->sole();
+    expect($cashIn->status)->toBe(CashInStatus::Failed)
+        ->and($cashIn->failure_reason)->toBe('provider_error')
+        ->and($cashIn->checkout_url)->toBeNull()
+        ->and(WF::state())->toBe($before);
+
+    $this->gateway->checkoutThrows = null;
+    $replay = PF::cashIn($user, 500, 'gcash', 'provider-error-1')->assertOk();
+
+    expect($replay->json('data.status'))->toBe('failed')
+        ->and($replay->json('data.failure_reason'))->toBe('provider_error')
+        ->and($this->gateway->checkoutCalls)->toBe(1);
+});
+
 it('does not count a failed checkout as unpaid', function () {
     $this->gateway->checkoutDown = true;
     $user = PF::tierOne();

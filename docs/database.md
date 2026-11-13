@@ -187,7 +187,7 @@ Indexes: (`wallet_user_id`, `created_at`) for history; `task_id`; (`created_at`,
 | `paid_at` | TIMESTAMP | Yes | Set from the webhook only |
 | `request_key` | VARCHAR(64) ascii_bin | Yes | The request's `Idempotency-Key`; UNIQUE with `user_id`, compared byte for byte |
 | `expires_at` | TIMESTAMP | Yes | When a pending checkout expires (`timers.cash_in_expiry_minutes`) |
-| `failure_reason` | VARCHAR(32) | Yes | `provider_unavailable`, `declined`, `expired`, `cancelled` |
+| `failure_reason` | VARCHAR(32) | Yes | `provider_unavailable`, `provider_error`, `declined`, `expired`, `cancelled` |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
 Indexes: UNIQUE (`user_id`, `request_key`); (`user_id`, `created_at`) for the daily cap; (`status`, `expires_at`) for the expiry job; (`user_id`, `status`, `paid_at`) for the fast cash-out rule; `paid_at` for the settlement day.
