@@ -121,6 +121,24 @@ it('completes on the payout.paid event: −net and −fee from pending, +fee to 
     expect(WF::wallet($user)->available)->toBe(1000);
 });
 
+it('leaves a payout.paid without an amount unprocessed for a retry, not closed as amount_mismatch', function () {
+    [$user, $cashOut] = payoutCase();
+    $this->gateway->willAnswer(RecordingGateway::accepted('rec_po_no_amount'));
+    runPayout($cashOut);
+
+    [$response, $eventId] = PF::event('payout.paid', ['ref' => 'rec_po_no_amount']);
+    $response->assertOk();
+
+    $webhook = PaymentWebhook::query()->where('event_id', $eventId)->sole();
+    expect($webhook->processed_at)->toBeNull()
+        ->and($webhook->attempts)->toBe(1)
+        ->and($webhook->error)->not->toBe('amount_mismatch')
+        ->and($webhook->error)->toContain('without an amount')
+        ->and($cashOut->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and(PF::groupsOfType($cashOut, ['cash_out_fee', 'cash_out_reversal']))->toBe([])
+        ->and(WF::wallet($user)->pending_cash_out)->toBe(1000);
+});
+
 it('changes nothing when the payout.paid event arrives again or with another id', function () {
     [$user, $cashOut] = payoutCase();
     $this->gateway->willAnswer(RecordingGateway::accepted('rec_po_paid_2'));

@@ -34,6 +34,9 @@ interface PaymentGateway
     public function verifyWebhook(string $rawBody, array $headers): bool;
 
     /**
+     * A paid event (checkout.paid, payout.paid) must carry its amount; a
+     * payout.paid without one is retried, never applied.
+     *
      * @throws InvalidPayload
      */
     public function parseWebhook(string $rawBody): WebhookEvent;

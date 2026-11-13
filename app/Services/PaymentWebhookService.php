@@ -197,6 +197,11 @@ class PaymentWebhookService
             return null;
         }
 
+        if ($event->amountCentavos === null && in_array($cashOut->status, [CashOutStatus::Processing, CashOutStatus::Failed], true)) {
+            // A driver contract breach, not a mismatch: thrown so the event stays open and is retried, then reported.
+            throw new RuntimeException("payout.paid without an amount for cash-out {$cashOut->ulid}");
+        }
+
         return match ($cashOut->status) {
             CashOutStatus::Paid => null,
             CashOutStatus::Reversed => 'paid_after_refund',
