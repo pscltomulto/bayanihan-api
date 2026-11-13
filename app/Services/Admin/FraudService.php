@@ -20,6 +20,7 @@ use App\Models\Wallet;
 use App\Services\CashOutService;
 use App\Services\WalletService;
 use App\Support\Settings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -168,8 +169,9 @@ class FraudService
     }
 
     /**
-     * Also releases the user's cash-outs held by the freeze back to requested
-     * and queues their payouts after commit.
+     * Also releases the user's cash-outs held by the freeze back to requested,
+     * and queues their payouts after commit together with the resends a
+     * freeze refused (processing with an unknown outcome).
      */
     public function unfreezeCashOut(AdminUser $staff, User $user, string $reason): User
     {
@@ -206,18 +208,22 @@ class FraudService
             $this->gate->assertNotSelf($staff, $user);
 
             $flag = $frozen ? $this->actionFlag($staff, $user, $flagUlid) : null;
-            // Lock order exception (0009 b): the held cash-outs are locked before the wallet.
-            $held = $frozen ? collect() : CashOut::query()
+            // Lock order exception (0009 b): the cash-outs to resume are locked before the wallet.
+            $resume = $frozen ? collect() : CashOut::query()
                 ->where('user_id', $user->id)
-                ->where('status', CashOutStatus::Held)
-                ->where('held_reason', CashOutService::HELD_FROZEN)
+                ->where(fn (Builder $query) => $query
+                    ->where(fn (Builder $held) => $held->where('status', CashOutStatus::Held)->where('held_reason', CashOutService::HELD_FROZEN))
+                    ->orWhere(fn (Builder $unknown) => $unknown->where('status', CashOutStatus::Processing)->where('outcome_unknown', true)))
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
             $this->wallets->setCashOutFrozen($user, $frozen, $staff, $reason);
 
-            foreach ($held as $cashOut) {
-                $cashOut->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
+            foreach ($resume as $cashOut) {
+                if ($cashOut->status === CashOutStatus::Held) {
+                    $cashOut->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
+                }
+
                 ProcessCashOut::dispatch($cashOut);
             }
 
