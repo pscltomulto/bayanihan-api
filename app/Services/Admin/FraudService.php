@@ -206,6 +206,7 @@ class FraudService
         return DB::transaction(function () use ($staff, $user, $frozen, $reason, $flagUlid): User {
             $this->gate->authorize($staff, AdminAbility::FraudManage);
             $this->gate->assertNotSelf($staff, $user);
+            $user = User::withTrashed()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             $flag = $frozen ? $this->actionFlag($staff, $user, $flagUlid) : null;
             $counts = [];
