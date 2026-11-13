@@ -36,6 +36,7 @@ class VerificationQueueItemResource extends JsonResource
             'submitted_at' => $this->resource->created_at?->toIso8601ZuluString(),
             'overdue' => (bool) $this->resource->created_at?->lt(now()->subHours(self::TARGET_HOURS)),
             'reverification' => VerificationService::isReverification($this->resource, $user),
+            'dormant' => VerificationService::isDormantFirstCheck($this->resource, $user),
             'own_account' => app(AdminGate::class)->isSelf($staff, $this->resource),
         ];
     }

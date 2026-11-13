@@ -56,10 +56,16 @@ class VerificationController extends Controller
         $latest = $verifications->first() ?? abort(404);
         $latest->setRelation('user', $user);
         $ownAccount = $gate->isSelf($staff, $latest);
-        $showStored = ! $ownAccount && $latest->status === VerificationStatus::Pending && VerificationService::comparesIdentity($latest, $user);
+        $pending = ! $ownAccount && $latest->status === VerificationStatus::Pending;
+        $showStored = $pending && VerificationService::comparesIdentity($latest, $user);
+        $dormantPoints = $pending && VerificationService::isDormantFirstCheck($latest, $user) ? VerificationService::pointsHeld($user) : null;
 
         if (! $ownAccount) {
-            $logger->view($staff, $latest, $showStored ? 'Opened the ID review (re-verification: stored legal name and birth date shown)' : 'Opened the ID review');
+            $logger->view($staff, $latest, match (true) {
+                $showStored => 'Opened the ID review (re-verification: stored legal name and birth date shown)',
+                $dormantPoints !== null => 'Opened the ID review ('.VerificationService::dormantNote($dormantPoints).')',
+                default => 'Opened the ID review',
+            });
         }
 
         return Inertia::render('Admin/Verifications/Show', [
@@ -84,6 +90,7 @@ class VerificationController extends Controller
                 'legal_name' => $user->legal_name,
                 'birth_date' => $user->birth_date?->format('Y-m-d'),
             ] : null,
+            'dormant' => $dormantPoints === null ? null : ['points' => $dormantPoints],
             'reject_reasons' => array_map(fn (VerificationRejectReason $reason) => $reason->value, VerificationRejectReason::cases()),
         ]);
     }

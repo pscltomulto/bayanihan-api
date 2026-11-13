@@ -39,7 +39,8 @@ const subtitle = computed(() => `Oldest first · target 24 hours · ${props.veri
             <template #display_name="{ row }">
                 {{ row.display_name ?? '—' }}
                 <span v-if="row.own_account" class="text-xs text-muted">(your account)</span>
-                <Badge v-if="row.reverification" tone="blue" class="ml-1">Re-verification</Badge>
+                <Badge v-if="row.dormant" tone="amber" class="ml-1">Dormant · first ID check</Badge>
+                <Badge v-else-if="row.reverification" tone="blue" class="ml-1">Re-verification</Badge>
             </template>
             <template #barangay="{ row }">{{ row.barangay ?? '—' }}</template>
             <template #id_type="{ row }">{{ idTypeLabel(row.id_type) }}</template>

@@ -15,6 +15,7 @@ const props = defineProps({
     own_account: { type: Boolean, required: true },
     reject_reasons: { type: Array, required: true },
     stored_identity: { type: Object, default: null },
+    dormant: { type: Object, default: null },
 });
 
 const base = `/admin/verifications/${props.user.ulid}`;
@@ -86,6 +87,10 @@ const statusTone = { pending: 'amber', approved: 'green', rejected: 'red' };
                     <dd>{{ stored_identity.birth_date ?? '—' }}</dd>
                 </dl>
                 <p class="mt-1 text-xs text-muted">A different name or birth date is refused. Reject the check if the ID belongs to someone else.</p>
+            </div>
+            <div v-if="dormant" class="mb-4 rounded-md bg-caution-soft px-3 py-2 text-sm">
+                <p class="font-semibold">Dormant account, first ID check — holds {{ dormant.points.toLocaleString('en-PH') }} points</p>
+                <p class="mt-1 text-xs text-muted">Idle 90 days or more with no ID on file to compare. If approved, their first cash-out is held for staff review before it is sent.</p>
             </div>
             <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="approve">
                 <TextField v-model="approveForm.legal_name" label="Legal name (as on the ID)" maxlength="120" required :error="approveForm.errors.legal_name" />

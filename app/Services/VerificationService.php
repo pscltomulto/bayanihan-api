@@ -19,6 +19,7 @@ use App\Exceptions\Domain\VerificationPending;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\Verification;
+use App\Models\Wallet;
 use App\Notifications\AccountNotice;
 use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
@@ -109,7 +110,9 @@ class VerificationService
                 return;
             }
 
-            if (self::comparesIdentity($verification, $user) && ! self::sameIdentity($user, $legalName, $birth)) {
+            $compares = self::comparesIdentity($verification, $user);
+
+            if ($compares && ! self::sameIdentity($user, $legalName, $birth)) {
                 throw new IdentityMismatch;
             }
 
@@ -131,13 +134,23 @@ class VerificationService
             $tierBefore = $user->tier;
             $user->forceFill(['legal_name' => $legalName, 'birth_date' => $birth->toDateString(), 'tier' => Tier::IdVerified]);
 
+            $dormantPoints = null;
+
             if (self::isReverification($verification, $user)) {
                 $user->reverify_required_at = null;
+
+                if (! $compares) {
+                    $dormantPoints = self::pointsHeld($user);
+                    $user->dormant_review_required_at = now();
+                }
             }
 
             $user->save();
 
-            $this->log($admin, AdminAction::VerifyApprove, $verification, 'ID approved', ['tier' => $tierBefore->value], ['tier' => Tier::IdVerified->value]);
+            $this->log($admin, AdminAction::VerifyApprove, $verification,
+                $dormantPoints === null ? 'ID approved' : 'ID approved ('.self::dormantNote($dormantPoints).')',
+                ['tier' => $tierBefore->value],
+                ['tier' => Tier::IdVerified->value] + ($dormantPoints === null ? [] : ['dormant_review' => true]));
             $user->notify(new AccountNotice(NotificationKind::VerificationResult, 'ID verified', 'Your ID check was approved. You are now ID verified.'));
         });
     }
@@ -276,6 +289,25 @@ class VerificationService
     {
         return self::isReverification($verification, $user)
             && ($user->legal_name !== null || $user->verifications()->where('status', VerificationStatus::Approved)->exists());
+    }
+
+    /**
+     * Owner decision O6: a stamped user's first ID check — nothing on file to
+     * compare, so their first cash-out after approval is held for staff.
+     */
+    public static function isDormantFirstCheck(Verification $verification, User $user): bool
+    {
+        return self::isReverification($verification, $user) && ! self::comparesIdentity($verification, $user);
+    }
+
+    public static function pointsHeld(User $user): int
+    {
+        return (int) Wallet::query()->whereKey($user->id)->value(DB::raw('available + locked + pending_cash_out'));
+    }
+
+    public static function dormantNote(int $points): string
+    {
+        return "dormant account, first ID check, holds {$points} points";
     }
 
     private static function sameIdentity(User $user, string $legalName, CarbonImmutable $birth): bool

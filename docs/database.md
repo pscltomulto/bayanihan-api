@@ -49,6 +49,7 @@ One row per app user. Private columns (phone, legal name, birth date) are hidden
 | `suspended_reason` | VARCHAR(255) | Yes | Shown to the user |
 | `last_active_at` | TIMESTAMP | Yes | |
 | `reverify_required_at` | TIMESTAMP | Yes | Set when an account idle for 90 days or more that holds points or is tier 2 comes back; it must re-verify its ID before its first cash-out (decision 0003 #4, Phase 9) |
+| `dormant_review_required_at` | TIMESTAMP | Yes | Set when a stamped account's first ID check (no identity on file to compare) is approved — a dormant account (owner decision O6). While set, the payout claim holds each requested cash-out as `held_reason = dormant_review`; cleared only when staff release or refund that cash-out (9b console) |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
 Indexes: `barangay_id`; `status`.
@@ -215,7 +216,7 @@ Indexes: UNIQUE (`user_id`, `request_key`); (`user_id`, `created_at`) for the da
 | `outcome_unknown` | BOOLEAN | | Default false; set by the claim that moves the cash-out to `processing` and cleared only by a result, so it means the last attempt's result is unknown: it may only be resent with the same key (once `attempted_at` is older than the payout job's 45-second timeout), never refunded |
 | `gave_up_at` | TIMESTAMP | Yes | Set when the payout job gave up on a `processing` cash-out (its tries ran out); cleared by the next claim. `CashOut::stuckPayouts()` lists these at once, apart from payouts only waiting out a backoff |
 | `failed_at` | TIMESTAMP | Yes | Definite failure; starts the auto-refund timer |
-| `held_reason` | VARCHAR(32) | Yes | `frozen`, `suspended` (the user was suspended, closed or deleted when the payout was claimed; released on reinstatement), `provider_unavailable` (the cash-out's stored provider cannot be used in this environment or has no driver; staff refund it, 9b), `fraud_review` |
+| `held_reason` | VARCHAR(32) | Yes | `frozen`, `suspended` (the user was suspended, closed or deleted when the payout was claimed; released on reinstatement), `provider_unavailable` (the cash-out's stored provider cannot be used in this environment or has no driver; staff refund it, 9b), `dormant_review` (the user is marked `dormant_review_required_at`; only staff release or refund it, 9b — never an unfreeze or reinstatement), `fraud_review` |
 | `reversed_at` | TIMESTAMP | Yes | Refunded |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 

@@ -46,6 +46,8 @@ class CashOutService
 
     public const HELD_PROVIDER_UNAVAILABLE = 'provider_unavailable';
 
+    public const HELD_DORMANT_REVIEW = 'dormant_review';
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly CashOutEligibility $eligibility,
@@ -140,8 +142,9 @@ class CashOutService
      * The claim itself marks the outcome unknown, so a worker that dies before
      * recording the result leaves it for the next delivery to resend; a claim
      * younger than the job timeout may still be sending, so it is left alone.
-     * A suspended, closed or deleted user, or a frozen wallet, holds a
-     * requested cash-out instead. Null: nothing to send.
+     * A suspended, closed or deleted user, a user marked for dormant review,
+     * or a frozen wallet, holds a requested cash-out instead. Null: nothing
+     * to send.
      */
     public function claim(CashOut $cashOut): ?CashOut
     {
@@ -158,6 +161,13 @@ class CashOutService
             // A resend may already have been paid, so it is never held (held can be refunded).
             if (! $resend && ($user->trashed() || $user->status !== UserStatus::Active)) {
                 $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => self::HELD_SUSPENDED])->save();
+
+                return null;
+            }
+
+            // Owner decision O6: only staff release a dormant account's cash-out (9b console).
+            if (! $resend && $user->dormant_review_required_at !== null) {
+                $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => self::HELD_DORMANT_REVIEW])->save();
 
                 return null;
             }
