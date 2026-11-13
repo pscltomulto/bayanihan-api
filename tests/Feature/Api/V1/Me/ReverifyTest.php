@@ -166,7 +166,7 @@ it('clears the stamp on approval, keeps tier 2 and lets the cash-out through', f
     $user->forceFill(['reverify_required_at' => now()->subMinute()])->save();
     reverifySubmit($user)->assertCreated();
 
-    app(VerificationService::class)->approve(Verification::query()->where('user_id', $user->id)->sole(), AF::staff('admin'), (string) $user->legal_name, '1994-03-15');
+    app(VerificationService::class)->approve(Verification::query()->where('user_id', $user->id)->sole(), AF::staff('admin'), (string) $user->legal_name, $user->birth_date->format('Y-m-d'));
 
     $user = $user->fresh();
     expect($user->reverify_required_at)->toBeNull()
