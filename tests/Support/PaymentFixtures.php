@@ -435,7 +435,7 @@ final class PaymentFixtures
     public static function failOnce(string $model, string $event = 'updated'): void
     {
         $fired = false;
-        Event::listen("eloquent.{$event}: {$model}", function () use (&$fired): void {
+        Event::listen("eloquent.{$event}: {$model}", function () use (&$fired, $event): void {
             if (! $fired) {
                 $fired = true;
 
