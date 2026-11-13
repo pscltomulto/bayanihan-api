@@ -94,3 +94,29 @@ it('leaves events about another ref or another provider alone', function () {
         ->and($otherProvider->fresh()->error)->toBe('unknown_ref')
         ->and($cashOut->fresh()->status)->toBe(CashOutStatus::Processing);
 });
+
+it('keeps a reopened early event retryable when applying it throws, and pays once on the retry', function () {
+    Exceptions::fake();
+    $cashOut = earlyEventCase();
+    $webhook = postEarlyPayoutEvent($cashOut, 'rec_po_early_throws');
+    $webhook->forceFill(['attempts' => ReprocessPaymentWebhooks::MAX_ATTEMPTS, 'processed_at' => now()])->save();
+    expect($webhook->fresh()->error)->toBe('unknown_ref');
+
+    PF::failOnce(CashOut::class);
+    app(CashOutService::class)->recordResult($cashOut, RecordingGateway::accepted('rec_po_early_throws'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and($webhook->fresh()->processed_at)->toBeNull()
+        ->and($webhook->fresh()->attempts)->toBe(1)
+        ->and($webhook->fresh()->error)->toContain('Forced failure');
+
+    $this->travel(3)->minutes();
+    app()->call([new ReprocessPaymentWebhooks, 'handle']);
+
+    $cashOut = $cashOut->fresh();
+    expect($cashOut->status)->toBe(CashOutStatus::Paid)
+        ->and(PF::groupsOfType($cashOut, ['cash_out_fee']))->toHaveCount(1)
+        ->and($webhook->fresh()->processed_at)->not->toBeNull()
+        ->and($webhook->fresh()->error)->toBeNull();
+    PF::assertLedgerClean();
+});

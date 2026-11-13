@@ -323,24 +323,37 @@ class CashOutService
 
     /**
      * Payout events that arrived before the ref was stored, including ones the
-     * sweeper gave up on, are processed now (after commit when in a transaction).
+     * sweeper gave up on, are reopened with fresh attempts and processed after
+     * commit, so one that throws now stays in the sweeper's range. The reopen
+     * waits for the commit because the webhook row locks before the cash-out.
      */
     private function processWaitingEvents(CashOut $cashOut, string $ref): void
     {
-        PaymentWebhook::query()
-            ->where('provider', $cashOut->provider)
-            ->where('event_ref', $ref)
-            ->where('event_type', 'like', 'payout.%')
-            ->where(fn (Builder $query) => $query->whereNull('processed_at')->orWhere('error', PaymentWebhookService::UNKNOWN_REF))
-            ->orderBy('id')
-            ->get()
-            ->each(function (PaymentWebhook $webhook): void {
-                try {
-                    ProcessPaymentWebhook::dispatch($webhook);
-                } catch (Throwable $e) {
-                    report($e);
-                }
-            });
+        DB::afterCommit(function () use ($cashOut, $ref): void {
+            $waiting = fn (Builder $query) => $query->whereNull('processed_at')->orWhere('error', PaymentWebhookService::UNKNOWN_REF);
+
+            PaymentWebhook::query()
+                ->where('provider', $cashOut->provider)
+                ->where('event_ref', $ref)
+                ->where('event_type', 'like', 'payout.%')
+                ->where($waiting)
+                ->orderBy('id')
+                ->get()
+                ->each(function (PaymentWebhook $webhook) use ($waiting): void {
+                    $reopened = PaymentWebhook::query()->whereKey($webhook->id)->where($waiting)
+                        ->update(['processed_at' => null, 'attempts' => 0]);
+
+                    if ($reopened === 0) {
+                        return;
+                    }
+
+                    try {
+                        ProcessPaymentWebhook::dispatch($webhook);
+                    } catch (Throwable $e) {
+                        report($e);
+                    }
+                });
+        });
     }
 
     private function notify(CashOut $cashOut, NotificationKind $kind, string $title, string $body): void
