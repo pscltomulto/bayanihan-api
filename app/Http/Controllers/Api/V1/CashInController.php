@@ -28,7 +28,8 @@ class CashInController extends Controller
      * returns the stored cash-in with 200 and opens no second checkout; with
      * another body it is 409. If the provider cannot open the checkout the
      * cash-in is kept as failed and the answer is 502 (any other checkout
-     * error also keeps it failed): send a new key to try again. Unpaid checkouts expire after expires_at.
+     * error also keeps it failed): send a new key to try again. Unpaid
+     * checkouts expire after expires_at.
      *
      * @authenticated
      *

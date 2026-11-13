@@ -112,3 +112,19 @@ it('times the job out above the gateway HTTP timeout and below every queue retry
         ->and((int) config('horizon.defaults.supervisor-1.timeout'))->toBeLessThan((int) config('queue.connections.redis.retry_after'))
         ->and(min(...(new ProcessCashOut(redeliveryCase()))->backoff))->toBeGreaterThan(ProcessCashOut::TIMEOUT_SECONDS);
 });
+
+it('gives every Horizon supervisor a worker timeout above the job timeout and below retry_after', function () {
+    $default = (int) config('horizon.defaults.supervisor-1.timeout');
+    $timeouts = ['defaults' => $default];
+    foreach ((array) config('horizon.environments') as $environment => $supervisors) {
+        foreach ((array) $supervisors as $name => $settings) {
+            $timeouts["{$environment}.{$name}"] = (int) ($settings['timeout'] ?? config("horizon.defaults.{$name}.timeout", $default));
+        }
+    }
+
+    foreach ($timeouts as $supervisor => $timeout) {
+        expect($timeout)->toBeGreaterThan(ProcessCashOut::TIMEOUT_SECONDS, $supervisor)
+            ->and($timeout)->toBeLessThan((int) config('queue.connections.redis.retry_after'), $supervisor);
+    }
+    expect((int) config('queue.connections.database.retry_after'))->toBeGreaterThan(ProcessCashOut::TIMEOUT_SECONDS);
+});
