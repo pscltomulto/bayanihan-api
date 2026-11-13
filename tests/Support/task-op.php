@@ -286,7 +286,8 @@ try {
         $status = 200;
 
         try {
-            DB::transaction(fn () => $app->make(WalletService::class)->debitCashOut(WalletFixtures::cashOut(User::query()->findOrFail((int) $arg), (int) $key)));
+            // The users row first, as CashOutService::request takes it (0009 lock order).
+            DB::transaction(fn () => $app->make(WalletService::class)->debitCashOut(WalletFixtures::cashOut(User::query()->whereKey((int) $arg)->lockForUpdate()->firstOrFail(), (int) $key)));
         } catch (DomainException $e) {
             [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];
         }
