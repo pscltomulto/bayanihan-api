@@ -262,6 +262,7 @@ class CashOutService
                 'paid_at' => $paidAt ?? now(),
                 'provider_ref' => $ref ?? $cashOut->provider_ref,
                 'outcome_unknown' => false,
+                'gave_up_at' => null,
                 'failure_reason' => null,
             ])->save();
             $this->wallets->completeCashOut($cashOut);
@@ -296,6 +297,7 @@ class CashOutService
                 'failure_reason' => $code !== null && preg_match('/\A[a-z0-9_]{1,64}\z/', $code) === 1 ? $code : 'payout_failed',
                 'attempt' => $cashOut->attempt + 1,
                 'outcome_unknown' => false,
+                'gave_up_at' => null,
             ])->save();
 
             return true;

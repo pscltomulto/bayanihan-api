@@ -4,6 +4,7 @@ use App\Jobs\DispatchRequestedCashOuts;
 use App\Jobs\ExpireCashIns;
 use App\Jobs\RefundFailedPayouts;
 use App\Jobs\ReprocessPaymentWebhooks;
+use App\Models\CashOut;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -303,4 +304,20 @@ it('continues the dispatch sweeper after its cursor through cash_outs(status, cr
     $plan = paymentsPlan($queries[0], 'cash_outs');
     expect(paymentsPlanIndexColumns('cash_outs', $plan->key))->toBe(['status', 'created_at'])
         ->and($plan->type)->toBe('range');
+});
+
+it('lists stuck payouts for staff through an index led by cash_outs.status', function () {
+    $accounts = [];
+    foreach (range(1, 20) as $n) {
+        [$user, $account] = PF::tierTwoWithAccount(0, '0920'.str_pad((string) $n, 7, '0', STR_PAD_LEFT));
+        $accounts[$user->id] = $account->id;
+    }
+    paymentsPlanCashOuts($accounts, 1500, fn (array $r, int $i) => array_merge($r, ['outcome_unknown' => false, 'attempted_at' => $r['created_at']], $i % 200 === 0 ? ['status' => 'processing', 'paid_at' => null, 'outcome_unknown' => true, 'attempted_at' => now()->subHours(5)->format('Y-m-d H:i:s')] : []));
+
+    $queries = paymentsPlanCapture('cash_outs', fn () => CashOut::stuckPayouts()->get(), ['select', 'attempted_at']);
+
+    expect($queries)->not->toBeEmpty();
+    $plan = paymentsPlan($queries[0], 'cash_outs');
+    expect(paymentsPlanIndexColumns('cash_outs', $plan->key)[0] ?? null)->toBe('status')
+        ->and($plan->type)->toBeIn(['ref', 'range']);
 });

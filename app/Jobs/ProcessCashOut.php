@@ -54,7 +54,12 @@ class ProcessCashOut implements ShouldBeUnique, ShouldQueue
         try {
             $gateway = $gateways->for($this->cashOut->provider);
         } catch (LogicException $e) {
-            report(new PayoutStuck($cashOuts->holdUnsendable($this->cashOut), $e));
+            $cashOut = $cashOuts->holdUnsendable($this->cashOut);
+
+            if (($cashOut->status === CashOutStatus::Held && $cashOut->held_reason === CashOutService::HELD_PROVIDER_UNAVAILABLE)
+                || ($cashOut->status === CashOutStatus::Processing && $cashOut->outcome_unknown)) {
+                report(new PayoutStuck($cashOut, $e));
+            }
 
             return;
         }

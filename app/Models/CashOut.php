@@ -65,7 +65,8 @@ class CashOut extends Model
 
     /**
      * Longer than the payout job's whole retry schedule (backoff 81 minutes)
-     * and its unique lock, so a payout this old with no result has no job on it.
+     * and at least as long as its unique lock (3 hours), so a payout this old
+     * with no result has no job on it.
      */
     public const STUCK_AFTER_HOURS = 3;
 

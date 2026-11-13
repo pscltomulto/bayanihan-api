@@ -210,6 +210,7 @@ class FraudService
 
             $flag = $frozen ? $this->actionFlag($staff, $user, $flagUlid) : null;
             $counts = [];
+            $resends = collect();
 
             // Lock order exception (0009 b): the cash-outs to release or resume are locked before the wallet.
             if (! $frozen) {
@@ -226,7 +227,7 @@ class FraudService
 
             $this->wallets->setCashOutFrozen($user, $frozen, $staff, $reason);
 
-            foreach ($resends ?? [] as $cashOut) {
+            foreach ($resends as $cashOut) {
                 ProcessCashOut::dispatch($cashOut);
             }
 
