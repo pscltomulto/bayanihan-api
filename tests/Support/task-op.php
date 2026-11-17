@@ -54,6 +54,10 @@
 |   php tests/Support/task-op.php process-cash-out - {cashOutId}
 |   php tests/Support/task-op.php job-expire-cash-ins - - [{now}]
 |   php tests/Support/task-op.php job-refund-failed-payouts - - [{now}]
+|   php tests/Support/task-op.php admin-retry-payout {adminUserId} {cashOutId}
+|   php tests/Support/task-op.php admin-refund-payout {adminUserId} {cashOutId}
+|   php tests/Support/task-op.php admin-release-payout {adminUserId} {cashOutId}
+|   php tests/Support/task-op.php admin-clear-flag {adminUserId} {fraudFlagId}
 |
 | 8b admin ops assume these service methods (plan tasks 12, 13, 15, 16):
 |   AdjustmentService::approve(AdminUser, AdjustmentRequest)
@@ -61,6 +65,9 @@
 |   FraudService::freezeCashOut(AdminUser, User, string $reason)
 |   ReferenceDataService::changeWord(AdminUser, ModerationWord, ModerationAction, string $reason)
 |   StaffService::deactivate(AdminUser $owner, AdminUser $staff, string $reason)
+| 9b admin ops assume (plan tasks 12, 13):
+|   PayoutAdminService::retry|refund|release(AdminUser, CashOut, string $reason)
+|   FraudService::clear(AdminUser, FraudFlag, string $reason)
 | debit-cash-out creates a requested cash-out and calls WalletService::debitCashOut
 | in one transaction, so a refused debit leaves no row (as CashOutService::request).
 |
@@ -121,6 +128,7 @@ use App\Models\AdjustmentRequest;
 use App\Models\AdminUser;
 use App\Models\CashOut;
 use App\Models\Dispute;
+use App\Models\FraudFlag;
 use App\Models\ModerationWord;
 use App\Models\Task;
 use App\Models\User;
@@ -128,6 +136,7 @@ use App\Models\Verification;
 use App\Services\Admin\AdjustmentService;
 use App\Services\Admin\FraudService;
 use App\Services\Admin\ModerationService;
+use App\Services\Admin\PayoutAdminService;
 use App\Services\Admin\ReferenceDataService;
 use App\Services\Admin\StaffService;
 use App\Services\Admin\UserAdminService;
@@ -226,6 +235,7 @@ try {
         'make-default' => Request::create("/api/v1/wallet/payout-accounts/{$arg}", 'PATCH', [], [], [], $server, '{"is_default":true}'),
         'admin-resolve', 'admin-hide', 'admin-restore', 'admin-approve-verification', 'admin-suspend',
         'admin-approve-adjustment', 'admin-reject-adjustment', 'admin-request-adjustment', 'admin-freeze-cash-out', 'admin-word-action', 'admin-deactivate-staff', 'debit-cash-out',
+        'admin-retry-payout', 'admin-refund-payout', 'admin-release-payout', 'admin-clear-flag',
         'standing-penalise', 'standing-reward', 'job-auto-release', 'job-expire', 'job-pick-reminders', 'job-auto-release-warnings', 'job-reveal-ratings',
         'process-cash-out', 'job-expire-cash-ins', 'job-refund-failed-payouts' => null,
         default => throw new InvalidArgumentException("Unknown op [{$op}]."),
@@ -264,6 +274,10 @@ try {
                 'admin-freeze-cash-out' => $app->make(FraudService::class)->freezeCashOut($staff, User::query()->findOrFail((int) $arg), 'Race test freeze'),
                 'admin-word-action' => $app->make(ReferenceDataService::class)->changeWord($staff, ModerationWord::query()->findOrFail((int) $arg), ModerationAction::from((string) $key), 'Race test word'),
                 'admin-deactivate-staff' => $app->make(StaffService::class)->deactivate($staff, AdminUser::query()->findOrFail((int) $arg), 'Race test deactivate'),
+                'admin-retry-payout' => $app->make(PayoutAdminService::class)->retry($staff, CashOut::query()->findOrFail((int) $arg), 'Race test retry'),
+                'admin-refund-payout' => $app->make(PayoutAdminService::class)->refund($staff, CashOut::query()->findOrFail((int) $arg), 'Race test refund'),
+                'admin-release-payout' => $app->make(PayoutAdminService::class)->release($staff, CashOut::query()->findOrFail((int) $arg), 'Race test release'),
+                'admin-clear-flag' => $app->make(FraudService::class)->clear($staff, FraudFlag::query()->findOrFail((int) $arg), 'Race test clear'),
             };
         } catch (DomainException $e) {
             [$status, $body] = [$e->status(), ['code' => $e->errorCode()]];

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CashOutStatus;
 use App\Enums\TaskStatus;
 use App\Models\Verification;
 use Illuminate\Support\Facades\DB;
@@ -7,6 +8,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
+use Tests\Support\PaymentFixtures as PF;
+use Tests\Support\RecordingGateway;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WalletFixtures as WF;
@@ -207,3 +210,85 @@ it('sends a moderator no money on the 8b pages, whether shown or refused (:datas
 
     AF::assertNoKeys(AF::get(AF::staff('moderator'), sweepPages8b()[$page][0]($this)), AF::MONEY_KEYS);
 })->with(array_keys(sweepPages8b()));
+
+/*
+| Plan task 16 (9b): the payout queue with held, failed and stuck rows, the
+| settlement page with a webhook problem, the cash-ins page with its events and
+| a fast cash-out flag on the fraud page. As every role that may open them they
+| carry no secret, no account number, account or legal name, phone, birth date,
+| pin, report detail or webhook payload; a moderator's refusal carries no money.
+*/
+
+const SWEEP_ACCOUNT = '09175550166';
+
+/**
+ * 9b rows naming the poster, with payments live on the fake driver.
+ */
+function sweep9bWorld(object $t): void
+{
+    config([
+        'bayanihan.payments_live' => true,
+        'bayanihan.payments.driver' => 'fake',
+        'bayanihan.payments.fake.webhook_secret' => PF::SECRET,
+        'bayanihan.payments.fake.fee_percent_tenths' => PF::FEE_TENTHS,
+    ]);
+    RecordingGateway::install();
+    WF::fund($t->poster, 5000);
+    $account = PF::account($t->poster, SWEEP_ACCOUNT, name: SWEEP_LEGAL);
+    PF::cashOutIn(CashOutStatus::Held, $t->poster, $account, 1000, ['held_reason' => 'fraud_review', 'account_name' => SWEEP_LEGAL]);
+    PF::cashOutIn(CashOutStatus::Failed, $t->poster, $account, 1000, ['failed_at' => now(), 'failure_reason' => 'account_invalid', 'attempt' => 1, 'account_name' => SWEEP_LEGAL]);
+    $stuck = PF::cashOutIn(CashOutStatus::Processing, $t->poster, $account, 1000, ['outcome_unknown' => false, 'provider_ref' => 'rec_po_sweep_stuck', 'attempted_at' => now()->subHours(4), 'account_name' => SWEEP_LEGAL]);
+    $cashIn = PF::pendingCashIn($t->poster, 500);
+    PF::checkoutEvent($cashIn, amount: 100)[0]->assertOk();
+    DB::table('fraud_flags')->insert([
+        'ulid' => strtolower((string) Str::ulid()), 'kind' => 'fast_cash_out', 'user_id' => $t->poster->id, 'other_user_id' => null,
+        'details' => json_encode(['cash_out_ulid' => $stuck->ulid, 'cash_in_ulids' => [$cashIn->ulid], 'hours' => 24, 'points' => 1000]),
+        'status' => 'open', 'dedupe_key' => "fast_cash_out:{$stuck->id}", 'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+/**
+ * @return array<string, array{0: Closure(object): string, 1: list<string>}>
+ */
+function sweepPages9b(): array
+{
+    $money = ['owner', 'admin'];
+
+    return [
+        'cash-outs' => [fn () => '/admin/cash-outs', $money],
+        'failed payouts' => [fn () => '/admin/cash-outs?status=failed', $money],
+        'cash-ins' => [fn () => '/admin/cash-ins', $money],
+        'settlements' => [fn () => '/admin/settlements?day='.now('Asia/Manila')->format('Y-m-d'), $money],
+        'fraud flags' => [fn () => '/admin/fraud-flags', $money],
+        'dashboard' => [fn () => '/admin', AF::ROLES],
+    ];
+}
+
+dataset('9b page × allowed role', function () {
+    foreach (sweepPages9b() as $page => [, $roles]) {
+        foreach ($roles as $role) {
+            yield "{$role}: {$page}" => [$page, $role];
+        }
+    }
+});
+
+it('keeps secrets, account numbers, private identity and payloads off every 9b page (:dataset)', function (string $page, string $role) {
+    sweep9bWorld($this);
+    $staff = AF::staff($role);
+
+    $response = AF::get($staff, sweepPages9b()[$page][0]($this));
+
+    $response->assertOk();
+    AF::assertNoKeys($response, [...AF::SECRET_KEYS, 'account_number', 'account_name', 'legal_name', 'payload', 'request_key']);
+    $json = AF::propsJson($response);
+
+    foreach (['198.51.100.77', AF::secret($staff), SWEEP_PHONE, SWEEP_LEGAL, SWEEP_BIRTH, SWEEP_DETAILS, SWEEP_ACCOUNT, substr(SWEEP_ACCOUNT, 1), PF::SECRET, '9.30712', '123.30891', T::LANDMARK] as $private) {
+        expect($json)->not->toContain($private);
+    }
+})->with('9b page × allowed role');
+
+it('sends a moderator no money on the 9b pages, whether shown or refused (:dataset)', function (string $page) {
+    sweep9bWorld($this);
+
+    AF::assertNoKeys(AF::get(AF::staff('moderator'), sweepPages9b()[$page][0]($this)), AF::MONEY_KEYS);
+})->with(array_keys(sweepPages9b()));

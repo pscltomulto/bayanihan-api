@@ -86,3 +86,72 @@ it('explains testing payments on staging with the fake account numbers in the RE
 
     expect($section)->toContain('0000')->toContain('1111')->toContain('2222');
 });
+
+/*
+| Doc checks for plan task 16 (9b): decision 0009 gains a 9b section, the spec's
+| console and fraud rows describe the payout tools and the live fast cash-out
+| rule, database.md the new kinds, actions and held reasons, BUILD_PLAN an "as
+| built" note and the O8 Phase 10 note. R1: a dormant account's cash-outs are
+| held (all of them, not only the first) until staff review.
+*/
+
+it('records the 9b build decisions in decision 0009', function () {
+    $doc = phase9Doc('docs/decisions/0009-phase-9-payments.md');
+    $section = phase9Section($doc, '## 9b');
+
+    foreach (['retry', 'refund', 'release', 'reprocess', 'fast_cash_out', 'fraud_review', 'adjustment_split', 'settlementReport', 'payout_release', 'payout_reprocess', 'CASH_OUT_NOT_RETRYABLE', 'payouts.manage'] as $word) {
+        expect($section)->toContain($word);
+    }
+
+    expect($section)->toMatch('/\bO7\b/')->toMatch('/\bO9\b/');
+});
+
+it('records owner note O8 in decision 0009 and as a Phase 10 item in BUILD_PLAN', function () {
+    expect(phase9Doc('docs/decisions/0009-phase-9-payments.md'))->toMatch('/\bO8\b.{0,400}post/is');
+    expect(phase9Section(phase9Doc('docs/BUILD_PLAN.md'), '## Phase 10'))->toMatch('/dormant|re-?verif/i')->toMatch('/post/i');
+});
+
+it('adds an "as built" note for 9b to the Phase 9 section of BUILD_PLAN', function () {
+    expect(phase9Section(phase9Doc('docs/BUILD_PLAN.md'), '## Phase 9'))->toMatch('/as built,\s*9b/i');
+});
+
+it('describes the payout tools and the settlement comparison in the spec\'s Money row, no longer as coming in 9b', function () {
+    $section = phase9Section(phase9Doc('docs/spec.md'), '### 5.10 Admin console');
+    $money = collect(explode("\n", $section))->first(fn (string $line) => str_starts_with($line, '| Money'));
+
+    expect($money)->not->toBeNull()
+        ->toMatch('/retry/i')->toMatch('/refund/i')->toMatch('/release/i')->toMatch('/settlement/i')
+        ->not->toContain('ship with Phase 9b')
+        ->not->toContain('empty until Phase 9');
+});
+
+it('describes the fast cash-out rule as live in the spec\'s Fraud rows', function () {
+    $doc = phase9Doc('docs/spec.md');
+    $section = phase9Section($doc, '### 5.10 Admin console');
+    $fraud = collect(explode("\n", $section))->first(fn (string $line) => str_starts_with($line, '| Fraud flags'));
+    $checks = collect(explode("\n", phase9Section($doc, '## 6. Trust, safety and content policy')))->first(fn (string $line) => str_starts_with($line, '| Fraud checks'));
+
+    expect($fraud)->toContain('fast')->not->toContain('ships with Phase 9b')
+        ->and($checks)->toMatch('/cash-out request/i')->not->toContain('Phase 9b')
+        ->and($doc)->not->toContain('ships with Phase 9b');
+});
+
+it('says a dormant account\'s cash-outs are held until staff review, not only the first (R1)', function () {
+    $spec = phase9Doc('docs/spec.md');
+    $vue = phase9Doc('resources/js/Pages/Admin/Verifications/Show.vue');
+
+    expect($spec)->toContain('cash-outs are held')
+        ->not->toMatch('/first cash-out is held/i')
+        ->not->toMatch('/holds the account\'s first cash-out/i')
+        ->and($vue)->toContain('cash-outs are held')
+        ->not->toMatch('/first cash-out is held/i');
+});
+
+it('documents the 9b kinds, actions, held reasons and ability in database.md', function () {
+    $doc = phase9Doc('docs/database.md');
+
+    expect(phase9Section($doc, '### `cash_outs`'))->toContain('fraud_review')->toContain('dormant_review')->toContain('provider_unavailable')
+        ->and(phase9Section($doc, '### `fraud_flags`'))->toContain('fast_cash_out')->toContain('adjustment_split')
+        ->and(phase9Section($doc, '### `admin_logs`'))->toContain('payout_release')->toContain('payout_reprocess')->toContain('payout_retry')
+        ->and($doc)->toContain('payouts.manage');
+});

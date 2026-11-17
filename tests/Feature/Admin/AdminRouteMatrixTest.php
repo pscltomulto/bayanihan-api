@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CashOutStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
@@ -16,6 +17,8 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
+use Tests\Support\PaymentFixtures as PF;
+use Tests\Support\RecordingGateway;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WalletFixtures as WF;
@@ -33,6 +36,11 @@ use Tests\Support\WorkFixtures as W;
 | rows never depend on 8b tables; their "nothing written" checks also cover
 | the 8b tables. Their contracts are stated in the 8b test files
 | (Money/, Fraud/, Settings/, ReferenceData/, Staff/).
+|
+| Plan task 16: the 9b routes (marked '9b') — the settlement page (money.view)
+| and the payout actions (payouts.manage) — in their own world with payments
+| live and the RecordingGateway; contracts in Money/PayoutAdminTest.php and
+| Money/SettlementTest.php.
 */
 
 /**
@@ -202,13 +210,59 @@ function consoleRoutes8b(): array
 }
 
 /**
- * Every route, 8a and 8b.
+ * The 8a world plus one valid target for every 9b payout action, with payments
+ * live on the fake driver and the RecordingGateway answering every payout.
+ *
+ * @return array<string, mixed>
+ */
+function matrixWorld9b(): array
+{
+    $world = matrixWorld();
+    config([
+        'bayanihan.payments_live' => true,
+        'bayanihan.payments.driver' => 'fake',
+        'bayanihan.payments.fake.webhook_secret' => PF::SECRET,
+        'bayanihan.payments.fake.fee_percent_tenths' => PF::FEE_TENTHS,
+    ]);
+    RecordingGateway::install();
+    [$user, $account] = PF::tierTwoWithAccount(5000);
+    $failed = fn () => PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now(), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+
+    return $world + [
+        'retryable' => $failed(),
+        'refundable' => $failed(),
+        'releasable' => PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'provider_unavailable']),
+        'stuck' => PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => false, 'provider_ref' => 'rec_po_matrix_stuck', 'attempted_at' => now()->subHours(4)]),
+    ];
+}
+
+/**
+ * [method, uri builder, body, ability, '9b']
+ *
+ * @return array<string, array{0: string, 1: Closure(array): string, 2: array<string, mixed>, 3: string, 4: string}>
+ */
+function consoleRoutes9b(): array
+{
+    $r = ['reason' => 'Checked with the provider'];
+
+    return [
+        'settlements' => ['GET', fn () => '/admin/settlements', [], 'money.view', '9b'],
+        'settlements by day' => ['GET', fn () => '/admin/settlements?day='.now('Asia/Manila')->subDays(2)->format('Y-m-d'), [], 'money.view', '9b'],
+        'payout retry' => ['POST', fn ($w) => "/admin/cash-outs/{$w['retryable']->ulid}/retry", $r, 'payouts.manage', '9b'],
+        'payout refund' => ['POST', fn ($w) => "/admin/cash-outs/{$w['refundable']->ulid}/refund", $r, 'payouts.manage', '9b'],
+        'payout release' => ['POST', fn ($w) => "/admin/cash-outs/{$w['releasable']->ulid}/release", $r, 'payouts.manage', '9b'],
+        'payout reprocess events' => ['POST', fn ($w) => "/admin/cash-outs/{$w['stuck']->ulid}/reprocess-events", $r, 'payouts.manage', '9b'],
+    ];
+}
+
+/**
+ * Every route, 8a, 8b and 9b.
  *
  * @return array<string, array<int, mixed>>
  */
 function allConsoleRoutes(): array
 {
-    return consoleRoutes() + consoleRoutes8b();
+    return consoleRoutes() + consoleRoutes8b() + consoleRoutes9b();
 }
 
 function is8b(string $route): bool
@@ -216,16 +270,28 @@ function is8b(string $route): bool
     return (allConsoleRoutes()[$route][4] ?? null) === '8b';
 }
 
+function is9b(string $route): bool
+{
+    return (allConsoleRoutes()[$route][4] ?? null) === '9b';
+}
+
 function worldFor(string $route): array
 {
-    return is8b($route) ? matrixWorld8b() : matrixWorld();
+    return match (true) {
+        is9b($route) => matrixWorld9b(),
+        is8b($route) => matrixWorld8b(),
+        default => matrixWorld(),
+    };
 }
 
 function matrixState(string $route): array
 {
-    return is8b($route)
-        ? AF::stateWith('adjustment_requests', 'fraud_flags', 'settings', 'moderation_words', 'categories', 'barangays', 'admin_users', 'ledger_entries') + ['frozen' => DB::table('wallets')->orderBy('user_id')->pluck('cash_out_frozen', 'user_id')->all()]
-        : AF::state();
+    return match (true) {
+        is9b($route) => AF::stateWith('cash_outs', 'ledger_entries', 'payment_webhooks')
+            + ['dormant' => DB::table('users')->orderBy('id')->pluck('dormant_review_required_at', 'id')->all()],
+        is8b($route) => AF::stateWith('adjustment_requests', 'fraud_flags', 'settings', 'moderation_words', 'categories', 'barangays', 'admin_users', 'ledger_entries') + ['frozen' => DB::table('wallets')->orderBy('user_id')->pluck('cash_out_frozen', 'user_id')->all()],
+        default => AF::state(),
+    };
 }
 
 function hitRoute(?AdminUser $staff, string $route, array $world): TestResponse
@@ -260,6 +326,14 @@ it('names every 8b route it checks', function () {
     $paths = collect(Route::getRoutes()->getRoutes())->map(fn ($r) => $r->uri())->filter(fn ($uri) => str_starts_with($uri, 'admin'))->values();
 
     foreach (['admin/ledger', 'admin/cash-ins', 'admin/cash-outs', 'admin/adjustments', 'admin/fraud-flags', 'admin/settings', 'admin/moderation-words', 'admin/categories', 'admin/barangays', 'admin/staff'] as $prefix) {
+        expect($paths->contains(fn ($uri) => str_starts_with($uri, $prefix)))->toBeTrue("No route under {$prefix}");
+    }
+});
+
+it('names every 9b route it checks', function () {
+    $paths = collect(Route::getRoutes()->getRoutes())->map(fn ($r) => $r->uri())->filter(fn ($uri) => str_starts_with($uri, 'admin'))->values();
+
+    foreach (['admin/settlements', 'admin/cash-outs/{'] as $prefix) {
         expect($paths->contains(fn ($uri) => str_starts_with($uri, $prefix)))->toBeTrue("No route under {$prefix}");
     }
 });

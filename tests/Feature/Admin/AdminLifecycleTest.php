@@ -1,11 +1,16 @@
 <?php
 
+use App\Enums\CashOutStatus;
 use App\Enums\TaskStatus;
+use App\Jobs\RefundFailedPayouts;
 use App\Models\AdminLog;
 use App\Models\AdminUser;
+use App\Models\CashOut;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdminFixtures as AF;
+use Tests\Support\PaymentFixtures as PF;
+use Tests\Support\RecordingGateway;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
 use Tests\Support\WalletFixtures as WF;
@@ -41,6 +46,8 @@ it('runs a dispute from the app report to the admin split and the ratings', func
     $workerBefore = WF::wallet($worker)->available;
     $posterBefore = WF::wallet($poster)->available;
     $note = 'Kalahati lang ng sasakyan ang nahugasan ayon sa mga larawan.';
+    // A ruling needs a recent password confirmation since 9b (decision 0009 Q10).
+    AF::post(null, '/admin/user/confirm-password', ['password' => AF::PASSWORD], "/admin/disputes/{$ulid}")->assertRedirect();
     AF::assertFlashSuccess(AF::post(null, "/admin/disputes/{$ulid}/resolve", ['outcome' => 'split', 'worker_share' => 200, 'note' => $note], "/admin/disputes/{$ulid}"));
 
     foreach ([$poster, $worker] as $party) {
@@ -107,4 +114,66 @@ it('runs a staff account from creation to a second-approved ₱1,500 adjustment'
         ->and($log->approved_by)->toBe($owner->id)
         ->and($log->amount)->toBe(-1500);
     W::assertLedgerClean();
+});
+
+/*
+| Plan task 16, part 3 (9b) over real HTTP: a user's payout fails; an admin
+| signs in, confirms the password and retries it from the failed-payouts
+| queue; it is paid. The next day's payout fails too and nobody acts: the
+| hourly job refunds it after 24 hours. Then the user cashes out points
+| bought two hours earlier: the cash-out is held with a fast_cash_out flag,
+| the app shows it as processing, the admin clears the flag and it is paid.
+| The provider answers through the RecordingGateway; payout events come in
+| through the signed webhook endpoint.
+*/
+
+it('runs a failed payout to a staff retry, an auto-refund and a cleared fast cash-out', function () {
+    PF::boot('wallet.cash-outs.store', 'wallet.cash-outs.show', 'webhooks.store');
+    $gateway = RecordingGateway::install();
+    [$user, $account] = PF::tierTwoWithAccount(3000);
+    $admin = AF::staff('admin');
+
+    // 1. A definite failure, retried by staff, then paid by the provider's event.
+    $gateway->willAnswer(RecordingGateway::failed('account_invalid'), RecordingGateway::accepted('rec_po_life_retry'));
+    $first = PF::cashOut($user, 1000, $account)->assertCreated()->json('data.ulid');
+    expect(PF::showCashOut($user, $first)->json('data.status'))->toBe('failed');
+
+    AF::signIn($admin)->assertRedirect('/admin');
+    $row = collect(AF::listOf(AF::props(AF::get(null, '/admin/cash-outs?status=failed')), 'cash_outs'))->firstWhere('ulid', $first);
+    expect($row['can_retry'])->toBeTrue();
+    AF::post(null, '/admin/user/confirm-password', ['password' => AF::PASSWORD], '/admin/cash-outs?status=failed')->assertRedirect();
+    AF::assertFlashSuccess(AF::post(null, "/admin/cash-outs/{$first}/retry", ['reason' => 'Number corrected by the user'], '/admin/cash-outs?status=failed'));
+
+    PF::payoutEvent(CashOut::query()->where('ulid', $first)->sole())[0]->assertOk();
+    expect(PF::showCashOut($user, $first)->json('data.status'))->toBe('paid')
+        ->and($gateway->keys())->toBe(["payout:{$first}:0", "payout:{$first}:1"]);
+
+    // 2. The next day's payout fails and nobody acts: refunded automatically after 24 hours.
+    $this->travel(1)->days();
+    $gateway->willAnswer(RecordingGateway::failed('account_closed'));
+    $second = PF::cashOut($user, 500, $account)->assertCreated()->json('data.ulid');
+    $this->travel(25)->hours();
+    app()->call([new RefundFailedPayouts, 'handle']);
+    expect(PF::showCashOut($user, $second)->json('data.status'))->toBe('refunded');
+
+    // 3. Points bought two hours ago and cashed out at once: held, flagged, cleared, paid.
+    $this->travel(1)->days();
+    PF::fundHoursAgo($user, 800, 2);
+    $gateway->willAnswer(RecordingGateway::paid('rec_po_life_fast'));
+    $third = PF::cashOut($user->fresh(), 800, $account)->assertCreated()->json('data.ulid');
+    expect(PF::showCashOut($user, $third)->json('data.status'))->toBe('processing')
+        ->and(CashOut::query()->where('ulid', $third)->sole()->status)->toBe(CashOutStatus::Held);
+
+    AF::actingAs($admin);
+    $flag = collect(AF::listOf(AF::props(AF::get(null, '/admin/fraud-flags')), 'flags'))->firstWhere('kind', 'fast_cash_out');
+    expect($flag)->not->toBeNull();
+    AF::assertFlashSuccess(AF::post(null, "/admin/fraud-flags/{$flag['ulid']}/clear", ['reason' => 'Called the user: cash-in for a cancelled task'], '/admin/fraud-flags'));
+    expect(PF::showCashOut($user, $third)->json('data.status'))->toBe('paid');
+
+    expect(AdminLog::query()->where('action', 'payout_retry')->count())->toBe(1)
+        ->and(AdminLog::query()->where('action', 'fraud_clear')->count())->toBe(1)
+        ->and(WF::wallet($user)->pending_cash_out)->toBe(0)
+        ->and(WF::wallet($user)->available)->toBe(3000 - 1000 + 800 - 800);
+    W::assertLedgerClean();
+    $this->artisan('ledger:check')->assertSuccessful();
 });

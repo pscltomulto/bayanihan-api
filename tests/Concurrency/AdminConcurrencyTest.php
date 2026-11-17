@@ -2,11 +2,13 @@
 
 use App\Enums\AdminAction;
 use App\Enums\ApplicationStatus;
+use App\Enums\CashOutStatus;
 use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Models\AdminUser;
 use App\Models\Application;
+use App\Models\CashOut;
 use App\Models\ModerationWord;
 use App\Models\User;
 use App\Models\Verification;
@@ -16,6 +18,7 @@ use Illuminate\Support\Str;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
+use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TaskRace;
 use Tests\Support\TrustFixtures as R;
@@ -411,4 +414,173 @@ it('keeps one active owner when two owners deactivate each other at once', funct
         ->and(array_values(array_diff($codes, ['ok'])))->each->toBeIn(['LAST_OWNER', 'FORBIDDEN'])
         ->and(AdminUser::query()->where('role', 'owner')->where('active', true)->count())->toBe(1)
         ->and(nonViewLogs('staff_deactivate'))->toBe(1);
+})->repeat(3);
+
+/*
+| Plan tasks 12 and 16 (9b): the payout races. Children run with payments live
+| on the fake driver and the database queue, so a released or retried payout
+| is queued, never sent, inside the race; the queued ProcessCashOut jobs are
+| counted. Every race ends with at most one settlement group per cash-out.
+*/
+
+/**
+ * @return array<string, string>
+ */
+function adminPayoutEnv(): array
+{
+    return [
+        'PAYMENTS_LIVE' => 'true',
+        'PAYMENTS_DRIVER' => 'fake',
+        'FAKE_GATEWAY_WEBHOOK_SECRET' => PF::SECRET,
+        'PUSH_DRIVER' => 'log',
+        'QUEUE_CONNECTION' => 'database',
+    ];
+}
+
+function queuedPayouts(): int
+{
+    return DB::table('jobs')->where('payload', 'like', '%ProcessCashOut%')->count();
+}
+
+function payoutSettlements(CashOut $cashOut): int
+{
+    return DB::table('ledger_entries')->where('cash_out_id', $cashOut->id)->whereIn('type', ['cash_out_fee', 'cash_out_reversal'])->distinct()->count('group_ulid');
+}
+
+function raceFailedPayout(array $attributes = []): CashOut
+{
+    [$user, $account] = PF::tierTwoWithAccount(3000);
+
+    return PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, $attributes + ['failed_at' => now(), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+}
+
+it('retries a failed payout once when two staff members retry it together', function () {
+    [$cashOut, $results] = TaskRace::overlapping(function () {
+        $cashOut = raceFailedPayout();
+
+        return [$cashOut, [
+            ['admin-retry-payout', (string) AF::staff('admin')->id, (string) $cashOut->id],
+            ['admin-retry-payout', (string) AF::staff('owner')->id, (string) $cashOut->id],
+        ], [adminPayoutEnv(), adminPayoutEnv()]];
+    }, adminReset());
+
+    expect(adminOutcomes($results))->toBe(['CASH_OUT_NOT_RETRYABLE' => 1, 'ok' => 1])
+        ->and($cashOut->fresh()->status)->toBe(CashOutStatus::Requested)
+        ->and($cashOut->fresh()->retry_count)->toBe(1)
+        ->and(queuedPayouts())->toBe(1)
+        ->and(nonViewLogs('payout_retry'))->toBe(1)
+        ->and(nonViewLogs())->toBe(1);
+    W::assertLedgerClean();
+})->repeat(3);
+
+it('settles a failed payout once when a refund races a late payout.paid event', function () {
+    [$cashOut, $results] = TaskRace::overlapping(function () {
+        $cashOut = raceFailedPayout(['provider_ref' => 'rec_po_admin_race_1']);
+        [$raw, $signature] = PF::fakeWebhook('payout.paid', ['ref' => 'rec_po_admin_race_1', 'amount_centavos' => $cashOut->net_amount * 100]);
+
+        return [$cashOut, [
+            ['admin-refund-payout', (string) AF::staff('admin')->id, (string) $cashOut->id],
+            ['webhook', '-', base64_encode($raw), base64_encode($signature)],
+        ], [adminPayoutEnv(), ['QUEUE_CONNECTION' => 'sync'] + adminPayoutEnv()]];
+    }, adminReset());
+
+    $cashOut = $cashOut->fresh();
+    expect($results[1]['status'])->toBe(200)
+        ->and($cashOut->status)->toBeIn([CashOutStatus::Paid, CashOutStatus::Reversed])
+        ->and(payoutSettlements($cashOut))->toBe(1)
+        ->and(WF::wallet($cashOut->user)->pending_cash_out)->toBe(0);
+
+    if ($cashOut->status === CashOutStatus::Reversed) {
+        expect($results[0]['ok'])->toBeTrue()
+            ->and(nonViewLogs('payout_refund'))->toBe(1)
+            ->and(DB::table('payment_webhooks')->where('event_ref', 'rec_po_admin_race_1')->value('error'))->toBe('paid_after_refund');
+    } else {
+        expect($results[0]['code'])->toBe('INVALID_TRANSITION')
+            ->and(nonViewLogs('payout_refund'))->toBe(0);
+    }
+    W::assertLedgerClean();
+})->repeat(3);
+
+it('lets either a refund or a retry of one failed payout win, never both', function () {
+    [$cashOut, $results] = TaskRace::overlapping(function () {
+        $cashOut = raceFailedPayout();
+
+        return [$cashOut, [
+            ['admin-refund-payout', (string) AF::staff('admin')->id, (string) $cashOut->id],
+            ['admin-retry-payout', (string) AF::staff('owner')->id, (string) $cashOut->id],
+        ], [adminPayoutEnv(), adminPayoutEnv()]];
+    }, adminReset());
+
+    $cashOut = $cashOut->fresh();
+    expect(array_sum(array_map(fn ($r) => $r['ok'] ? 1 : 0, $results)))->toBe(1)
+        ->and($cashOut->status)->toBeIn([CashOutStatus::Reversed, CashOutStatus::Requested]);
+
+    if ($cashOut->status === CashOutStatus::Reversed) {
+        expect($results[1]['code'])->toBe('CASH_OUT_NOT_RETRYABLE')
+            ->and(queuedPayouts())->toBe(0)
+            ->and(payoutSettlements($cashOut))->toBe(1);
+    } else {
+        expect($results[0]['code'])->toBe('INVALID_TRANSITION')
+            ->and(queuedPayouts())->toBe(1)
+            ->and(payoutSettlements($cashOut))->toBe(0);
+    }
+    expect(nonViewLogs())->toBe(1);
+    W::assertLedgerClean();
+})->repeat(3);
+
+it('lets either clearing a fast cash-out flag or refunding its cash-out win, never both', function () {
+    [$context, $results] = TaskRace::overlapping(function () {
+        [$user, $account] = PF::tierTwoWithAccount(3000);
+        $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'fraud_review']);
+        $flag = DB::table('fraud_flags')->insertGetId([
+            'ulid' => strtolower((string) Str::ulid()), 'kind' => 'fast_cash_out', 'user_id' => $user->id, 'other_user_id' => null,
+            'details' => json_encode(['cash_out_ulid' => $cashOut->ulid, 'cash_in_ulids' => [], 'hours' => 24, 'points' => 1000]),
+            'status' => 'open', 'dedupe_key' => "fast_cash_out:{$cashOut->id}", 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return [[$cashOut, $flag], [
+            ['admin-clear-flag', (string) AF::staff('admin')->id, (string) $flag],
+            ['admin-refund-payout', (string) AF::staff('owner')->id, (string) $cashOut->id],
+        ], [adminPayoutEnv(), adminPayoutEnv()]];
+    }, adminReset());
+
+    [$cashOut, $flag] = $context;
+    $cashOut = $cashOut->fresh();
+    expect($cashOut->status)->toBeIn([CashOutStatus::Reversed, CashOutStatus::Requested]);
+
+    if ($cashOut->status === CashOutStatus::Requested) {
+        expect($results[0]['ok'])->toBeTrue()
+            ->and($results[1]['code'])->toBe('INVALID_TRANSITION')
+            ->and(queuedPayouts())->toBe(1)
+            ->and(payoutSettlements($cashOut))->toBe(0)
+            ->and(WF::wallet($cashOut->user)->pending_cash_out)->toBe(1000);
+    } else {
+        expect($results[1]['ok'])->toBeTrue()
+            ->and(queuedPayouts())->toBe(0)
+            ->and(payoutSettlements($cashOut))->toBe(1)
+            ->and(WF::wallet($cashOut->user)->pending_cash_out)->toBe(0);
+    }
+    W::assertLedgerClean();
+})->repeat(3);
+
+it('lets either a release or a refund of a dormant hold win, and clears the mark once', function () {
+    [$cashOut, $results] = TaskRace::overlapping(function () {
+        [$user, $account] = PF::tierTwoWithAccount(3000);
+        $user->forceFill(['dormant_review_required_at' => now()->subHour()])->save();
+        $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'dormant_review']);
+
+        return [$cashOut, [
+            ['admin-release-payout', (string) AF::staff('admin')->id, (string) $cashOut->id],
+            ['admin-refund-payout', (string) AF::staff('owner')->id, (string) $cashOut->id],
+        ], [adminPayoutEnv(), adminPayoutEnv()]];
+    }, adminReset());
+
+    $cashOut = $cashOut->fresh();
+    expect(adminOutcomes($results))->toBe(['INVALID_TRANSITION' => 1, 'ok' => 1])
+        ->and($cashOut->status)->toBeIn([CashOutStatus::Requested, CashOutStatus::Reversed])
+        ->and($cashOut->user->fresh()->dormant_review_required_at)->toBeNull()
+        ->and(queuedPayouts())->toBe($cashOut->status === CashOutStatus::Requested ? 1 : 0)
+        ->and(payoutSettlements($cashOut))->toBe($cashOut->status === CashOutStatus::Reversed ? 1 : 0)
+        ->and(nonViewLogs())->toBe(1);
+    W::assertLedgerClean();
 })->repeat(3);
