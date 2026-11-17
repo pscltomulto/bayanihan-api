@@ -302,12 +302,12 @@ it('lets staff release a fraud_review hold after a freeze from the flag, once th
 
     expect(AF::stateWith('cash_outs', 'ledger_entries', 'fraud_flags'))->toBe($before)
         ->and(AF::writes('payout_release'))->toBe(0);
-    $row = collect(AF::listOf(AF::props(AF::get($admin, '/admin/cash-outs?status=failed')), 'cash_outs'))->firstWhere('ulid', $cashOut->ulid);
+    $row = collect(AF::listOf(AF::props(AF::get($admin, '/admin/cash-outs')), 'cash_outs'))->firstWhere('ulid', $cashOut->ulid);
     expect($row['can_release'])->toBeFalse();
 
     AF::assertFlashSuccess(AF::post($admin, "/admin/users/{$user->ulid}/cash-out-unfreeze", ['reason' => 'Owner confirmed the card'], '/admin/fraud-flags'));
     expect(onlyCashOut($user)->status)->toBe(CashOutStatus::Held);
-    $row = collect(AF::listOf(AF::props(AF::get($admin, '/admin/cash-outs?status=failed')), 'cash_outs'))->firstWhere('ulid', $cashOut->ulid);
+    $row = collect(AF::listOf(AF::props(AF::get($admin, '/admin/cash-outs')), 'cash_outs'))->firstWhere('ulid', $cashOut->ulid);
     expect($row['can_release'])->toBeTrue();
     $this->gateway->willAnswer(RecordingGateway::paid('rec_po_fast_released'));
 
@@ -338,7 +338,7 @@ it('refuses to release a fraud_review hold while its flag is open: clear the fla
 
     expect(AF::stateWith('cash_outs', 'ledger_entries', 'fraud_flags'))->toBe($before)
         ->and($this->gateway->payouts)->toBe([])
-        ->and(collect(AF::listOf(AF::props(AF::get($admin, '/admin/cash-outs?status=failed')), 'cash_outs'))->firstWhere('ulid', $cashOut->ulid)['can_release'])->toBeFalse();
+        ->and(collect(AF::listOf(AF::props(AF::get($admin, '/admin/cash-outs')), 'cash_outs'))->firstWhere('ulid', $cashOut->ulid)['can_release'])->toBeFalse();
 });
 
 it('refuses staff linked to the user to clear the flag, releasing nothing', function () {
