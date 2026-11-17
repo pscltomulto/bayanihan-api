@@ -11,13 +11,16 @@ use App\Payments\FakeGateway;
 use App\Payments\PaymentGateway;
 use App\Payments\PaymentGatewayManager;
 use App\Payments\PayoutResult;
+use App\Payments\SettlementReport;
 use App\Payments\WebhookEvent;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Test double at the PaymentGateway boundary. Checkouts, signatures and event
  * parsing are the real FakeGateway's; createCheckout can be told to fail, and
  * sendPayout answers from a script (default: accepted) and records every key.
+ * settlementReport answers $report when set (9b, plan task 14), else the fake's.
  *
  * Installed in place of the fake through PaymentGatewayManager::extend(), so
  * the manager still calls PaymentProvider::assertUsable() on every resolve.
@@ -39,6 +42,11 @@ final class RecordingGateway implements PaymentGateway
      * @var list<int>
      */
     public array $checkoutTransactionLevels = [];
+
+    public ?SettlementReport $report = null;
+
+    /** @var list<string> Manila days (Y-m-d) asked for a settlement report */
+    public array $reportDays = [];
 
     /** @var list<PayoutResult|\Throwable> */
     private array $script = [];
@@ -127,5 +135,12 @@ final class RecordingGateway implements PaymentGateway
         }
 
         return $answer;
+    }
+
+    public function settlementReport(CarbonImmutable $day): SettlementReport
+    {
+        $this->reportDays[] = $day->format('Y-m-d');
+
+        return $this->report ?? $this->fake->settlementReport($day);
     }
 }

@@ -97,7 +97,7 @@ final class PaymentFixtures
         $user = T::poster(0);
 
         if ($points > 0) {
-            WF::fund($user, $points);
+            self::fundLongAgo($user, $points);
         }
 
         return $user->fresh();
@@ -108,10 +108,37 @@ final class PaymentFixtures
         $user = T::poster(0, 2);
 
         if ($points > 0) {
-            WF::fund($user, $points);
+            self::fundLongAgo($user, $points);
         }
 
         return $user->fresh();
+    }
+
+    /**
+     * Points from a cash-in paid two days ago, outside the fast cash-in →
+     * cash-out window (fraud.fast_cash_out_hours, 24): an established
+     * balance, so only the tests about that rule meet it.
+     */
+    public static function fundLongAgo(User $user, int $points): CashIn
+    {
+        $cashIn = WF::fund($user, $points);
+        $cashIn->forceFill(['paid_at' => now()->subDays(2)])->save();
+
+        return $cashIn->fresh();
+    }
+
+    /**
+     * Points from a paid cash-in $hoursAgo hours ago (the clock travels back
+     * for the credit and returns), for the fast cash-in → cash-out rule.
+     */
+    public static function fundHoursAgo(User $user, int $points, int|float $hoursAgo): CashIn
+    {
+        $now = now()->toImmutable();
+        test()->travelTo($now->subMinutes((int) round($hoursAgo * 60)));
+        $cashIn = WF::fund($user, $points);
+        test()->travelTo($now);
+
+        return $cashIn->fresh();
     }
 
     /**
