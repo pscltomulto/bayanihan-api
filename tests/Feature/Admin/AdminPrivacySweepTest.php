@@ -258,7 +258,12 @@ function sweepPages9b(): array
         'cash-outs' => [fn () => '/admin/cash-outs', $money],
         'failed payouts' => [fn () => '/admin/cash-outs?status=failed', $money],
         'cash-ins' => [fn () => '/admin/cash-ins', $money],
-        'settlements' => [fn () => '/admin/settlements?day='.now('Asia/Manila')->format('Y-m-d'), $money],
+        // The page compares only finished Manila days, so the clock moves to the day after the rows.
+        'settlements' => [function () {
+            test()->travel(1)->days();
+
+            return '/admin/settlements?day='.now('Asia/Manila')->subDay()->format('Y-m-d');
+        }, $money],
         'fraud flags' => [fn () => '/admin/fraud-flags', $money],
         'dashboard' => [fn () => '/admin', AF::ROLES],
     ];
