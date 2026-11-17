@@ -12,7 +12,8 @@ const props = defineProps({
     target_hours: { type: Number, required: true },
 });
 
-const kindLabel = { pair_trading: 'Pair trading', fast_cash_out: 'Fast cash-out' };
+const kindLabel = { pair_trading: 'Pair trading', fast_cash_out: 'Fast cash-out', adjustment_split: 'Adjustment split' };
+const pesos = new Intl.NumberFormat('en-PH');
 
 const form = useForm({});
 const acting = ref(null);
@@ -56,8 +57,8 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
 <template>
     <AdminLayout title="Fraud flags" :subtitle="subtitle">
         <p class="mb-4 text-sm text-muted">
-            Raised daily by the pair-trading rule: the same two users completing several tasks with each other in a short time.
-            Clear a flag when the pair checks out; freeze cash-out, or open the user to suspend them, when it does not.
+            Pair trading: the same two users completing several tasks with each other in a short time. Fast cash-out: a cash-out soon after a cash-in with no work done in between — the payout waits for this review.
+            Adjustment split: several staff adjusting one user's points under the approval limit. Clear a flag when it checks out; freeze cash-out, or open the user to suspend them, when it does not.
         </p>
 
         <EmptyState v-if="flags.length === 0" message="No open fraud flags." />
@@ -66,7 +67,9 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
             <li v-for="flag in flags" :key="flag.ulid" class="rounded-lg border border-line bg-white p-4">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <Badge tone="amber">{{ kindLabel[flag.kind] ?? flag.kind }}</Badge>
-                    <span class="text-sm tabular-nums">{{ flag.count }} completed tasks together</span>
+                    <span v-if="flag.kind === 'pair_trading'" class="text-sm tabular-nums">{{ flag.count }} completed tasks together</span>
+                    <span v-else-if="flag.kind === 'fast_cash_out' && flag.cash_out" class="text-sm tabular-nums">₱{{ pesos.format(flag.cash_out.points) }} cash-out within {{ flag.hours }} h of a cash-in</span>
+                    <span v-else-if="flag.kind === 'adjustment_split'" class="text-sm tabular-nums">{{ pesos.format(flag.total ?? 0) }} points adjusted by {{ flag.staff_count }} staff within 24 h, no second approval</span>
                     <span class="text-sm text-muted">· raised <ManilaTime :value="flag.created_at" /></span>
                     <Badge v-if="flag.overdue" tone="red">Over {{ target_hours }} h</Badge>
                     <span class="flex-1" />
@@ -112,7 +115,25 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
                         </ul>
                     </section>
 
-                    <section>
+                    <section v-if="flag.kind === 'fast_cash_out'">
+                        <h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Money</h3>
+                        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                            <template v-for="cashIn in flag.cash_ins" :key="cashIn.ulid">
+                                <dt class="text-muted">Cash-in</dt>
+                                <dd class="tabular-nums">₱{{ pesos.format(cashIn.points) }} · paid <ManilaTime :value="cashIn.paid_at" /></dd>
+                            </template>
+                            <template v-if="flag.cash_out">
+                                <dt class="text-muted">Cash-out</dt>
+                                <dd class="tabular-nums">
+                                    ₱{{ pesos.format(flag.cash_out.points) }} to {{ flag.cash_out.account_number_masked }}
+                                    <Badge :tone="flag.cash_out.status === 'held' ? 'amber' : 'grey'" class="ml-1">{{ flag.cash_out.status }}</Badge>
+                                </dd>
+                            </template>
+                        </dl>
+                        <p class="mt-2 text-xs text-muted">Clearing the flag sends a held cash-out. Freezing keeps it held; refund it from the failed-payouts queue.</p>
+                    </section>
+
+                    <section v-else-if="flag.kind === 'pair_trading'">
                         <h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Tasks</h3>
                         <ul class="flex flex-col gap-1 text-sm">
                             <li v-for="task in flag.tasks" :key="task.ulid" class="flex flex-wrap items-baseline gap-2">

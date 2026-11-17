@@ -2,7 +2,10 @@
 
 namespace App\Http\Resources\Admin;
 
+use App\Models\CashIn;
+use App\Models\CashOut;
 use App\Models\FraudFlag;
+use App\Models\PayoutAccount;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Admin\FraudService;
@@ -12,7 +15,9 @@ use Illuminate\Support\Collection;
 
 /**
  * An open flag on the fraud queue: each user's display name, status and
- * cash-out freeze, never a phone or legal name.
+ * cash-out freeze, never a phone or legal name; a fast_cash_out flag's
+ * cash-out (account number masked) and cash-ins; an adjustment_split flag's
+ * total and number of staff.
  *
  * @property FraudFlag $resource
  */
@@ -21,9 +26,17 @@ class FraudFlagResource extends JsonResource
     /**
      * @param  Collection<int, User>  $users  keyed by id
      * @param  Collection<string, Task>  $tasks  keyed by ulid
+     * @param  Collection<string, CashOut>  $cashOuts  keyed by ulid
+     * @param  Collection<string, CashIn>  $cashIns  keyed by ulid
      */
-    public function __construct(FraudFlag $resource, private readonly bool $ownAccount, private readonly Collection $users, private readonly Collection $tasks)
-    {
+    public function __construct(
+        FraudFlag $resource,
+        private readonly bool $ownAccount,
+        private readonly Collection $users,
+        private readonly Collection $tasks,
+        private readonly Collection $cashOuts,
+        private readonly Collection $cashIns,
+    ) {
         parent::__construct($resource);
     }
 
@@ -34,6 +47,7 @@ class FraudFlagResource extends JsonResource
     {
         $flag = $this->resource;
         $due = $flag->created_at?->copy()->addHours(FraudService::TARGET_HOURS);
+        $cashOut = $this->cashOuts->get((string) ($flag->details['cash_out_ulid'] ?? ''));
 
         return [
             'ulid' => $flag->ulid,
@@ -67,6 +81,25 @@ class FraudFlagResource extends JsonResource
                 ])
                 ->values()
                 ->all(),
+            'cash_out' => $cashOut === null ? null : [
+                'ulid' => $cashOut->ulid,
+                'points' => $cashOut->points,
+                'status' => $cashOut->status->value,
+                'account_number_masked' => PayoutAccount::maskNumber($cashOut->account_number),
+            ],
+            'cash_ins' => collect($flag->details['cash_in_ulids'] ?? [])
+                ->map(fn (string $ulid) => $this->cashIns->get($ulid))
+                ->filter()
+                ->map(fn (CashIn $cashIn) => [
+                    'ulid' => $cashIn->ulid,
+                    'points' => $cashIn->points,
+                    'paid_at' => $cashIn->paid_at?->toIso8601ZuluString(),
+                ])
+                ->values()
+                ->all(),
+            'hours' => isset($flag->details['hours']) ? (int) $flag->details['hours'] : null,
+            'total' => isset($flag->details['total']) ? (int) $flag->details['total'] : null,
+            'staff_count' => count($flag->details['admin_user_ids'] ?? []),
         ];
     }
 }

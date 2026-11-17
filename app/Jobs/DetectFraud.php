@@ -7,8 +7,10 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * The daily fraud scan (decision 0008, Q19): raises the pair-trading flags
- * staff review on /admin/fraud-flags. Writes no admin log and moves no money.
+ * The daily fraud scan (decision 0008, Q19; decision 0009 Q7, Q14): raises the
+ * pair-trading, fast cash-out and adjustment-split flags staff review on
+ * /admin/fraud-flags. Writes no admin log, moves no money and changes no
+ * cash-out.
  */
 class DetectFraud implements ShouldQueue
 {
@@ -17,5 +19,7 @@ class DetectFraud implements ShouldQueue
     public function handle(FraudService $fraud): void
     {
         $fraud->detectPairTrading();
+        $fraud->detectFastCashOuts();
+        $fraud->detectAdjustmentSplits();
     }
 }

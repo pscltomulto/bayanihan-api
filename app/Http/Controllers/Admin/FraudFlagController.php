@@ -9,6 +9,8 @@ use App\Http\Requests\Admin\MarkFraudFlagActionedRequest;
 use App\Http\Requests\Admin\ModerationReasonRequest;
 use App\Http\Resources\Admin\FraudFlagResource;
 use App\Models\AdminUser;
+use App\Models\CashIn;
+use App\Models\CashOut;
 use App\Models\FraudFlag;
 use App\Models\Task;
 use App\Models\User;
@@ -40,8 +42,17 @@ class FraudFlagController extends Controller
             ->get(['id', 'ulid', 'title', 'status', 'poster_id', 'completed_at'])
             ->keyBy('ulid');
 
+        $cashOuts = CashOut::query()
+            ->whereIn('ulid', $flags->map(fn (FraudFlag $flag) => $flag->details['cash_out_ulid'] ?? null)->filter()->unique()->values()->all())
+            ->get(['id', 'ulid', 'points', 'status', 'account_number'])
+            ->keyBy('ulid');
+        $cashIns = CashIn::query()
+            ->whereIn('ulid', $flags->flatMap(fn (FraudFlag $flag) => $flag->details['cash_in_ulids'] ?? [])->unique()->values()->all())
+            ->get(['id', 'ulid', 'points', 'paid_at'])
+            ->keyBy('ulid');
+
         return Inertia::render('Admin/FraudFlags/Index', [
-            'flags' => $flags->map(fn (FraudFlag $flag) => (new FraudFlagResource($flag, $gate->isSelf($staff, $flag), $users, $tasks))->resolve($request))->values()->all(),
+            'flags' => $flags->map(fn (FraudFlag $flag) => (new FraudFlagResource($flag, $gate->isSelf($staff, $flag), $users, $tasks, $cashOuts, $cashIns))->resolve($request))->values()->all(),
             'target_hours' => FraudService::TARGET_HOURS,
         ]);
     }

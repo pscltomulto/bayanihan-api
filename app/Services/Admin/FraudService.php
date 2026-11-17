@@ -4,6 +4,7 @@ namespace App\Services\Admin;
 
 use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
+use App\Enums\CashInStatus;
 use App\Enums\CashOutStatus;
 use App\Enums\FraudFlagKind;
 use App\Enums\FraudFlagStatus;
@@ -13,28 +14,38 @@ use App\Exceptions\Domain\FraudFlagNotOpen;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Jobs\ProcessCashOut;
 use App\Models\AdminUser;
+use App\Models\CashIn;
 use App\Models\CashOut;
 use App\Models\FraudFlag;
+use App\Models\Task;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Services\CashOutService;
 use App\Services\WalletService;
 use App\Support\Settings;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
- * Fraud flags (decision 0008, Q19): the pair-trading rule the daily job runs,
- * and the staff review — clear a flag, or freeze and unfreeze a user's
- * cash-out. A freeze (or a suspension) taken from an open flag marks it
- * actioned in the same transaction. The fast cash-in → cash-out rule ships
- * with Phase 9.
+ * Fraud flags (decision 0008, Q19; decision 0009 Q7, Q14): the pair-trading
+ * and adjustment-split rules the daily job runs, the fast cash-in → cash-out
+ * rule checked at the cash-out request (and swept daily), and the staff
+ * review — clear a flag, or freeze and unfreeze a user's cash-out. A freeze
+ * (or a suspension) taken from an open flag marks it actioned in the same
+ * transaction; clearing a fast_cash_out flag releases its held cash-out.
  */
 class FraudService
 {
     public const TARGET_HOURS = 48;
+
+    /** The daily sweeps look back this far, so a missed day is still covered. */
+    public const SWEEP_HOURS = 48;
+
+    private const SPLIT_WINDOW_HOURS = 24;
 
     public function __construct(
         private readonly AdminGate $gate,
@@ -100,24 +111,162 @@ class FraudService
         return $created;
     }
 
+    /**
+     * A fast_cash_out flag's cash-out, still held for the review, goes back
+     * to requested and is sent after commit. Lock order exception (0009 a):
+     * that cash-out locks before the flag, as in the request that made both.
+     */
     public function clear(AdminUser $staff, FraudFlag $flag, string $reason): FraudFlag
     {
-        return DB::transaction(function () use ($staff, $flag, $reason): FraudFlag {
+        [$flag, $released] = DB::transaction(function () use ($staff, $flag, $reason): array {
             $this->gate->authorize($staff, AdminAbility::FraudManage);
+            $cashOutUlid = $flag->kind === FraudFlagKind::FastCashOut ? ($flag->details['cash_out_ulid'] ?? null) : null;
+            $cashOut = is_string($cashOutUlid) ? CashOut::query()->where('ulid', $cashOutUlid)->lockForUpdate()->first() : null;
             $flag = $this->lockFlag($staff, $flag->id);
 
             if ($flag->status !== FraudFlagStatus::Open) {
                 throw new FraudFlagNotOpen;
             }
 
+            $released = $cashOut !== null && $cashOut->status === CashOutStatus::Held && $cashOut->held_reason === CashOutService::HELD_FRAUD_REVIEW;
+
+            if ($released) {
+                $cashOut->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
+            }
+
             $this->review($staff, $flag, FraudFlagStatus::Cleared);
             $this->logger->write($staff, AdminAction::FraudClear, $flag, $reason,
                 ['status' => FraudFlagStatus::Open->value],
-                ['status' => FraudFlagStatus::Cleared->value],
+                ['status' => FraudFlagStatus::Cleared->value] + ($released ? ['cash_out_released' => $cashOut->ulid] : []),
             );
 
-            return $flag;
+            return [$flag, $released ? $cashOut : null];
         }, 3);
+
+        if ($released !== null) {
+            try {
+                ProcessCashOut::dispatch($released);
+            } catch (Throwable $e) {
+                // Committed as requested: DispatchRequestedCashOuts queues it later.
+                report($e);
+            }
+        }
+
+        return $flag;
+    }
+
+    /**
+     * Owner decision Q7, inside CashOutService::request after the debit: a
+     * cash-in paid within fraud.fast_cash_out_hours before the request, with
+     * no task completed as worker since, holds the cash-out for review
+     * (fraud_review) and opens one fast_cash_out flag for it.
+     */
+    public function checkFastCashOut(User $user, CashOut $cashOut): ?FraudFlag
+    {
+        $flag = $this->flagFastCashOut($user->id, $cashOut, now());
+
+        if ($flag !== null) {
+            $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => CashOutService::HELD_FRAUD_REVIEW])->save();
+        }
+
+        return $flag;
+    }
+
+    /**
+     * Detection only: cash-outs of the last SWEEP_HOURS the request-time
+     * check let through (the owner may have widened the window since) get a
+     * flag; the cash-out is left as it is. Returns the number of new flags.
+     */
+    public function detectFastCashOuts(): int
+    {
+        $created = 0;
+
+        CashOut::query()
+            ->whereIn('status', CashOutStatus::cases())
+            ->where('created_at', '>=', now()->subHours(self::SWEEP_HOURS))
+            ->orderBy('id')
+            ->each(function (CashOut $cashOut) use (&$created): void {
+                if (FraudFlag::query()->where('dedupe_key', $this->fastCashOutKey($cashOut))->exists()) {
+                    return;
+                }
+
+                try {
+                    $created += $this->flagFastCashOut($cashOut->user_id, $cashOut, $cashOut->created_at ?? now()) === null ? 0 : 1;
+                } catch (UniqueConstraintViolationException) {
+                    return;
+                }
+            });
+
+        return $created;
+    }
+
+    /**
+     * Owner decision Q14, detection only: adjustments that ran without a
+     * second approval on one user, by two or more staff members, whose
+     * |amounts| sum over limits.adjustment_approval_over within 24 hours —
+     * the per-requester limit (O3) can't see a split across staff. Returns
+     * the number of new flags.
+     */
+    public function detectAdjustmentSplits(): int
+    {
+        $limit = (int) Settings::get('limits.adjustment_approval_over');
+        $logs = DB::table('admin_logs')
+            ->where('action', AdminAction::Adjustment->value)
+            ->where('subject_type', (new User)->getMorphClass())
+            ->whereNull('approved_by')
+            ->where('created_at', '>=', now()->subHours(self::SWEEP_HOURS + self::SPLIT_WINDOW_HOURS))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['id', 'admin_user_id', 'subject_id', 'amount', 'created_at'])
+            ->groupBy('subject_id');
+
+        $created = 0;
+
+        foreach ($logs as $userId => $rows) {
+            $flagged = FraudFlag::query()->where('kind', FraudFlagKind::AdjustmentSplit)->where('user_id', (int) $userId)
+                ->get()->flatMap(fn (FraudFlag $flag) => $flag->details['log_ids'] ?? [])->all();
+            $rows = $rows->values();
+            $start = 0;
+
+            for ($end = 0; $end < $rows->count(); $end++) {
+                $endAt = Carbon::parse((string) $rows[$end]->created_at);
+
+                while (Carbon::parse((string) $rows[$start]->created_at)->lt($endAt->copy()->subHours(self::SPLIT_WINDOW_HOURS))) {
+                    $start++;
+                }
+
+                $window = $rows->slice($start, $end - $start + 1)->values();
+                $staff = $window->pluck('admin_user_id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+                $total = (int) $window->sum(fn (object $row) => abs((int) $row->amount));
+
+                if (count($staff) < 2 || $total <= $limit) {
+                    continue;
+                }
+
+                $logIds = $window->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $start = $end + 1;
+
+                if (array_intersect($logIds, $flagged) !== []) {
+                    continue;
+                }
+
+                try {
+                    (new FraudFlag)->forceFill([
+                        'kind' => FraudFlagKind::AdjustmentSplit,
+                        'user_id' => (int) $userId,
+                        'other_user_id' => null,
+                        'details' => ['admin_user_ids' => $staff, 'total' => $total, 'log_ids' => $logIds, 'hours' => self::SPLIT_WINDOW_HOURS],
+                        'status' => FraudFlagStatus::Open,
+                        'dedupe_key' => FraudFlagKind::AdjustmentSplit->value.':'.$userId.':'.$logIds[0],
+                    ])->save();
+                    $created++;
+                } catch (UniqueConstraintViolationException) {
+                    continue;
+                }
+            }
+        }
+
+        return $created;
     }
 
     /**
@@ -260,6 +409,59 @@ class FraudService
         }
 
         return $flag?->status === FraudFlagStatus::Open && in_array($user->id, $flag->userIds(), true) ? $flag : null;
+    }
+
+    /**
+     * The flag, when a cash-in paid within the window before $at has no task
+     * completed by the user as worker after it.
+     */
+    private function flagFastCashOut(int $userId, CashOut $cashOut, CarbonInterface $at): ?FraudFlag
+    {
+        $hours = (int) Settings::get('fraud.fast_cash_out_hours');
+        $since = $at->copy()->subHours($hours);
+        $lastWork = Task::query()
+            ->where('worker_id', $userId)
+            ->where('status', TaskStatus::Completed)
+            ->whereBetween('completed_at', [$since, $at])
+            ->max('completed_at');
+        $cashIns = CashIn::query()
+            ->where('user_id', $userId)
+            ->where('status', CashInStatus::Paid)
+            ->where('paid_at', '>=', $lastWork === null ? $since : Carbon::parse((string) $lastWork))
+            ->where('paid_at', '<=', $at)
+            ->orderBy('paid_at')
+            ->orderBy('id')
+            ->get(['id', 'ulid', 'paid_at']);
+
+        if ($lastWork !== null) {
+            $cashIns = $cashIns->filter(fn (CashIn $cashIn) => $cashIn->paid_at?->greaterThan(Carbon::parse((string) $lastWork)))->values();
+        }
+
+        if ($cashIns->isEmpty()) {
+            return null;
+        }
+
+        $flag = new FraudFlag;
+        $flag->forceFill([
+            'kind' => FraudFlagKind::FastCashOut,
+            'user_id' => $userId,
+            'other_user_id' => null,
+            'details' => [
+                'cash_out_ulid' => $cashOut->ulid,
+                'cash_in_ulids' => $cashIns->pluck('ulid')->all(),
+                'hours' => $hours,
+                'points' => $cashOut->points,
+            ],
+            'status' => FraudFlagStatus::Open,
+            'dedupe_key' => $this->fastCashOutKey($cashOut),
+        ])->save();
+
+        return $flag;
+    }
+
+    private function fastCashOutKey(CashOut $cashOut): string
+    {
+        return FraudFlagKind::FastCashOut->value.':'.$cashOut->id;
     }
 
     private function lockFlag(AdminUser $staff, int $id): FraudFlag

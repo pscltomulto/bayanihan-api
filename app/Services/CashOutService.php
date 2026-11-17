@@ -24,6 +24,7 @@ use App\Models\PayoutAccount;
 use App\Models\User;
 use App\Notifications\AccountNotice;
 use App\Payments\PayoutResult;
+use App\Services\Admin\FraudService;
 use App\Support\LegalName;
 use App\Support\Settings;
 use Carbon\CarbonInterface;
@@ -47,6 +48,8 @@ class CashOutService
     public const HELD_PROVIDER_UNAVAILABLE = 'provider_unavailable';
 
     public const HELD_DORMANT_REVIEW = 'dormant_review';
+
+    public const HELD_FRAUD_REVIEW = 'fraud_review';
 
     public function __construct(
         private readonly WalletService $wallets,
@@ -119,12 +122,14 @@ class CashOutService
             ])->save();
 
             $this->wallets->debitCashOut($cashOut);
+            // Resolved here: FraudService depends on this service.
+            app(FraudService::class)->checkFastCashOut($user, $cashOut);
 
             return [$cashOut->refresh(), true];
         }, 3);
 
         // A replay re-queues a payout whose first dispatch was lost; the job is unique per cash-out.
-        if ($created || $cashOut->status === CashOutStatus::Requested) {
+        if ($cashOut->status === CashOutStatus::Requested) {
             try {
                 ProcessCashOut::dispatch($cashOut);
             } catch (Throwable $e) {

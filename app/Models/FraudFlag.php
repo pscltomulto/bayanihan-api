@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property FraudFlagKind $kind
  * @property int $user_id
  * @property int|null $other_user_id
- * @property array{task_ulids?: list<string>, count?: int} $details
+ * @property array{task_ulids?: list<string>, count?: int, cash_out_ulid?: string, cash_in_ulids?: list<string>, hours?: int, points?: int, admin_user_ids?: list<int>, total?: int, log_ids?: list<int>} $details
  * @property FraudFlagStatus $status
  * @property int|null $reviewed_by
  * @property Carbon|null $reviewed_at
