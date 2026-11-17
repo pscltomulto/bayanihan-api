@@ -541,6 +541,9 @@ it('releases a provider_unavailable hold to requested and queues it after commit
 it('refuses to release a hold that has its own way out (:dataset)', function (string $reason) {
     [$user, $account] = payoutUser();
     $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => $reason]);
+    if ($reason === 'fraud_review') {
+        PF::fastCashOutFlag($cashOut);
+    }
     $before = payoutState();
 
     AF::assertFlashError(payoutAction($this->admin, $cashOut, 'release'), 'INVALID_TRANSITION');

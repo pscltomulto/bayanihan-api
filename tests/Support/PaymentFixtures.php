@@ -8,6 +8,7 @@ use App\Enums\PaymentProvider;
 use App\Enums\PayoutChannel;
 use App\Models\CashIn;
 use App\Models\CashOut;
+use App\Models\FraudFlag;
 use App\Models\LedgerEntry;
 use App\Models\PayoutAccount;
 use App\Models\User;
@@ -238,6 +239,21 @@ final class PaymentFixtures
         $cashOut->forceFill($attributes + ['status' => $status])->save();
 
         return $cashOut->fresh();
+    }
+
+    /**
+     * The fast_cash_out flag a request opens for its held cash-out (fraud_review).
+     */
+    public static function fastCashOutFlag(CashOut $cashOut, string $status = 'open'): FraudFlag
+    {
+        $flag = new FraudFlag;
+        $flag->forceFill([
+            'kind' => 'fast_cash_out', 'user_id' => $cashOut->user_id, 'other_user_id' => null,
+            'details' => ['cash_out_ulid' => $cashOut->ulid, 'cash_in_ulids' => [], 'hours' => 24, 'points' => $cashOut->points, 'source' => 'request'],
+            'status' => $status, 'dedupe_key' => "fast_cash_out:{$cashOut->id}",
+        ])->save();
+
+        return $flag->fresh();
     }
 
     // --- webhooks -------------------------------------------------------------------------

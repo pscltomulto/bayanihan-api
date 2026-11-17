@@ -44,13 +44,16 @@ function queueRows(): array
         return PF::cashOutIn($status, $user, $account, 1000, $attributes + ['retry_count' => $retryCount]);
     };
 
+    $fraudReview = $make(CashOutStatus::Held, ['held_reason' => 'fraud_review']);
+    PF::fastCashOutFlag($fraudReview);
+
     return [
         'failed' => $make(CashOutStatus::Failed, ['failed_at' => now()->subHour(), 'failure_reason' => 'account_invalid', 'attempt' => 1]),
         'failed at the limit' => $make(CashOutStatus::Failed, ['failed_at' => now()->subHour(), 'failure_reason' => 'account_invalid', 'attempt' => 4], 3),
         'held provider_unavailable' => $make(CashOutStatus::Held, ['held_reason' => 'provider_unavailable']),
         'held dormant_review' => $make(CashOutStatus::Held, ['held_reason' => 'dormant_review']),
         'held frozen' => $make(CashOutStatus::Held, ['held_reason' => 'frozen']),
-        'held fraud_review' => $make(CashOutStatus::Held, ['held_reason' => 'fraud_review']),
+        'held fraud_review' => $fraudReview,
         'unknown, 4 hours' => $make(CashOutStatus::Processing, ['outcome_unknown' => true, 'attempted_at' => now()->subHours(4)]),
         'unknown, 45 minutes' => $make(CashOutStatus::Processing, ['outcome_unknown' => true, 'attempted_at' => now()->subMinutes(45)]),
         'unknown, 10 minutes' => $make(CashOutStatus::Processing, ['outcome_unknown' => true, 'attempted_at' => now()->subMinutes(10)]),
