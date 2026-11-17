@@ -339,15 +339,16 @@ class CashOutService
     }
 
     /**
-     * A staff refund (9b console): a failed or held cash-out → reversed, its
-     * points back to available. False when it is in neither state.
+     * A staff refund (9b console): a failed, held or not yet claimed
+     * requested cash-out → reversed, its points back to available. False
+     * in any other state.
      */
     public function refund(CashOut $cashOut): bool
     {
         return DB::transaction(function () use ($cashOut): bool {
             $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true)) {
+            if (! in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held, CashOutStatus::Requested], true)) {
                 return false;
             }
 

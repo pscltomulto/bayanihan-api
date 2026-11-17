@@ -163,7 +163,7 @@ class PayoutAdminService
             $targets = $this->withDormantSiblings($user, $cashOut);
 
             foreach ($targets as $target) {
-                $before = ['status' => $target->status->value, 'held_reason' => $target->held_reason];
+                $before = ['status' => $target->status->value] + ($target->held_reason === null ? [] : ['held_reason' => $target->held_reason]);
                 $target->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
                 $this->logger->write($staff, AdminAction::PayoutRelease, $target, $reason, $before, ['status' => CashOutStatus::Requested->value]);
             }
@@ -236,8 +236,8 @@ class PayoutAdminService
     }
 
     /**
-     * The cash-out, or for a dormant_review hold every dormant_review hold of
-     * the user, after clearing the user's mark.
+     * The cash-out, or for a dormant_review hold every dormant_review hold and
+     * requested cash-out of the user, after clearing the user's mark.
      *
      * @return Collection<int, CashOut>
      */
@@ -249,10 +249,12 @@ class PayoutAdminService
 
         $user->forceFill(['dormant_review_required_at' => null])->save();
 
+        // Requested ones not yet claimed go too: once the mark is cleared the claim would send them (O9).
         $siblings = CashOut::query()
             ->where('user_id', $user->id)
-            ->where('status', CashOutStatus::Held)
-            ->where('held_reason', CashOutService::HELD_DORMANT_REVIEW)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $held) => $held->where('status', CashOutStatus::Held)->where('held_reason', CashOutService::HELD_DORMANT_REVIEW))
+                ->orWhere('status', CashOutStatus::Requested))
             ->whereKeyNot($cashOut->id)
             ->orderBy('id')
             ->lockForUpdate()

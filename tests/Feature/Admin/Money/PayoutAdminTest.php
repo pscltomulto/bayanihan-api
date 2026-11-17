@@ -612,6 +612,47 @@ it('refunds every dormant_review hold of the user at once and clears the mark', 
     PF::assertLedgerClean();
 });
 
+it('refunds the user\'s requested, not yet claimed cash-out with the dormant holds (fix round 1, J4)', function () {
+    [$user, $first, $second] = dormantHolds();
+    $account = PayoutAccount::query()->where('user_id', $user->id)->sole();
+    $requested = PF::cashOutIn(CashOutStatus::Requested, $user, $account, 300);
+    [$other, $otherAccount] = payoutUser();
+    $othersRequested = PF::cashOutIn(CashOutStatus::Requested, $other, $otherAccount, 300);
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $first, 'refund'));
+
+    expect($requested->fresh()->status)->toBe(CashOutStatus::Reversed)
+        ->and(PF::groupsOfType($requested, ['cash_out_reversal']))->toHaveCount(1)
+        ->and($othersRequested->fresh()->status)->toBe(CashOutStatus::Requested)
+        ->and(PF::balances($user))->toBe(['available' => 3000, 'locked' => 0, 'pending_cash_out' => 0])
+        ->and(collect(payoutLogsOf('payout_refund'))->map(fn ($log) => [$log->subject_id, $log->amount, $log->before['status']])->sortBy(0)->values()->all())
+        ->toBe([[$first->id, 1000, 'held'], [$second->id, 500, 'held'], [$requested->id, 300, 'requested']])
+        ->and($this->gateway->payouts)->toBe([]);
+
+    app()->call([new ProcessCashOut($requested->fresh()), 'handle']);
+    expect($this->gateway->payouts)->toBe([]);
+    PF::assertLedgerClean();
+});
+
+it('sends the user\'s requested cash-out once with the released dormant holds (fix round 1, J4)', function () {
+    [$user, $first, $second] = dormantHolds();
+    $account = PayoutAccount::query()->where('user_id', $user->id)->sole();
+    $requested = PF::cashOutIn(CashOutStatus::Requested, $user, $account, 300);
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $first, 'release'));
+
+    expect($requested->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and(collect($this->gateway->payouts)->pluck('cash_out_id')->sort()->values()->all())->toBe([$first->id, $second->id, $requested->id])
+        ->and(collect(payoutLogsOf('payout_release'))->pluck('subject_id')->sort()->values()->all())->toBe([$first->id, $second->id, $requested->id]);
+    $log = collect(payoutLogsOf('payout_release'))->firstWhere('subject_id', $requested->id);
+    expect($log->before)->toBe(['status' => 'requested'])
+        ->and($log->after)->toBe(['status' => 'requested']);
+
+    app()->call([new ProcessCashOut($requested->fresh()), 'handle']);
+    expect(collect($this->gateway->payouts)->where('cash_out_id', $requested->id))->toHaveCount(1);
+    PF::assertLedgerClean();
+});
+
 it('rolls back a dormant release when it fails after a log write: holds and the mark stay', function () {
     [$user, $first] = dormantHolds();
     $before = payoutState();
