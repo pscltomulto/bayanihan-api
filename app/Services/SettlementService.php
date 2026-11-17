@@ -32,6 +32,9 @@ class SettlementService
 
     public const AMOUNT_DIFFERS = 'amount_differs';
 
+    /** Our paid row has no provider ref to match; its ref is the row's ulid. */
+    public const NO_REF = 'no_ref';
+
     public function __construct(private readonly PaymentGatewayManager $gateways) {}
 
     /**
@@ -56,6 +59,7 @@ class SettlementService
         $theirs = $this->gateways->for($provider)->settlementReport($start)->lines;
 
         $ours = [];
+        $noRef = [];
 
         CashIn::query()
             ->where('paid_at', '>=', $start->utc())
@@ -63,10 +67,13 @@ class SettlementService
             ->where('provider', $provider)
             ->where('status', CashInStatus::Paid)
             ->orderBy('id')
-            ->get(['id', 'provider_ref', 'amount_charged_centavos'])
-            ->filter(fn (CashIn $cashIn) => $cashIn->provider_ref !== null)
-            ->each(function (CashIn $cashIn) use (&$ours): void {
-                $ours['cash_in:'.$cashIn->provider_ref] = $cashIn->amount_charged_centavos;
+            ->get(['id', 'ulid', 'provider_ref', 'amount_charged_centavos'])
+            ->each(function (CashIn $cashIn) use (&$ours, &$noRef): void {
+                if ($cashIn->provider_ref === null) {
+                    $noRef[] = ['ref' => $cashIn->ulid, 'kind' => 'cash_in', 'problem' => self::NO_REF, 'ours' => $cashIn->amount_charged_centavos, 'theirs' => null];
+                } else {
+                    $ours['cash_in:'.$cashIn->provider_ref] = $cashIn->amount_charged_centavos;
+                }
             });
 
         CashOut::query()
@@ -75,10 +82,13 @@ class SettlementService
             ->where('provider', $provider)
             ->where('status', CashOutStatus::Paid)
             ->orderBy('id')
-            ->get(['id', 'provider_ref', 'net_amount'])
-            ->filter(fn (CashOut $cashOut) => $cashOut->provider_ref !== null)
-            ->each(function (CashOut $cashOut) use (&$ours): void {
-                $ours['payout:'.$cashOut->provider_ref] = $cashOut->net_amount * 100;
+            ->get(['id', 'ulid', 'provider_ref', 'net_amount'])
+            ->each(function (CashOut $cashOut) use (&$ours, &$noRef): void {
+                if ($cashOut->provider_ref === null) {
+                    $noRef[] = ['ref' => $cashOut->ulid, 'kind' => 'payout', 'problem' => self::NO_REF, 'ours' => $cashOut->net_amount * 100, 'theirs' => null];
+                } else {
+                    $ours['payout:'.$cashOut->provider_ref] = $cashOut->net_amount * 100;
+                }
             });
 
         $provided = [];
@@ -92,10 +102,11 @@ class SettlementService
 
         foreach (SettlementLine::KINDS as $kind) {
             $sum = fn (array $amounts) => array_sum(array_filter($amounts, fn (string $key) => str_starts_with($key, $kind.':'), ARRAY_FILTER_USE_KEY));
-            $totals[$kind] = ['ours' => (int) $sum($ours), 'theirs' => (int) $sum($provided)];
+            $unmatched = array_sum(array_column(array_filter($noRef, fn (array $row) => $row['kind'] === $kind), 'ours'));
+            $totals[$kind] = ['ours' => (int) $sum($ours) + $unmatched, 'theirs' => (int) $sum($provided)];
         }
 
-        $mismatches = [];
+        $mismatches = $noRef;
 
         foreach (array_unique([...array_keys($ours), ...array_keys($provided)]) as $key) {
             [$kind, $ref] = explode(':', $key, 2);

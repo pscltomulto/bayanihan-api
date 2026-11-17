@@ -35,6 +35,7 @@ const problemLabel = {
     missing_on_provider: "Missing on the provider's report",
     missing_on_ours: 'Missing on our side',
     amount_differs: 'Amount differs',
+    no_ref: 'Paid on our side with no provider ref (our id shown)',
 };
 const mismatchColumns = [
     { key: 'kind', label: 'Kind' },

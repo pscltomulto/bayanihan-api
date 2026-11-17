@@ -41,6 +41,7 @@ class SettlementMismatch extends Mailable
                 'missing_on_provider' => 'missing on the provider\'s report',
                 'missing_on_ours' => 'missing on our side',
                 'amount_differs' => 'amount differs',
+                'no_ref' => 'paid on our side with no provider ref (our id shown)',
             ],
         ]);
     }

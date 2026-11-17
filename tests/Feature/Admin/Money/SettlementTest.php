@@ -199,6 +199,28 @@ it('reports an amount that differs', function () {
         ->and($props['totals']['cash_in'])->toBe(['ours' => $cashIn->amount_charged_centavos, 'theirs' => $cashIn->amount_charged_centavos - 100]);
 });
 
+it('reports our paid rows without a provider ref as no_ref by ulid, counts them in our totals and mails them (fix round 1, J5)', function () {
+    $matched = settledCashIn(settleInDay());
+    $this->travelTo(settleInDay());
+    $cashIn = CashIn::factory()->create(['user_id' => PF::tierOne()->id, 'points' => 300, 'amount_charged_centavos' => 30750, 'provider' => PaymentProvider::Fake, 'status' => 'paid', 'paid_at' => now(), 'provider_ref' => null]);
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $cashOut = PF::cashOutIn(CashOutStatus::Paid, $user, $account, 1000, ['provider_ref' => null, 'paid_at' => now()]);
+    settleReport(settleLine($matched));
+
+    $props = settleProps();
+
+    expect($props['mismatches'])->toBe([
+        ['ref' => $cashIn->ulid, 'kind' => 'cash_in', 'problem' => 'no_ref', 'ours' => 30750, 'theirs' => null],
+        ['ref' => $cashOut->ulid, 'kind' => 'payout', 'problem' => 'no_ref', 'ours' => $cashOut->net_amount * 100, 'theirs' => null],
+    ])
+        ->and($props['totals']['cash_in'])->toBe(['ours' => $matched->amount_charged_centavos + 30750, 'theirs' => $matched->amount_charged_centavos])
+        ->and($props['totals']['payout'])->toBe(['ours' => $cashOut->net_amount * 100, 'theirs' => 0]);
+
+    settleRun();
+    $body = settleMails()->first()->render();
+    expect($body)->toContain($cashIn->ulid)->toContain($cashOut->ulid)->toContain('no provider ref');
+});
+
 it('splits our side at 00:00 Manila (16:00 UTC)', function () {
     $late = settledCashIn(Carbon::parse('2026-11-16 15:59:59', 'UTC'));
     $next = settledCashIn(Carbon::parse('2026-11-16 16:00:00', 'UTC'));
