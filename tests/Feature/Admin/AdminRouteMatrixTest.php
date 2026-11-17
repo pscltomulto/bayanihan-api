@@ -228,6 +228,13 @@ function matrixWorld9b(): array
     [$user, $account] = PF::tierTwoWithAccount(5000);
     $failed = fn () => PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now()->subMinutes(30), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
 
+    // The stuck payout's one unapplied event, so a reprocess has something to reopen (and logs it).
+    DB::table('payment_webhooks')->insert([
+        'provider' => 'fake', 'event_id' => 'evt_matrix_stuck', 'event_type' => 'payout.paid', 'signature_valid' => true,
+        'payload' => json_encode(['id' => 'evt_matrix_stuck', 'type' => 'payout.paid', 'created' => now()->getTimestamp(), 'data' => ['ref' => 'rec_po_matrix_stuck', 'amount_centavos' => 1]]),
+        'event_ref' => 'rec_po_matrix_stuck', 'processed_at' => now(), 'error' => 'unknown_ref', 'attempts' => 10, 'created_at' => now(),
+    ]);
+
     return $world + [
         'retryable' => $failed(),
         'refundable' => $failed(),
