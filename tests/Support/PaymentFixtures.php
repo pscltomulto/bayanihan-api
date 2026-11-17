@@ -433,7 +433,7 @@ final class PaymentFixtures
     public static function bucketsOf(string $group, User $user): array
     {
         return LedgerEntry::query()->where('group_ulid', $group)->where('wallet_user_id', $user->id)
-            ->selectRaw('bucket, SUM(amount) AS total')->groupBy('bucket')->pluck('total', 'bucket')
+            ->selectRaw('bucket, SUM(amount) AS total')->groupBy('bucket')->orderBy('bucket')->pluck('total', 'bucket')
             ->map(fn ($total) => (int) $total)->all();
     }
 
