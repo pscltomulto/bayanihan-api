@@ -354,18 +354,20 @@ class FraudService
 
     private function setFrozen(AdminUser $staff, User $user, bool $frozen, string $reason, ?string $flagUlid): User
     {
-        return DB::transaction(function () use ($staff, $user, $frozen, $reason, $flagUlid): User {
+        [$user, $send] = DB::transaction(function () use ($staff, $user, $frozen, $reason, $flagUlid): array {
             $this->gate->authorize($staff, AdminAbility::FraudManage);
             $this->gate->assertNotSelf($staff, $user);
             $user = User::withTrashed()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             $flag = $frozen ? $this->actionFlag($staff, $user, $flagUlid) : null;
             $counts = [];
+            $released = collect();
             $resends = collect();
 
             // Lock order exception (0009 b): the cash-outs to release or resume are locked before the wallet.
             if (! $frozen) {
-                $counts['cash_outs_released'] = $this->cashOuts->releaseHeld($user, CashOutService::HELD_FROZEN);
+                $released = $this->cashOuts->releaseHeld($user, CashOutService::HELD_FROZEN);
+                $counts['cash_outs_released'] = $released->count();
                 $resends = CashOut::query()
                     ->where('user_id', $user->id)
                     ->where('status', CashOutStatus::Processing)
@@ -378,17 +380,17 @@ class FraudService
 
             $this->wallets->setCashOutFrozen($user, $frozen, $staff, $reason);
 
-            foreach ($resends as $cashOut) {
-                ProcessCashOut::dispatch($cashOut);
-            }
-
             $this->logger->write($staff, $frozen ? AdminAction::CashOutFreeze : AdminAction::CashOutUnfreeze, $user, $reason,
                 ['cash_out_frozen' => ! $frozen],
                 ['cash_out_frozen' => $frozen] + $counts + ($flag === null ? [] : ['fraud_flag' => $flag->ulid]),
             );
 
-            return $user;
+            return [$user, [...$released->all(), ...$resends->all()]];
         }, 3);
+
+        $this->cashOuts->dispatch($send);
+
+        return $user;
     }
 
     /**

@@ -29,6 +29,7 @@ use App\Support\LegalName;
 use App\Support\Settings;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -216,10 +217,12 @@ class CashOutService
 
     /**
      * Back to requested, the user's cash-outs held for $heldReason, inside the
-     * caller's transaction and before it locks the wallet; their payouts are
-     * queued after commit. Returns how many were released.
+     * caller's transaction and before it locks the wallet. The caller queues
+     * the returned cash-outs after its transaction returns.
+     *
+     * @return Collection<int, CashOut>
      */
-    public function releaseHeld(User $user, string $heldReason): int
+    public function releaseHeld(User $user, string $heldReason): Collection
     {
         $held = CashOut::query()
             ->where('user_id', $user->id)
@@ -231,10 +234,26 @@ class CashOutService
 
         foreach ($held as $cashOut) {
             $cashOut->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
-            ProcessCashOut::dispatch($cashOut);
         }
 
-        return $held->count();
+        return $held;
+    }
+
+    /**
+     * Queues payouts after the transaction that released them returned; a
+     * lost dispatch is picked up by DispatchRequestedCashOuts (or staff).
+     *
+     * @param  iterable<CashOut>  $cashOuts
+     */
+    public function dispatch(iterable $cashOuts): void
+    {
+        foreach ($cashOuts as $cashOut) {
+            try {
+                ProcessCashOut::dispatch($cashOut);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
     }
 
     /**

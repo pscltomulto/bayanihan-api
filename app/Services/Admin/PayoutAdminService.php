@@ -12,7 +12,6 @@ use App\Exceptions\Domain\CashOutFrozen;
 use App\Exceptions\Domain\CashOutNotRefundableYet;
 use App\Exceptions\Domain\CashOutNotRetryable;
 use App\Exceptions\Domain\InvalidTransition;
-use App\Jobs\ProcessCashOut;
 use App\Jobs\ProcessPaymentWebhook;
 use App\Models\AdminUser;
 use App\Models\CashOut;
@@ -122,7 +121,7 @@ class PayoutAdminService
             return $cashOut;
         }, 3);
 
-        $this->send([$cashOut]);
+        $this->cashOuts->dispatch([$cashOut]);
 
         return $cashOut;
     }
@@ -197,7 +196,7 @@ class PayoutAdminService
             return $targets;
         }, 3);
 
-        $this->send($released->all());
+        $this->cashOuts->dispatch($released);
 
         return $released->firstWhere('id', $cashOut->id) ?? $cashOut;
     }
@@ -347,20 +346,5 @@ class PayoutAdminService
             ->where('event_type', 'like', 'payout.%')
             ->where(fn (Builder $query) => $query->whereNull('processed_at')->orWhereNotNull('error'))
             ->orderBy('id');
-    }
-
-    /**
-     * @param  list<CashOut>  $cashOuts
-     */
-    private function send(array $cashOuts): void
-    {
-        foreach ($cashOuts as $cashOut) {
-            try {
-                ProcessCashOut::dispatch($cashOut);
-            } catch (Throwable $e) {
-                // Committed as requested (or a resend): DispatchRequestedCashOuts or staff send it later.
-                report($e);
-            }
-        }
     }
 }

@@ -793,6 +793,48 @@ it('rolls back the flag with the refund when the refund fails (CR-L1)', function
         ->and($cashOut->fresh()->status)->toBe(CashOutStatus::Held);
 });
 
+it('queues the payouts an unfreeze releases or resumes only after it commits (CR-L3)', function () {
+    [$user, $account] = payoutUser();
+    $held = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'frozen']);
+    $resend = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 500, ['outcome_unknown' => true, 'attempted_at' => now()->subHours(2)]);
+    WF::freezeCashOut($user);
+    Queue::fake();
+    AF::failAfterLog();
+
+    AF::post($this->admin, "/admin/users/{$user->ulid}/cash-out-unfreeze", ['reason' => 'Cleared after a call'], '/admin/fraud-flags')->assertStatus(500);
+
+    Queue::assertNotPushed(ProcessCashOut::class);
+    expect($held->fresh()->status)->toBe(CashOutStatus::Held)
+        ->and(WF::wallet($user)->cash_out_frozen)->toBeTrue();
+});
+
+it('queues the released and resumed payouts once after an unfreeze commits (CR-L3)', function () {
+    [$user, $account] = payoutUser();
+    $held = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'frozen']);
+    $resend = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 500, ['outcome_unknown' => true, 'attempted_at' => now()->subHours(2)]);
+    WF::freezeCashOut($user);
+    Queue::fake();
+
+    AF::assertFlashSuccess(AF::post($this->admin, "/admin/users/{$user->ulid}/cash-out-unfreeze", ['reason' => 'Cleared after a call'], '/admin/fraud-flags'));
+
+    Queue::assertPushed(ProcessCashOut::class, 2);
+    Queue::assertPushed(ProcessCashOut::class, fn (ProcessCashOut $job) => $job->cashOut->id === $held->id);
+    Queue::assertPushed(ProcessCashOut::class, fn (ProcessCashOut $job) => $job->cashOut->id === $resend->id);
+});
+
+it('queues the payouts a reinstatement releases only after it commits (CR-L3)', function () {
+    [$user, $account] = payoutUser();
+    $held = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'suspended']);
+    $user->forceFill(['status' => 'suspended', 'suspended_reason' => 'Reported for no-shows'])->save();
+    Queue::fake();
+    AF::failAfterLog();
+
+    AF::post($this->admin, "/admin/users/{$user->ulid}/reinstate", ['reason' => 'Appeal accepted'], "/admin/users/{$user->ulid}")->assertStatus(500);
+
+    Queue::assertNotPushed(ProcessCashOut::class);
+    expect($held->fresh()->status)->toBe(CashOutStatus::Held);
+});
+
 // --- who may act ------------------------------------------------------------------------
 
 it('refuses a moderator every payout action with 403, writing nothing (:dataset)', function (string $action) {

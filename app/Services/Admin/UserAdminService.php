@@ -123,7 +123,7 @@ class UserAdminService
      */
     public function reinstate(AdminUser $staff, User $user, string $reason): User
     {
-        return DB::transaction(function () use ($staff, $user, $reason): User {
+        [$user, $released] = DB::transaction(function () use ($staff, $user, $reason): array {
             $user = $this->lockUser($staff, AdminAbility::UsersSuspend, $user);
 
             if ($user->status !== UserStatus::Suspended) {
@@ -134,11 +134,15 @@ class UserAdminService
             $released = $this->cashOuts->releaseHeld($user, CashOutService::HELD_SUSPENDED);
             $this->logger->write($staff, AdminAction::UserReinstate, $user, $reason,
                 ['status' => UserStatus::Suspended->value],
-                ['status' => UserStatus::Active->value, 'cash_outs_released' => $released],
+                ['status' => UserStatus::Active->value, 'cash_outs_released' => $released->count()],
             );
 
-            return $user;
+            return [$user, $released];
         }, 3);
+
+        $this->cashOuts->dispatch($released);
+
+        return $user;
     }
 
     /**
