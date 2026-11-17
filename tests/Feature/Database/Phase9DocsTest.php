@@ -155,3 +155,31 @@ it('documents the 9b kinds, actions, held reasons and ability in database.md', f
         ->and(phase9Section($doc, '### `admin_logs`'))->toContain('payout_release')->toContain('payout_reprocess')->toContain('payout_retry')
         ->and($doc)->toContain('payouts.manage');
 });
+
+/*
+| 9b fix round 1 (J11): decision 0009 records the round's decisions, database.md
+| the new error code and details.source, BUILD_PLAN the real-driver refund check.
+*/
+
+it('records the 9b fix round 1 decisions in decision 0009', function () {
+    $section = phase9Section(phase9Doc('docs/decisions/0009-phase-9-payments.md'), '## 9b fix round 1');
+
+    foreach (['provider_ref', 'unknown_ref', 'CASH_OUT_NOT_REFUNDABLE_YET', 'REFUND_AFTER_MINUTES', 'no_ref', 'source', 'REVIEW_HOLDS', 'task_payout'] as $word) {
+        expect($section)->toContain($word);
+    }
+
+    foreach (['N1', 'N2', 'D1', 'D2', 'D4'] as $decision) {
+        expect($section)->toMatch('/\b'.$decision.'\b/');
+    }
+});
+
+it('documents the refund wait and the fast cash-out flag source in database.md', function () {
+    $doc = phase9Doc('docs/database.md');
+
+    expect(phase9Section($doc, '### `cash_outs`'))->toContain('CASH_OUT_NOT_REFUNDABLE_YET');
+    expect($doc)->toMatch('/"source"/')->toContain('`sweep`');
+});
+
+it('asks for the provider\'s payout status before refunding a failed payout once a real driver exists', function () {
+    expect(phase9Section(phase9Doc('docs/BUILD_PLAN.md'), '## Phase 9'))->toMatch('/before any real driver.{0,200}payout status/is');
+});
