@@ -13,6 +13,7 @@ use Tests\Support\AdminFixtures as AF;
 use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\RecordingGateway;
 use Tests\Support\TaskFixtures as T;
+use Tests\Support\WalletFixtures as WF;
 use Tests\Support\WorkFixtures as W;
 
 /*
@@ -71,12 +72,24 @@ function onlyCashOut(User $user): CashOut
     return CashOut::query()->where('user_id', $user->id)->sole();
 }
 
-function workerCompletedAt(User $worker, int|float $hoursAgo): void
+/**
+ * A task of $points completed by $worker $hoursAgo hours ago and released to
+ * them through WalletService (net $points minus the task fee).
+ */
+function workerCompletedAt(User $worker, int|float $hoursAgo, int $points = 1100): void
 {
-    T::task(T::poster(0), [
+    $now = now()->toImmutable();
+    test()->travelTo($now->subMinutes((int) round($hoursAgo * 60)));
+    $poster = T::poster(0);
+    WF::fund($poster, $points);
+    $task = T::task($poster, [
         'status' => TaskStatus::Completed, 'worker_id' => $worker->id, 'applications_open' => false,
-        'completed_at' => now()->subMinutes((int) round($hoursAgo * 60)), 'completed_by' => 'poster',
+        'points' => $points, 'fee' => max(intdiv($points * 5, 100), 10),
+        'completed_at' => now(), 'completed_by' => 'poster',
     ]);
+    WF::service()->lockForTask($task);
+    WF::service()->releaseToWorker($task);
+    test()->travelTo($now);
 }
 
 // --- the rule at the request ------------------------------------------------------------
