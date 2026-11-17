@@ -46,6 +46,8 @@ beforeEach(function () {
     $this->dispute = R::disputeRow($this->task, ['status' => 'open', 'statement_worker' => 'Natapos ko po ang lahat ng hiniling.']);
     $this->task = $this->task->fresh();
     $this->staff = AF::staff('admin');
+    // Rulings need a recent password confirmation since 9b (decision 0009 Q10).
+    AF::confirmPassword();
 });
 
 function disputedTask(User $poster, User $worker, int $points = 500): Task

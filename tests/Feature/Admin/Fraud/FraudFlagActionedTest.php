@@ -22,6 +22,8 @@ use Tests\Support\WalletFixtures as WF;
 
 beforeEach(function () {
     R::boot();
+    // The freeze needs a recent password confirmation since 9b (decision 0009 Q10).
+    AF::confirmPassword();
     $this->admin = AF::staff('admin');
     $this->ana = T::poster(500);
     $this->ben = T::poster(500);

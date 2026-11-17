@@ -7,6 +7,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\TaskFixtures as T;
 use Tests\Support\TrustFixtures as R;
+use Tests\Support\WorkFixtures as W;
 
 /*
 | Fix round 1 (8b) E5: staff, settings and adjustment writes need a password
@@ -14,6 +15,9 @@ use Tests\Support\TrustFixtures as R;
 | default). Without one the request is sent to the confirm-password page and
 | nothing is written; within the window it runs; once the window has passed
 | it is sent back to confirm.
+|
+| Phase 9b (decision 0009 Q10, #18): the cash-out freeze and dispute rulings
+| need the same step-up.
 */
 
 const STEP_UP_CONFIRM_URL = '/admin/user/confirm-password';
@@ -26,6 +30,9 @@ beforeEach(function () {
     AF::staff('admin');
     $user = T::poster(3000);
     $this->user = $user;
+    $this->freezable = T::poster(0);
+    [$poster, $worker] = R::pair();
+    $this->dispute = R::disputeRow(W::proofSubmitted($poster, $worker), ['status' => 'open', 'statement_worker' => 'Tapos na po.']);
     $this->request = DB::table('adjustment_requests')->where('id', DB::table('adjustment_requests')->insertGetId([
         'ulid' => strtolower((string) Str::ulid()), 'user_id' => $user->id, 'amount' => -1500, 'reason' => 'Duplicate cash-in',
         'requested_by' => AF::staff('admin')->id, 'status' => 'pending', 'idempotency_key' => 'step-up-1',
@@ -51,6 +58,9 @@ function stepUpRoutes(): array
         'adjustment create' => ['POST', fn () => '/admin/adjustments', fn ($t) => ['user' => $t->user->ulid, 'amount' => -100, 'reason' => $r, 'idempotency_key' => 'step-up-create']],
         'adjustment approve' => ['POST', fn ($t) => "/admin/adjustments/{$t->request->ulid}/approve", []],
         'adjustment reject' => ['POST', fn ($t) => "/admin/adjustments/{$t->request->ulid}/reject", ['reason' => $r]],
+        // Q10 (decision 0009, 9b task 12): the freeze and dispute rulings join the step-up.
+        'cash-out freeze' => ['POST', fn ($t) => "/admin/users/{$t->freezable->ulid}/cash-out-freeze", ['reason' => $r]],
+        'dispute resolve' => ['POST', fn ($t) => "/admin/disputes/{$t->dispute->ulid}/resolve", ['outcome' => 'refund_poster', 'note' => 'Walang patunay na natapos ang trabaho.']],
     ];
 }
 
@@ -63,7 +73,8 @@ function stepUpHit(AdminUser $staff, string $route): TestResponse
 
 function stepUpState(): array
 {
-    return AF::stateWith('admin_users', 'settings', 'adjustment_requests', 'ledger_entries');
+    return AF::stateWith('admin_users', 'settings', 'adjustment_requests', 'ledger_entries')
+        + ['frozen' => DB::table('wallets')->orderBy('user_id')->pluck('cash_out_frozen', 'user_id')->all()];
 }
 
 dataset('step-up routes', fn () => array_keys(stepUpRoutes()));
