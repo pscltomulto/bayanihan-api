@@ -277,6 +277,61 @@ it('writes nothing when the page is opened', function () {
     expect(AF::stateWith('cash_ins', 'cash_outs', 'payment_webhooks', 'ledger_entries'))->toBe($before);
 });
 
+it('refuses today or a later day with a validation error (CR-L6)', function (string $day) {
+    $this->travelTo(Carbon::parse('2026-11-17 01:00:00', 'UTC'));
+    $gateway = settleReport();
+
+    AF::get($this->admin, "/admin/settlements?day={$day}")->assertSessionHasErrors('day');
+
+    expect($gateway->reportDays)->toBe([]);
+})->with(['today in Manila' => '2026-11-17', 'tomorrow' => '2026-11-18']);
+
+it('accepts yesterday in Manila as the latest day (CR-L6)', function () {
+    $gateway = settleReport();
+
+    expect(settleProps('2026-11-16')['day'])->toBe('2026-11-16')
+        ->and($gateway->reportDays)->toBe(['2026-11-16']);
+});
+
+it('reuses a day\'s comparison for 10 minutes (CR-L6)', function () {
+    $gateway = settleReport();
+    settleProps();
+    settleProps();
+
+    expect($gateway->reportDays)->toBe([SETTLE_DAY]);
+
+    $this->travelTo(Carbon::parse('2026-11-17 01:11:00', 'UTC'));
+    AF::get($this->admin, '/admin/settlements?day='.SETTLE_DAY)->assertOk();
+
+    expect($gateway->reportDays)->toBe([SETTLE_DAY, SETTLE_DAY]);
+});
+
+it('throttles the settlements page at 30 a minute per staff member (Sec-L1)', function () {
+    settleReport();
+    $this->travelTo(Carbon::parse('2026-11-17 01:00:00', 'UTC'));
+
+    foreach (range(1, 30) as $i) {
+        AF::get($this->admin, '/admin/settlements?day='.SETTLE_DAY)->assertOk();
+    }
+
+    AF::get($this->admin, '/admin/settlements?day='.SETTLE_DAY)->assertStatus(429);
+    AF::get($this->owner, '/admin/settlements?day='.SETTLE_DAY)->assertOk();
+});
+
+it('labels every webhook problem code on the settlements and cash-ins pages (CR-L4)', function () {
+    $settlements = (string) file_get_contents(resource_path('js/Pages/Admin/Settlements/Index.vue'));
+    $cashIns = (string) file_get_contents(resource_path('js/Pages/Admin/CashIns/Index.vue'));
+
+    foreach (['amount_mismatch', 'unexpected_status', 'failed_after_paid', 'unknown_ref', 'paid_after_refund', 'processing_error'] as $code) {
+        expect($settlements)->toMatch("/\\b{$code}:/");
+    }
+    expect($settlements)->toContain('amount does not match the payout')
+        ->toContain('amount does not match the cash-in');
+    foreach (['amount_mismatch', 'unknown_ref', 'processing_error'] as $code) {
+        expect($cashIns)->toMatch("/\\b{$code}:/");
+    }
+});
+
 // --- the fake's report ------------------------------------------------------------------
 
 it('builds the fake report from that Manila day\'s verified paid events only', function () {
@@ -294,6 +349,27 @@ it('builds the fake report from that Manila day\'s verified paid events only', f
             [$inDay->provider_ref, 'cash_in', $inDay->amount_charged_centavos],
             [$payout->provider_ref, 'payout', $payout->net_amount * 100],
         ])->sortBy(0)->values()->all());
+});
+
+it('drops a line named in settlement_overrides from the fake report (CR-L8)', function () {
+    $cashIn = settledCashIn(settleInDay());
+    config(['bayanihan.payments.fake.settlement_overrides' => [$cashIn->provider_ref => null]]);
+
+    expect(settleProps()['mismatches'])->toBe([[
+        'ref' => $cashIn->provider_ref, 'kind' => 'cash_in', 'problem' => 'missing_on_provider', 'ours' => $cashIn->amount_charged_centavos, 'theirs' => null,
+    ]]);
+});
+
+it('keeps the day\'s paid events in the fake report, from just after midnight to one that reached us hours late (CR-L8)', function () {
+    $early = settledCashIn(Carbon::parse('2026-11-15 16:30:00', 'UTC'));
+    $this->travelTo(Carbon::parse('2026-11-16 18:00:00', 'UTC'));
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $cashOut = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['provider_ref' => 'rec_po_late_delivery', 'outcome_unknown' => false, 'attempted_at' => now()]);
+    PF::event('payout.paid', ['ref' => 'rec_po_late_delivery', 'amount_centavos' => $cashOut->net_amount * 100], created: Carbon::parse('2026-11-16 15:30:00', 'UTC')->getTimestamp())[0]->assertOk();
+
+    $lines = app(FakeGateway::class)->settlementReport(CarbonImmutable::parse(SETTLE_DAY, 'Asia/Manila')->startOfDay())->lines;
+
+    expect(collect($lines)->map(fn (SettlementLine $line) => [$line->ref, $line->kind])->all())->toBe([[$early->provider_ref, 'cash_in'], ['rec_po_late_delivery', 'payout']]);
 });
 
 // --- the daily check and its mail -------------------------------------------------------

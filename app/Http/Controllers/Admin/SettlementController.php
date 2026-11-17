@@ -6,19 +6,24 @@ use App\Enums\PaymentProvider;
 use App\Http\Controllers\Controller;
 use App\Services\SettlementService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class SettlementController extends Controller
 {
+    private const CACHE_MINUTES = 10;
+
     public function index(Request $request, SettlementService $settlements): Response
     {
-        $request->validate(['day' => ['nullable', 'date_format:Y-m-d']]);
+        $request->validate(['day' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.SettlementService::day()->format('Y-m-d')]]);
 
         $day = SettlementService::day($request->filled('day') ? $request->string('day')->toString() : null);
         $provider = PaymentProvider::tryFrom((string) config('bayanihan.payments.driver'));
         $live = (bool) config('bayanihan.payments_live');
-        $comparison = $live && $provider !== null ? $settlements->compare($provider, $day) : null;
+        $comparison = $live && $provider !== null
+            ? Cache::remember("admin:settlements:{$provider->value}:{$day->format('Y-m-d')}", now()->addMinutes(self::CACHE_MINUTES), fn () => $settlements->compare($provider, $day))
+            : null;
 
         return Inertia::render('Admin/Settlements/Index', [
             'day' => $day->format('Y-m-d'),

@@ -152,7 +152,8 @@ class FakeGateway implements PaymentGateway
             ->where('signature_valid', true)
             ->whereIn('event_type', ['checkout.paid', 'payout.paid'])
             ->where('event_id', 'not like', PaymentWebhookService::INVALID_PREFIX.'%')
-            ->whereBetween('created_at', [$start->subSeconds(self::TOLERANCE_SECONDS), $end->addSeconds(self::TOLERANCE_SECONDS)])
+            // A wide receipt window (columns are UTC): the event time below decides the day.
+            ->whereBetween('created_at', [$start->subDay()->utc(), $end->addDay()->utc()])
             ->orderBy('id')
             ->each(function (PaymentWebhook $webhook) use ($start, $end, $overrides, &$lines): void {
                 $event = $this->parseWebhook((string) json_encode($webhook->payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));

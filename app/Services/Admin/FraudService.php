@@ -184,7 +184,6 @@ class FraudService
         $created = 0;
 
         CashOut::query()
-            ->whereIn('status', CashOutStatus::cases())
             ->where('created_at', '>=', now()->subHours(self::SWEEP_HOURS))
             ->orderBy('id')
             ->each(function (CashOut $cashOut) use (&$created): void {

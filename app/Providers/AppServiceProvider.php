@@ -240,6 +240,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('admin-id-images', fn (Request $request) => Limit::perMinute(30)->by('admin-id-images:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('admin-work-photos', fn (Request $request) => Limit::perMinute(60)->by('admin-work-photos:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('admin-user-pages', fn (Request $request) => Limit::perMinute(60)->by('admin-user-pages:'.$request->user('admin')?->getAuthIdentifier()));
+        RateLimiter::for('admin-settlements', fn (Request $request) => Limit::perMinute(30)->by('admin-settlements:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
 
         foreach (AdminAbility::cases() as $ability) {

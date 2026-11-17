@@ -128,7 +128,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::get('ledger', [LedgerController::class, 'index'])->name('ledger.index');
                     Route::get('cash-ins', [CashInController::class, 'index'])->name('cash-ins.index');
                     Route::get('cash-outs', [CashOutController::class, 'index'])->name('cash-outs.index');
-                    Route::get('settlements', [SettlementController::class, 'index'])->name('settlements.index');
+                    Route::get('settlements', [SettlementController::class, 'index'])->middleware('throttle:admin-settlements')->name('settlements.index');
 
                     Route::middleware('can:admin.payouts.manage')->prefix('cash-outs')->name('cash-outs.')->group(function () use ($stepUp) {
                         Route::post('{cash_out}/retry', [CashOutController::class, 'retry'])->middleware($stepUp)->name('retry');

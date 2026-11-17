@@ -36,8 +36,9 @@ const columns = [
 
 const statusTone = { pending: 'amber', paid: 'green', failed: 'red', expired: 'grey' };
 const errorLabel = {
-    amount_mismatch: 'amount mismatch',
-    processing_error: 'processing error',
+    amount_mismatch: 'amount does not match the cash-in',
+    unknown_ref: 'no cash-in with this ref',
+    processing_error: 'gave up after repeated errors',
 };
 const centavos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 const subtitle = computed(() => `Read-only · newest first · ${props.cash_ins.data.length}${props.cash_ins.next ? '+' : ''} shown`);

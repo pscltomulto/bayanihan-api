@@ -52,12 +52,13 @@ const webhookColumns = [
     { key: 'attempts', label: 'Attempts' },
 ];
 const errorLabel = {
-    amount_mismatch: 'amount does not match the cash-in',
-    unknown_ref: 'no cash-out with this ref',
-    paid_after_refund: 'paid after we refunded',
-    failed_after_paid: 'failed after it was paid',
-    provider_mismatch: 'ref belongs to another provider',
-    processing_error: 'gave up after repeated errors',
+    amount_mismatch: (row) => (row.event_type.startsWith('payout.') ? 'amount does not match the payout' : 'amount does not match the cash-in'),
+    unexpected_status: () => 'arrived when the record could not take it',
+    failed_after_paid: () => 'failed after it was paid',
+    unknown_ref: (row) => (row.event_type.startsWith('payout.') ? 'no cash-out with this ref' : 'no cash-in with this ref'),
+    paid_after_refund: () => 'paid after we refunded',
+    provider_mismatch: () => 'ref belongs to another provider',
+    processing_error: () => 'gave up after repeated errors',
 };
 
 const clean = computed(() => props.mismatches.length === 0 && props.webhook_problems.length === 0);
@@ -116,7 +117,7 @@ const subtitle = computed(() => `${props.day} (Manila)${props.provider ? ` · ${
             <DataTable :columns="webhookColumns" :rows="webhook_problems" empty="No problem events.">
                 <template #created_at="{ row }"><ManilaTime :value="row.created_at" /></template>
                 <template #event_ref="{ row }"><span class="font-mono text-xs break-all">{{ row.event_ref ?? '—' }}</span></template>
-                <template #error="{ row }"><Badge tone="amber">{{ errorLabel[row.error] ?? row.error }}</Badge></template>
+                <template #error="{ row }"><Badge tone="amber">{{ errorLabel[row.error]?.(row) ?? row.error }}</Badge></template>
                 <template #attempts="{ row }"><span class="tabular-nums">{{ row.attempts }}</span></template>
             </DataTable>
         </section>
