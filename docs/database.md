@@ -49,7 +49,7 @@ One row per app user. Private columns (phone, legal name, birth date) are hidden
 | `suspended_reason` | VARCHAR(255) | Yes | Shown to the user |
 | `last_active_at` | TIMESTAMP | Yes | |
 | `reverify_required_at` | TIMESTAMP | Yes | Set when an account idle for 90 days or more that holds points or is tier 2 comes back; it must re-verify its ID before its first cash-out (decision 0003 #4, Phase 9) |
-| `dormant_review_required_at` | TIMESTAMP | Yes | Set when a stamped account's first ID check (no identity on file to compare) is approved — a dormant account (owner decision O6). While set, the payout claim holds each requested cash-out as `held_reason = dormant_review`; cleared only when staff release or refund that cash-out (9b console) |
+| `dormant_review_required_at` | TIMESTAMP | Yes | Set when a stamped account's first ID check (no identity on file to compare) is approved — a dormant account (owner decision O6). While set, the payout claim holds each requested cash-out as `held_reason = dormant_review`; cleared only when staff release or refund one of them, which acts on all the user's `dormant_review` cash-outs in the same transaction (O9) |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
 Indexes: `barangay_id`; `status`.
@@ -206,9 +206,9 @@ Indexes: UNIQUE (`user_id`, `request_key`); (`user_id`, `created_at`) for the da
 | `net_amount` | INT UNSIGNED | | points − fee, in pesos |
 | `provider` | VARCHAR(16) | | `paymongo`, `xendit`, `fake`; the provider configured at request time. Every send and resend goes through it, and only its payout events apply |
 | `provider_ref` | VARCHAR(100) UNIQUE | Yes | Disbursement id |
-| `status` | VARCHAR(32) | | `requested`, `held`, `processing`, `paid`, `failed`, `reversed`; `held` = stopped by a frozen wallet or a fraud review (the API shows it as `processing`) |
+| `status` | VARCHAR(32) | | `requested`, `held`, `processing`, `paid`, `failed`, `reversed`; `held` = not sent until staff, an unfreeze or a reinstatement release it (see `held_reason`; the API shows it as `processing`) |
 | `failure_reason` | VARCHAR(255) | Yes | |
-| `retry_count` | TINYINT UNSIGNED | | Staff retries |
+| `retry_count` | TINYINT UNSIGNED | | Staff retries of a definite failure, at most `limits.payout_max_retries`; a resend after an unknown outcome does not count |
 | `paid_at` | TIMESTAMP | Yes | |
 | `request_key` | VARCHAR(64) ascii_bin | Yes | The request's `Idempotency-Key`; UNIQUE with `user_id`, compared byte for byte |
 | `attempt` | TINYINT UNSIGNED | | Default 0; the provider key's suffix (`payout:{ulid}:{attempt}`), changed only after a definite failure |
@@ -216,7 +216,7 @@ Indexes: UNIQUE (`user_id`, `request_key`); (`user_id`, `created_at`) for the da
 | `outcome_unknown` | BOOLEAN | | Default false; set by the claim that moves the cash-out to `processing` and cleared only by a result, so it means the last attempt's result is unknown: it may only be resent with the same key (once `attempted_at` is older than the payout job's 45-second timeout), never refunded |
 | `gave_up_at` | TIMESTAMP | Yes | Set when the payout job gave up on a `processing` cash-out (its tries ran out); cleared by the next claim. `CashOut::stuckPayouts()` lists these at once, apart from payouts only waiting out a backoff |
 | `failed_at` | TIMESTAMP | Yes | Definite failure; starts the auto-refund timer |
-| `held_reason` | VARCHAR(32) | Yes | `frozen`, `suspended` (the user was suspended, closed or deleted when the payout was claimed; released on reinstatement), `provider_unavailable` (the cash-out's stored provider cannot be used in this environment or has no driver; staff refund it, 9b), `dormant_review` (the user is marked `dormant_review_required_at`; only staff release or refund it, 9b — never an unfreeze or reinstatement), `fraud_review` |
+| `held_reason` | VARCHAR(32) | Yes | `frozen`, `suspended` (the user was suspended, closed or deleted when the payout was claimed; released on reinstatement), `provider_unavailable` (the cash-out's stored provider cannot be used in this environment or has no driver; staff release or refund it), `dormant_review` (the user is marked `dormant_review_required_at`; only staff release or refund it — never an unfreeze or reinstatement), `fraud_review` (a cash-in paid within `fraud.fast_cash_out_hours` before the request with no task worked since; clearing its `fast_cash_out` flag releases it, a freeze keeps it for a refund). Staff refund any hold; they release only `provider_unavailable` and `dormant_review` |
 | `reversed_at` | TIMESTAMP | Yes | Refunded |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
@@ -604,12 +604,14 @@ Insert-only, like the ledger.
 | `id` | BIGINT UNSIGNED PK | | |
 | `admin_user_id` | FK → admin_users | | |
 | `role` | VARCHAR(16) | | Role at the time |
-| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry`, `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `fraud_action` (an open flag marked actioned for a user already frozen or suspended), `moderation_word_change`, `category_change`, `barangay_change`, `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `staff_reactivate`, `staff_link`, `staff_unlink`, `staff_password_reset` (the owner set a new temporary password; the password is never logged), `staff_password_change` (a staff member replaced their own password; the password is never logged), `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat, a reported chat message, or a task page showing the exact pin) |
+| `action` | VARCHAR(32) | | `verify_approve`, `verify_reject`, `dispute_resolve`, `report_dismiss`, `task_hide`, `task_restore`, `user_warn`, `user_suspend`, `user_reinstate`, `user_note`, `refund`, `adjustment`, `payout_retry` (a failed payout sent again, or an unknown outcome resent with the same key), `cash_out_freeze`, `setting_change`, `role_change`, `task_approve` (held task approved), `task_remove` (open task cancelled and refunded, `admin_removed`), `user_tier_reset` (tier 2 → 1), `cash_out_unfreeze`, `adjustment_request`, `adjustment_approve`, `adjustment_reject`, `fraud_clear`, `fraud_action` (an open flag marked actioned for a user already frozen or suspended), `moderation_word_change`, `category_change`, `barangay_change`, `payout_refund` (a failed or held cash-out refunded, `amount` = points), `payout_release` (a `provider_unavailable` or `dormant_review` hold sent), `payout_reprocess` (a stuck payout's provider events processed again), `staff_create`, `staff_deactivate`, `staff_two_factor_reset`, `staff_reactivate`, `staff_link`, `staff_unlink`, `staff_password_reset` (the owner set a new temporary password; the password is never logged), `staff_password_change` (a staff member replaced their own password; the password is never logged), `sensitive_view` (staff opened an ID review or one of its images, a dispute, a dispute or task photo, a task chat, a reported chat message, or a task page showing the exact pin) |
 | `subject_type` / `subject_id` | VARCHAR / BIGINT | | What was acted on |
 | `before` / `after` | JSON | Yes | Changed fields only |
 | `amount` | INT | Yes | Money actions |
 | `reason` | VARCHAR(500) | | Required |
 | `approved_by` | FK → admin_users | Yes | The second staff member who approved an adjustment over `limits.adjustment_approval_over` (the log's `admin_user_id` is then the requester) |
+
+The payout actions (`payout_retry`, `payout_refund`, `payout_release`, `payout_reprocess`) need the `payouts.manage` ability (owner and admin) and are logged on the cash-out (`subject_type = cash_out`).
 | `ip` | VARCHAR(45) | | Request address, or `cli`; never sent to the console pages |
 | `created_at` | TIMESTAMP | | |
 
@@ -660,19 +662,19 @@ Index: (`status`, `created_at`).
 
 ### `fraud_flags`
 
-Patterns raised by the daily `DetectFraud` job (02:00 Manila) for staff review (Phase 8b, decision 0008 Q19). The pair-trading rule: two users who completed at least `fraud.pair_tasks` tasks with each other, either one posting, within the last `fraud.pair_days` days. The fast cash-in → cash-out rule (`fast_cash_out`) ships with Phase 9. Reviewed by owners and admins through `App\Services\Admin\FraudService`; the job writes no admin log.
+Patterns raised for staff review (Phase 8b, decision 0008 Q19; decision 0009 Q7, Q14). The pair-trading rule (daily `DetectFraud` job, 02:00 Manila): two users who completed at least `fraud.pair_tasks` tasks with each other, either one posting, within the last `fraud.pair_days` days. The fast cash-in → cash-out rule (`fast_cash_out`): checked at the cash-out request — a cash-in paid within `fraud.fast_cash_out_hours` before it and no task completed as worker since holds the cash-out (`fraud_review`) — and swept by the daily job for cash-outs the request let through (detection only). The adjustment-split rule (`adjustment_split`, daily job, detection only): adjustments to one user that ran without a second approval, by two or more staff, summing over `limits.adjustment_approval_over` within 24 hours. Reviewed by owners and admins through `App\Services\Admin\FraudService`; the rules write no admin log.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id` / `ulid` | PK / CHAR(26) UNIQUE | | |
-| `kind` | VARCHAR(32) | | `pair_trading`, `fast_cash_out` (Phase 9) |
-| `user_id` | FK → users | | For `pair_trading`, the lower user id of the pair |
-| `other_user_id` | FK → users | Yes | The other user of the pair |
-| `details` | JSON | | `{"task_ulids":[…],"count":3}`: the completed tasks found in the window |
+| `kind` | VARCHAR(32) | | `pair_trading`, `fast_cash_out`, `adjustment_split` |
+| `user_id` | FK → users | | For `pair_trading`, the lower user id of the pair; else the user who cashed out or was adjusted |
+| `other_user_id` | FK → users | Yes | The other user of the pair; null for the other kinds |
+| `details` | JSON | | `pair_trading`: `{"task_ulids":[…],"count":3}`, the completed tasks found in the window. `fast_cash_out`: `{"cash_out_ulid","cash_in_ulids":[…],"hours","points"}`. `adjustment_split`: `{"admin_user_ids":[…],"total","log_ids":[…],"hours":24}` |
 | `status` | VARCHAR(32) | | `open`, `cleared` (staff found nothing wrong, log `fraud_clear`), `actioned` (a cash-out freeze or a suspension was taken from the flag, or staff marked it actioned for a user already frozen or suspended, log `fraud_action`) |
 | `reviewed_by` | FK → admin_users | Yes | |
 | `reviewed_at` | TIMESTAMP | Yes | |
-| `dedupe_key` | VARCHAR(100) | | `pair_trading:{user_id}:{other_user_id}`, the pair. A reviewed (cleared or actioned) pair is flagged again once it completes another `fraud.pair_tasks` tasks together after the last flag's `reviewed_at`, within `fraud.pair_days` (owner decision O4) |
+| `dedupe_key` | VARCHAR(100) | | `pair_trading:{user_id}:{other_user_id}`, the pair. A reviewed (cleared or actioned) pair is flagged again once it completes another `fraud.pair_tasks` tasks together after the last flag's `reviewed_at`, within `fraud.pair_days` (owner decision O4). `fast_cash_out:{cash_out id}`: one flag per cash-out ever. `adjustment_split:{user_id}:{first admin_logs id}`; a window sharing a log with an earlier flag is not flagged again |
 | `open_key` | VARCHAR(100) UNIQUE, generated | Yes | `dedupe_key` while `status` is `open`, else null (virtual): at most one open flag per pair, so a rerun or two overlapping runs add no second one |
 | `created_at` / `updated_at` | TIMESTAMP | | Open flags have a 48-hour review target |
 
