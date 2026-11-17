@@ -99,6 +99,9 @@ return [
     | (golden rule 11); it is refused outside local, testing and staging. The
     | fake refuses to sign or verify webhooks with an empty secret.
     | fee_percent_tenths is the fake checkout's fee: 25 = 2.5 %.
+    | settlement_overrides rehearses a settlement mismatch on staging: a ref
+    | mapped to null drops it from the fake's report, to an int changes its
+    | amount (centavos).
     |
     */
 
@@ -107,6 +110,7 @@ return [
         'fake' => [
             'webhook_secret' => env('FAKE_GATEWAY_WEBHOOK_SECRET', ''),
             'fee_percent_tenths' => 25,
+            'settlement_overrides' => [],
         ],
     ],
 

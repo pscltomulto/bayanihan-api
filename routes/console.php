@@ -2,6 +2,7 @@
 
 use App\Jobs\AlertOverdueDisputes;
 use App\Jobs\AutoReleaseTasks;
+use App\Jobs\CheckSettlements;
 use App\Jobs\DetectFraud;
 use App\Jobs\DispatchRequestedCashOuts;
 use App\Jobs\ExpireCashIns;
@@ -34,6 +35,7 @@ Schedule::job(new HideTaskLocations)->dailyAt('03:00')->timezone((string) config
 Schedule::job(new PurgeApplicationPhotos)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new PurgeChatImages)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new PruneNotifications)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
+Schedule::job(new CheckSettlements)->dailyAt('07:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new DetectFraud)->dailyAt('02:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new AlertOverdueDisputes)->hourly()->withoutOverlapping()->onOneServer();
 Schedule::job(new ExpireCashIns)->everyFiveMinutes()->withoutOverlapping()->onOneServer();

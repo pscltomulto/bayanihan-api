@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\LedgerController;
 use App\Http\Controllers\Admin\ModerationWordController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SettingController;
+use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\TaskChatController;
 use App\Http\Controllers\Admin\TaskController;
@@ -127,6 +128,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::get('ledger', [LedgerController::class, 'index'])->name('ledger.index');
                     Route::get('cash-ins', [CashInController::class, 'index'])->name('cash-ins.index');
                     Route::get('cash-outs', [CashOutController::class, 'index'])->name('cash-outs.index');
+                    Route::get('settlements', [SettlementController::class, 'index'])->name('settlements.index');
 
                     Route::middleware('can:admin.payouts.manage')->prefix('cash-outs')->name('cash-outs.')->group(function () use ($stepUp) {
                         Route::post('{cash_out}/retry', [CashOutController::class, 'retry'])->middleware($stepUp)->name('retry');

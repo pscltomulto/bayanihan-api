@@ -6,6 +6,7 @@ use App\Exceptions\Domain\InvalidPayload;
 use App\Exceptions\Domain\PaymentProviderUnavailable;
 use App\Models\CashIn;
 use App\Models\CashOut;
+use Carbon\CarbonImmutable;
 
 /**
  * The only way the app talks to a payment provider (golden rule 11: only
@@ -45,4 +46,12 @@ interface PaymentGateway
      * The same key twice must never pay twice.
      */
     public function sendPayout(CashOut $cashOut, string $idempotencyKey): PayoutResult;
+
+    /**
+     * What the provider settled in the Manila day starting at $day (decision
+     * 0009 Q12): real drivers call the provider's report API or parse its file.
+     *
+     * @throws PaymentProviderUnavailable
+     */
+    public function settlementReport(CarbonImmutable $day): SettlementReport;
 }

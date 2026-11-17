@@ -7,6 +7,8 @@ use App\Exceptions\Domain\InvalidPayload;
 use App\Jobs\SendFakeWebhook;
 use App\Models\CashIn;
 use App\Models\CashOut;
+use App\Models\PaymentWebhook;
+use App\Services\PaymentWebhookService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\URL;
@@ -19,7 +21,10 @@ use LogicException;
  * the app's own webhook route, so a cash-in is credited on the same path a
  * real provider will use. Payout outcome by the account number's last four
  * digits: 0000 definite failure, 1111 unknown (timeout), 2222 accepted then
- * payout.failed, anything else accepted then payout.paid.
+ * payout.failed, anything else accepted then payout.paid. Its settlement
+ * report is the paid events it sent, as the app received and verified them;
+ * bayanihan.payments.fake.settlement_overrides (ref => null drops the line,
+ * ref => centavos changes its amount) rehearses a mismatch on staging.
  */
 class FakeGateway implements PaymentGateway
 {
@@ -131,6 +136,42 @@ class FakeGateway implements PaymentGateway
         }
 
         return $result;
+    }
+
+    public function settlementReport(CarbonImmutable $day): SettlementReport
+    {
+        $this->secret();
+
+        $start = $day->startOfDay();
+        $end = $start->addDay();
+        $overrides = (array) config('bayanihan.payments.fake.settlement_overrides', []);
+        $lines = [];
+
+        PaymentWebhook::query()
+            ->where('provider', PaymentProvider::Fake)
+            ->where('signature_valid', true)
+            ->whereIn('event_type', ['checkout.paid', 'payout.paid'])
+            ->where('event_id', 'not like', PaymentWebhookService::INVALID_PREFIX.'%')
+            ->whereBetween('created_at', [$start->subSeconds(self::TOLERANCE_SECONDS), $end->addSeconds(self::TOLERANCE_SECONDS)])
+            ->orderBy('id')
+            ->each(function (PaymentWebhook $webhook) use ($start, $end, $overrides, &$lines): void {
+                $event = $this->parseWebhook((string) json_encode($webhook->payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+                $kind = $event->type === 'checkout.paid' ? 'cash_in' : 'payout';
+
+                if ($event->ref === null || $event->amountCentavos === null || $event->occurredAt->lt($start) || $event->occurredAt->gte($end) || isset($lines[$kind.':'.$event->ref])) {
+                    return;
+                }
+
+                $gross = array_key_exists($event->ref, $overrides) ? $overrides[$event->ref] : $event->amountCentavos;
+
+                if (! is_int($gross)) {
+                    return;
+                }
+
+                $lines[$kind.':'.$event->ref] = new SettlementLine($event->ref, $kind, $gross, 0, $gross, $event->occurredAt);
+            });
+
+        return new SettlementReport(array_values($lines));
     }
 
     /**
