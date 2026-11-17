@@ -68,7 +68,7 @@ it('keeps "Payments not live" with zero cash cards when not live', function () {
 it('renders the fake badge on the dashboard, cash pages and settlements', function () {
     foreach (['Dashboard.vue', 'CashIns/Index.vue', 'CashOuts/Index.vue', 'Settlements/Index.vue'] as $file) {
         $page = (string) @file_get_contents(resource_path("js/Pages/Admin/{$file}"));
-        expect($page)->toContain('FAKE PROVIDER — test money', $file);
+        expect(str_contains($page, 'FAKE PROVIDER — test money'))->toBeTrue("{$file} has no fake provider badge");
     }
 });
 
