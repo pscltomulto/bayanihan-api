@@ -1,0 +1,292 @@
+<?php
+
+use App\Enums\CashOutStatus;
+use App\Enums\TaskStatus;
+use App\Jobs\DetectFraud;
+use App\Models\CashIn;
+use App\Models\CashOut;
+use App\Models\FraudFlag;
+use App\Models\PayoutAccount;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\AdminFixtures as AF;
+use Tests\Support\PaymentFixtures as PF;
+use Tests\Support\RecordingGateway;
+use Tests\Support\TaskFixtures as T;
+use Tests\Support\WorkFixtures as W;
+
+/*
+| Plan task 13, owner decision Q7 (decision 0009), D2: the fast cash-in →
+| cash-out rule, checked when the cash-out is requested.
+|
+| Contract assumed:
+|   FraudService::checkFastCashOut(User, CashOut): ?FraudFlag, called inside
+|   CashOutService::request after the debit (same transaction): the user has a
+|   cash-in paid within fraud.fast_cash_out_hours (24) before the request and
+|   completed no task as worker (tasks.worker_id, status completed,
+|   completed_at) since that cash-in →
+|     one open fraud_flags row: kind fast_cash_out, user_id = the user,
+|       other_user_id null, details {cash_out_ulid, cash_in_ulids, hours, points},
+|       dedupe_key "fast_cash_out:{cash_out id}";
+|     the cash-out held with held_reason fraud_review
+|       (CashOutService::HELD_FRAUD_REVIEW); the job never sends it.
+|   The user's API shows it as processing; nothing says review or fraud.
+|   FraudService::clear on a fast_cash_out flag releases its cash-out (held →
+|   requested, queued after commit; lock order: cash-out, then flag).
+|   A freeze taken from the flag keeps the cash-out held; staff may refund it.
+|   DetectFraud also flags cash-outs the request-time check missed (a window
+|   the owner widened later): detection only, the cash-out is left as it is.
+|   The fraud page shows a fast_cash_out flag's cash-in times, the cash-out
+|   amount and its masked account: flags[].cash_out {ulid, points, status,
+|   account_number_masked}, flags[].cash_ins [{ulid, points, paid_at}].
+*/
+
+beforeEach(function () {
+    PF::boot('wallet.cash-outs.store', 'wallet.cash-outs.show');
+    AF::confirmPassword();
+    $this->gateway = RecordingGateway::install();
+});
+
+/**
+ * A tier 2 user with an account past its cooldown, an established balance of
+ * 500, and a fresh cash-in of $points paid $hoursAgo hours ago.
+ *
+ * @return array{0: User, 1: PayoutAccount, 2: CashIn}
+ */
+function fastUser(int|float $hoursAgo, int $points = 1000): array
+{
+    [$user, $account] = PF::tierTwoWithAccount(500);
+    $cashIn = PF::fundHoursAgo($user, $points, $hoursAgo);
+
+    return [$user->fresh(), $account, $cashIn];
+}
+
+function fastFlags(): array
+{
+    return FraudFlag::query()->where('kind', 'fast_cash_out')->orderBy('id')->get()->all();
+}
+
+function onlyCashOut(User $user): CashOut
+{
+    return CashOut::query()->where('user_id', $user->id)->sole();
+}
+
+function workerCompletedAt(User $worker, int|float $hoursAgo): void
+{
+    T::task(T::poster(0), [
+        'status' => TaskStatus::Completed, 'worker_id' => $worker->id, 'applications_open' => false,
+        'completed_at' => now()->subMinutes((int) round($hoursAgo * 60)), 'completed_by' => 'poster',
+    ]);
+}
+
+// --- the rule at the request ------------------------------------------------------------
+
+it('holds a cash-out requested 23 hours after a paid cash-in and opens one fast_cash_out flag', function () {
+    [$user, $account, $cashIn] = fastUser(23);
+
+    PF::cashOut($user, 1000, $account)->assertCreated()->assertJsonPath('data.status', 'processing');
+
+    $cashOut = onlyCashOut($user);
+    $flags = fastFlags();
+    expect($cashOut->status)->toBe(CashOutStatus::Held)
+        ->and($cashOut->held_reason)->toBe('fraud_review')
+        ->and($this->gateway->payouts)->toBe([])
+        ->and($flags)->toHaveCount(1)
+        ->and($flags[0]->status->value)->toBe('open')
+        ->and($flags[0]->user_id)->toBe($user->id)
+        ->and($flags[0]->other_user_id)->toBeNull()
+        ->and($flags[0]->dedupe_key)->toBe("fast_cash_out:{$cashOut->id}")
+        ->and($flags[0]->details)->toHaveKeys(['cash_out_ulid', 'cash_in_ulids', 'hours', 'points'])
+        ->and($flags[0]->details['cash_out_ulid'])->toBe($cashOut->ulid)
+        ->and($flags[0]->details['cash_in_ulids'])->toBe([$cashIn->ulid])
+        ->and($flags[0]->details['points'])->toBe(1000)
+        ->and(PF::balances($user))->toBe(['available' => 500, 'locked' => 0, 'pending_cash_out' => 1000]);
+    PF::assertLedgerClean();
+});
+
+it('does not hold a cash-out requested 25 hours after the cash-in', function () {
+    [$user, $account] = fastUser(25);
+
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    expect(onlyCashOut($user)->status)->not->toBe(CashOutStatus::Held)
+        ->and($this->gateway->payouts)->toHaveCount(1)
+        ->and(fastFlags())->toBe([]);
+});
+
+it('does not hold the cash-out of a user who completed a task as worker since the cash-in', function () {
+    [$user, $account] = fastUser(10);
+    workerCompletedAt($user, 3);
+
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    expect(onlyCashOut($user)->status)->not->toBe(CashOutStatus::Held)
+        ->and(fastFlags())->toBe([]);
+});
+
+it('still holds it when the only task completed as worker came before the cash-in', function () {
+    [$user, $account] = fastUser(10);
+    workerCompletedAt($user, 12);
+
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    expect(onlyCashOut($user)->status)->toBe(CashOutStatus::Held)
+        ->and(fastFlags())->toHaveCount(1);
+});
+
+it('reads the window from fraud.fast_cash_out_hours', function () {
+    W::setSetting('fraud', 'fast_cash_out_hours', 48);
+    [$user, $account] = fastUser(30);
+
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    expect(onlyCashOut($user)->status)->toBe(CashOutStatus::Held);
+});
+
+it('shows the held cash-out as processing on the user\'s API, never as held or under review', function () {
+    [$user, $account] = fastUser(2);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    expect(onlyCashOut($user)->status)->toBe(CashOutStatus::Held);
+
+    $shown = PF::showCashOut($user, onlyCashOut($user))->assertOk();
+
+    expect($shown->json('data.status'))->toBe('processing')
+        ->and(strtolower((string) $shown->getContent()))->not->toContain('review')->not->toContain('fraud')->not->toContain('held');
+});
+
+it('answers a replay with the same cash-out and keeps one flag', function () {
+    [$user, $account] = fastUser(2);
+    PF::cashOut($user, 1000, $account, 'fast-replay-1')->assertCreated();
+
+    PF::cashOut($user, 1000, $account, 'fast-replay-1')->assertOk();
+
+    expect(CashOut::query()->where('user_id', $user->id)->count())->toBe(1)
+        ->and(fastFlags())->toHaveCount(1)
+        ->and($this->gateway->payouts)->toBe([]);
+});
+
+it('rolls back the cash-out and its debit when the request fails after the flag insert', function () {
+    [$user, $account] = fastUser(2);
+    $before = PF::state();
+    PF::failAfterSql('/^\s*insert\s+into\s+`?fraud_flags`?/');
+
+    PF::cashOut($user, 1000, $account)->assertStatus(500);
+
+    expect(PF::state())->toBe($before)
+        ->and(fastFlags())->toBe([])
+        ->and(PF::balances($user)['available'])->toBe(1500);
+    PF::assertLedgerClean();
+});
+
+// --- staff review -----------------------------------------------------------------------
+
+it('releases and pays the held cash-out when staff clear the flag', function () {
+    [$user, $account] = fastUser(2);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    $flag = fastFlags()[0];
+    $this->gateway->willAnswer(RecordingGateway::paid('rec_po_fast_cleared'));
+    $admin = AF::staff('admin');
+
+    AF::assertFlashSuccess(AF::post($admin, "/admin/fraud-flags/{$flag->ulid}/clear", ['reason' => 'Cashed in for a cancelled task'], '/admin/fraud-flags'));
+
+    $cashOut = onlyCashOut($user);
+    expect($flag->fresh()->status->value)->toBe('cleared')
+        ->and($cashOut->status)->toBe(CashOutStatus::Paid)
+        ->and($cashOut->held_reason)->toBeNull()
+        ->and($this->gateway->keys())->toBe(["payout:{$cashOut->ulid}:0"])
+        ->and(PF::groupsOfType($cashOut, ['cash_out_fee']))->toHaveCount(1)
+        ->and(AF::writes('fraud_clear'))->toBe(1);
+    PF::assertLedgerClean();
+});
+
+it('keeps the cash-out held when staff freeze from the flag, and refunds it on request', function () {
+    [$user, $account] = fastUser(2);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    $flag = fastFlags()[0];
+    $admin = AF::staff('admin');
+
+    AF::assertFlashSuccess(AF::post($admin, "/admin/users/{$user->ulid}/cash-out-freeze", ['reason' => 'Card used by someone else', 'fraud_flag' => $flag->ulid], '/admin/fraud-flags'));
+
+    $cashOut = onlyCashOut($user);
+    expect($flag->fresh()->status->value)->toBe('actioned')
+        ->and($cashOut->status)->toBe(CashOutStatus::Held)
+        ->and($cashOut->held_reason)->toBe('fraud_review')
+        ->and($this->gateway->payouts)->toBe([]);
+
+    AF::assertFlashSuccess(AF::post($admin, "/admin/cash-outs/{$cashOut->ulid}/refund", ['reason' => 'Refund after the review'], '/admin/cash-outs?status=failed'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Reversed)
+        ->and(PF::balances($user))->toBe(['available' => 1500, 'locked' => 0, 'pending_cash_out' => 0])
+        ->and($this->gateway->payouts)->toBe([]);
+    PF::assertLedgerClean();
+});
+
+it('refuses staff linked to the user to clear the flag, releasing nothing', function () {
+    [$user, $account] = fastUser(2);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    $flag = fastFlags()[0];
+    $linked = AF::staff('admin', linked: $user);
+
+    AF::assertSelfRefused(AF::post($linked, "/admin/fraud-flags/{$flag->ulid}/clear", ['reason' => 'Looks fine'], '/admin/fraud-flags'));
+
+    expect(onlyCashOut($user)->status)->toBe(CashOutStatus::Held)
+        ->and($flag->fresh()->status->value)->toBe('open')
+        ->and($this->gateway->payouts)->toBe([]);
+});
+
+it('shows the cash-in times, the cash-out amount and the masked account on the fraud page', function () {
+    [$user, $account, $cashIn] = fastUser(2);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    $cashOut = onlyCashOut($user);
+
+    $response = AF::get(AF::staff('admin'), '/admin/fraud-flags');
+    $flag = collect(AF::listOf(AF::props($response), 'flags'))->firstWhere('kind', 'fast_cash_out');
+
+    expect($flag['cash_out'])->toMatchArray(['ulid' => $cashOut->ulid, 'points' => 1000, 'account_number_masked' => PF::mask(PF::NUMBER)])
+        ->and($flag['cash_ins'])->toHaveCount(1)
+        ->and($flag['cash_ins'][0])->toMatchArray(['ulid' => $cashIn->ulid, 'points' => 1000, 'paid_at' => $cashIn->paid_at->utc()->toIso8601ZuluString()])
+        ->and(array_column($flag['users'], 'ulid'))->toBe([$user->ulid]);
+    expect(AF::propsJson($response))->not->toContain(PF::NUMBER)->not->toContain((string) $user->legal_name);
+});
+
+// --- the daily sweep --------------------------------------------------------------------
+
+it('flags a cash-out the request missed after the owner widened the window, leaving the cash-out as it is', function () {
+    W::setSetting('fraud', 'fast_cash_out_hours', 12);
+    [$user, $account] = fastUser(20);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    $cashOut = onlyCashOut($user);
+    $status = $cashOut->status;
+    expect($status)->not->toBe(CashOutStatus::Held)
+        ->and(fastFlags())->toBe([]);
+    W::setSetting('fraud', 'fast_cash_out_hours', 24);
+
+    app()->call([new DetectFraud, 'handle']);
+
+    $flags = fastFlags();
+    expect($flags)->toHaveCount(1)
+        ->and($flags[0]->dedupe_key)->toBe("fast_cash_out:{$cashOut->id}")
+        ->and($flags[0]->details['cash_out_ulid'])->toBe($cashOut->ulid)
+        ->and($cashOut->fresh()->status)->toBe($status)
+        ->and(AF::writes())->toBe(0);
+});
+
+it('adds no second flag for the same cash-out on a rerun', function () {
+    [$user, $account] = fastUser(2);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    app()->call([new DetectFraud, 'handle']);
+    app()->call([new DetectFraud, 'handle']);
+
+    expect(fastFlags())->toHaveCount(1);
+});
+
+it('does not flag a cash-out with no fast cash-in in the sweep', function () {
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    app()->call([new DetectFraud, 'handle']);
+
+    expect(fastFlags())->toBe([])
+        ->and(DB::table('fraud_flags')->count())->toBe(0);
+});
