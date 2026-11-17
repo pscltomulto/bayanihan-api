@@ -97,6 +97,7 @@ class FraudFlagResource extends JsonResource
                 ])
                 ->values()
                 ->all(),
+            'source' => is_string($flag->details['source'] ?? null) ? $flag->details['source'] : null,
             'hours' => isset($flag->details['hours']) ? (int) $flag->details['hours'] : null,
             'total' => isset($flag->details['total']) ? (int) $flag->details['total'] : null,
             'staff_count' => count($flag->details['admin_user_ids'] ?? []),

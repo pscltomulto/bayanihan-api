@@ -104,6 +104,14 @@ it('holds a cash-out requested 23 hours after a paid cash-in and opens one fast_
     PF::assertLedgerClean();
 });
 
+it('records that the flag came from the request (fix round 1, J6)', function () {
+    [$user, $account] = fastUser(2);
+
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    expect(fastFlags()[0]->details['source'])->toBe('request');
+});
+
 it('does not hold a cash-out requested 25 hours after the cash-in', function () {
     [$user, $account] = fastUser(25);
 
@@ -269,6 +277,27 @@ it('flags a cash-out the request missed after the owner widened the window, leav
         ->and($flags[0]->details['cash_out_ulid'])->toBe($cashOut->ulid)
         ->and($cashOut->fresh()->status)->toBe($status)
         ->and(AF::writes())->toBe(0);
+});
+
+it('records a swept flag\'s source and tells staff its payout was not held (fix round 1, J6)', function () {
+    W::setSetting('fraud', 'fast_cash_out_hours', 12);
+    [$user, $account] = fastUser(20);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    W::setSetting('fraud', 'fast_cash_out_hours', 24);
+    app()->call([new DetectFraud, 'handle']);
+    [$heldUser, $heldAccount] = fastUser(2);
+    PF::cashOut($heldUser, 1000, $heldAccount)->assertCreated();
+
+    $flags = collect(AF::listOf(AF::props(AF::get(AF::staff('admin'), '/admin/fraud-flags')), 'flags'))->where('kind', 'fast_cash_out')->keyBy(fn (array $flag) => $flag['users'][0]['ulid']);
+
+    expect(fastFlags()[0]->details['source'])->toBe('sweep')
+        ->and($flags[$user->ulid]['source'])->toBe('sweep')
+        ->and($flags[$user->ulid]['cash_out']['status'])->not->toBe('held')
+        ->and($flags[$heldUser->ulid]['source'])->toBe('request')
+        ->and($flags[$heldUser->ulid]['cash_out']['status'])->toBe('held');
+    expect((string) file_get_contents(resource_path('js/Pages/Admin/FraudFlags/Index.vue')))
+        ->toContain('Detected after the request — payout not held')
+        ->not->toContain('the payout waits for this review');
 });
 
 it('adds no second flag for the same cash-out on a rerun', function () {

@@ -163,7 +163,7 @@ class FraudService
      */
     public function checkFastCashOut(User $user, CashOut $cashOut): ?FraudFlag
     {
-        $flag = $this->flagFastCashOut($user->id, $cashOut, now());
+        $flag = $this->flagFastCashOut($user->id, $cashOut, now(), 'request');
 
         if ($flag !== null) {
             $cashOut->forceFill(['status' => CashOutStatus::Held, 'held_reason' => CashOutService::HELD_FRAUD_REVIEW])->save();
@@ -191,7 +191,7 @@ class FraudService
                 }
 
                 try {
-                    $created += $this->flagFastCashOut($cashOut->user_id, $cashOut, $cashOut->created_at ?? now()) === null ? 0 : 1;
+                    $created += $this->flagFastCashOut($cashOut->user_id, $cashOut, $cashOut->created_at ?? now(), 'sweep') === null ? 0 : 1;
                 } catch (UniqueConstraintViolationException) {
                     return;
                 }
@@ -415,7 +415,7 @@ class FraudService
      * The flag, when a cash-in paid within the window before $at has no task
      * completed by the user as worker after it.
      */
-    private function flagFastCashOut(int $userId, CashOut $cashOut, CarbonInterface $at): ?FraudFlag
+    private function flagFastCashOut(int $userId, CashOut $cashOut, CarbonInterface $at, string $source): ?FraudFlag
     {
         $hours = (int) Settings::get('fraud.fast_cash_out_hours');
         $since = $at->copy()->subHours($hours);
@@ -451,6 +451,7 @@ class FraudService
                 'cash_in_ulids' => $cashIns->pluck('ulid')->all(),
                 'hours' => $hours,
                 'points' => $cashOut->points,
+                'source' => $source,
             ],
             'status' => FraudFlagStatus::Open,
             'dedupe_key' => $this->fastCashOutKey($cashOut),

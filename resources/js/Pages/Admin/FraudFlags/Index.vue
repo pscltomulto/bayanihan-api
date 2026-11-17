@@ -57,7 +57,7 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
 <template>
     <AdminLayout title="Fraud flags" :subtitle="subtitle">
         <p class="mb-4 text-sm text-muted">
-            Pair trading: the same two users completing several tasks with each other in a short time. Fast cash-out: a cash-out soon after a cash-in with no work done in between — the payout waits for this review.
+            Pair trading: the same two users completing several tasks with each other in a short time. Fast cash-out: a cash-out soon after a cash-in with no work done in between — a payout held at the request waits for this review.
             Adjustment split: several staff adjusting one user's points under the approval limit. Clear a flag when it checks out; freeze cash-out, or open the user to suspend them, when it does not.
         </p>
 
@@ -130,7 +130,8 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
                                 </dd>
                             </template>
                         </dl>
-                        <p class="mt-2 text-xs text-muted">Clearing the flag sends a held cash-out. Freezing keeps it held; refund it from the failed-payouts queue.</p>
+                        <p v-if="flag.cash_out && flag.cash_out.status !== 'held'" class="mt-2 text-xs text-muted">Detected after the request — payout not held.</p>
+                        <p v-else class="mt-2 text-xs text-muted">Clearing the flag sends a held cash-out. Freezing keeps it held; refund it from the failed-payouts queue.</p>
                     </section>
 
                     <section v-else-if="flag.kind === 'pair_trading'">
