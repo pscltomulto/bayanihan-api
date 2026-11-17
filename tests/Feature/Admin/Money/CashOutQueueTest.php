@@ -112,6 +112,18 @@ it('offers no refund of a payout that failed less than 30 minutes ago and says w
     expect((string) file_get_contents(resource_path('js/Pages/Admin/CashOuts/Index.vue')))->toContain('refund_available_at');
 });
 
+it('sends failed_at for the queue and keys the same-day target on created_at (CR-L5)', function () {
+    $rows = queueRows();
+    AF::actingAs($this->admin);
+    $props = queueProps('/admin/cash-outs?status=failed');
+
+    expect($props[$rows['failed']->ulid]['failed_at'])->toBe($rows['failed']->failed_at->toIso8601ZuluString())
+        ->and($props[$rows['held frozen']->ulid]['failed_at'])->toBeNull();
+    expect((string) file_get_contents(resource_path('js/Pages/Admin/CashOuts/Index.vue')))
+        ->toContain(':value="row.failed_at"')
+        ->toContain('manilaDay.format(new Date(row.created_at)) < today');
+});
+
 it('reads the retry limit for can_retry from limits.payout_max_retries', function () {
     $rows = queueRows();
     W::setSetting('limits', 'payout_max_retries', 4);

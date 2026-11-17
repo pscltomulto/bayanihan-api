@@ -128,8 +128,8 @@ class PayoutAdminService
     }
 
     /**
-     * A failed or held cash-out → reversed. A dormant_review hold refunds all
-     * the user's dormant_review cash-outs and clears the mark (O6, O9).
+     * A dormant_review hold takes the user's other dormant_review holds and
+     * requested cash-outs with it and clears the mark (O6, O9).
      *
      * @throws AuthorizationException|AdminSelfAction|CashOutNotRefundableYet|InvalidTransition
      */
@@ -149,8 +149,10 @@ class PayoutAdminService
 
             foreach ($this->withDormantSiblings($user, $cashOut) as $target) {
                 $before = ['status' => $target->status->value] + ($target->held_reason === null ? [] : ['held_reason' => $target->held_reason]);
+                $flag = $target->held_reason === CashOutService::HELD_FRAUD_REVIEW ? $this->actionOpenFlag($staff, $target) : null;
                 $this->cashOuts->refund($target);
-                $this->logger->write($staff, AdminAction::PayoutRefund, $target, $reason, $before, ['status' => CashOutStatus::Reversed->value], $target->points);
+                $this->logger->write($staff, AdminAction::PayoutRefund, $target, $reason, $before,
+                    ['status' => CashOutStatus::Reversed->value] + ($flag === null ? [] : ['fraud_flag' => $flag->ulid]), $target->points);
             }
 
             return $cashOut->refresh();
@@ -158,9 +160,9 @@ class PayoutAdminService
     }
 
     /**
-     * A hold staff may lift (provider_unavailable, dormant_review) → requested
-     * and sent. A dormant_review release lifts all the user's dormant_review
-     * holds and clears the mark first, or the claim would hold them again.
+     * A dormant_review release takes the user's other dormant_review holds and
+     * requested cash-outs with it and clears the mark first, or the claim
+     * would hold them again.
      *
      * @throws AuthorizationException|AdminSelfAction|InvalidTransition|CashOutFrozen
      */
@@ -175,11 +177,12 @@ class PayoutAdminService
                 throw new InvalidTransition($cashOut->status->value, 'Only a payout held because the provider was unavailable, for a dormant account review, or for a reviewed fast cash-out can be released.');
             }
 
-            if ($fraudReview) {
-                if ($this->fastCashOutFlagOpen($cashOut, true)) {
-                    throw new InvalidTransition($cashOut->status->value, 'Its fast cash-out flag is still open: clear the flag to send this payout.');
-                }
+            if ($fraudReview && $this->fastCashOutFlagOpen($cashOut, true)) {
+                throw new InvalidTransition($cashOut->status->value, 'Its fast cash-out flag is still open: clear the flag to send this payout.');
+            }
 
+            // A dormant release leaves a frozen wallet to the claim, which holds the payout again as frozen.
+            if ($cashOut->held_reason !== CashOutService::HELD_DORMANT_REVIEW) {
                 $this->wallets->lockForPayout($cashOut);
             }
 
@@ -200,14 +203,13 @@ class PayoutAdminService
     }
 
     /**
-     * Reopens the payout events of a processing cash-out's provider ref that
-     * were never applied (still open, or closed with an error such as an
-     * unknown ref), and processes them after commit. The webhook rows lock
-     * before the cash-out, as when an event is processed.
+     * Reopens the never-applied payout events of the cash-out's current ref
+     * and processes them after commit; returns how many. The webhook rows
+     * lock before the cash-out, as when an event is processed.
      *
      * @throws AuthorizationException|AdminSelfAction|InvalidTransition
      */
-    public function reprocessEvents(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
+    public function reprocessEvents(AdminUser $staff, CashOut $cashOut, string $reason): int
     {
         $this->gate->authorize($staff, AdminAbility::PayoutsManage);
         $this->assertNotSelf($staff, $cashOut);
@@ -221,8 +223,10 @@ class PayoutAdminService
                 throw new InvalidTransition($cashOut->status->value, 'Only a payout the provider accepted and that is still processing has events to reprocess.');
             }
 
-            PaymentWebhook::query()->whereKey($events->modelKeys())->update(['processed_at' => null, 'attempts' => 0]);
-            $this->logger->write($staff, AdminAction::PayoutReprocess, $cashOut, $reason, [], ['provider_ref' => $ref, 'events' => $events->count()]);
+            if ($events->isNotEmpty()) {
+                PaymentWebhook::query()->whereKey($events->modelKeys())->update(['processed_at' => null, 'attempts' => 0]);
+                $this->logger->write($staff, AdminAction::PayoutReprocess, $cashOut, $reason, [], ['provider_ref' => $ref, 'events' => $events->count()]);
+            }
 
             return [$cashOut, $events];
         }, 3);
@@ -236,7 +240,7 @@ class PayoutAdminService
             }
         }
 
-        return $cashOut->refresh();
+        return $events->count();
     }
 
     /**
@@ -297,6 +301,23 @@ class PayoutAdminService
         $query = FraudFlag::query()->where('dedupe_key', FraudFlagKind::FastCashOut->value.':'.$cashOut->id);
 
         return ($lock ? $query->lockForUpdate() : $query)->value('status') === FraudFlagStatus::Open;
+    }
+
+    /**
+     * CR-L1: a refunded fraud_review hold closes its open flag, as a freeze
+     * from the flag would. Locked after the cash-out, as clear() does.
+     */
+    private function actionOpenFlag(AdminUser $staff, CashOut $cashOut): ?FraudFlag
+    {
+        $flag = FraudFlag::query()->where('dedupe_key', FraudFlagKind::FastCashOut->value.':'.$cashOut->id)->lockForUpdate()->first();
+
+        if ($flag?->status !== FraudFlagStatus::Open) {
+            return null;
+        }
+
+        $flag->forceFill(['status' => FraudFlagStatus::Actioned, 'reviewed_by' => $staff->id, 'reviewed_at' => now()])->save();
+
+        return $flag;
     }
 
     private function isResend(CashOut $cashOut): bool

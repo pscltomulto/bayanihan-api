@@ -116,6 +116,16 @@ function payoutLogsOf(string $action): array
     return AF::logs($action)->all();
 }
 
+function payoutFlash(TestResponse $response): ?string
+{
+    $response->assertRedirect();
+    $response->assertSessionHasNoErrors();
+    $flash = AF::props(AF::get(null, (string) $response->headers->get('Location')))['flash'];
+    expect($flash['error'] ?? null)->toBeNull();
+
+    return $flash['success'] ?? null;
+}
+
 // --- retry ------------------------------------------------------------------------------
 
 it('retries a definite failure under the limit: requested, retry_count + 1, one payout_retry log, queued after commit', function () {
@@ -350,12 +360,12 @@ it('reprocessing the retried attempt never reaches the old ref\'s events, and it
     PF::event('payout.paid', ['ref' => 'rec_po_first', 'amount_centavos' => $cashOut->net_amount * 100], 'evt_late_paid')[0]->assertOk();
     expect($cashOut->fresh()->provider_ref)->toBe('rec_po_second');
 
-    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'reprocess-events'));
+    expect(payoutFlash(payoutAction($this->admin, $cashOut, 'reprocess-events')))->toBe('No events to reprocess.');
 
     expect($cashOut->fresh()->status)->toBe(CashOutStatus::Processing)
         ->and(PF::groupsOfType($cashOut, ['cash_out_fee']))->toBe([])
         ->and(PaymentWebhook::query()->where('event_id', 'evt_late_paid')->sole()->error)->toBe(PaymentWebhookService::UNKNOWN_REF)
-        ->and(AF::logs('payout_reprocess')->sole()->after)->toMatchArray(['provider_ref' => 'rec_po_second', 'events' => 0]);
+        ->and(AF::writes('payout_reprocess'))->toBe(0);
 
     PF::payoutEvent($cashOut->fresh())[0]->assertOk();
 
@@ -718,6 +728,69 @@ it('refuses to reprocess events for a cash-out without a provider ref in process
     AF::assertFlashError(payoutAction($this->admin, $cashOut, 'reprocess-events'), 'INVALID_TRANSITION');
 
     expect(payoutState())->toBe($before);
+});
+
+// --- fix round 1, J10 ------------------------------------------------------------------
+
+it('says the payout was queued after a retry (CR-L2)', function () {
+    [, $cashOut] = definitelyFailed();
+    Queue::fake();
+
+    expect(payoutFlash(payoutAction($this->admin, $cashOut, 'retry')))->toBe('Payout queued.');
+});
+
+it('writes no log and says so when there are no events to reprocess (CR-L7)', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => false, 'provider_ref' => 'rec_po_nothing', 'attempted_at' => now()->subHours(4)]);
+    Queue::fake();
+    $before = payoutState();
+
+    expect(payoutFlash(payoutAction($this->admin, $cashOut, 'reprocess-events')))->toBe('No events to reprocess.');
+
+    expect(payoutState())->toBe($before)
+        ->and(AF::writes('payout_reprocess'))->toBe(0);
+});
+
+it('refuses to release a provider_unavailable hold of a frozen wallet with CASH_OUT_FROZEN, writing nothing (verifier low)', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'provider_unavailable']);
+    WF::freezeCashOut($user);
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'release'), 'CASH_OUT_FROZEN');
+
+    expect(payoutState())->toBe($before)
+        ->and($this->gateway->payouts)->toBe([]);
+});
+
+it('marks the open fast cash-out flag actioned when its held payout is refunded (CR-L1)', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'fraud_review']);
+    $flag = PF::fastCashOutFlag($cashOut);
+    $otherFlag = PF::fastCashOutFlag(PF::cashOutIn(CashOutStatus::Held, $user, $account, 500, ['held_reason' => 'fraud_review']));
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'refund'));
+
+    $flag = $flag->fresh();
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Reversed)
+        ->and($flag->status->value)->toBe('actioned')
+        ->and($flag->reviewed_by)->toBe($this->admin->id)
+        ->and($flag->reviewed_at)->not->toBeNull()
+        ->and($otherFlag->fresh()->status->value)->toBe('open');
+    $log = AF::assertLogged($this->admin, 'payout_refund', $cashOut, ['status' => 'held', 'held_reason' => 'fraud_review'], ['status' => 'reversed', 'fraud_flag' => $flag->ulid], 1000);
+    expect($log->reason)->toBe(PAYOUT_REASON);
+});
+
+it('rolls back the flag with the refund when the refund fails (CR-L1)', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'fraud_review']);
+    $flag = PF::fastCashOutFlag($cashOut);
+    AF::failAfterLog();
+
+    payoutAction($this->admin, $cashOut, 'refund')->assertStatus(500);
+
+    expect($flag->fresh()->status->value)->toBe('open')
+        ->and($cashOut->fresh()->status)->toBe(CashOutStatus::Held);
 });
 
 // --- who may act ------------------------------------------------------------------------

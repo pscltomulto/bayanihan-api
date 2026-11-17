@@ -48,8 +48,8 @@ class CashOutController extends Controller
 
         return Inertia::render('Admin/CashOuts/Index', [
             'cash_outs' => [
-                'data' => array_map(function (CashOut $cashOut) use ($staff, $canManage, $payouts): array {
-                    $acts = $canManage && $staff->linked_user_id !== $cashOut->user_id;
+                'data' => array_map(function (CashOut $cashOut) use ($staff, $canManage, $payouts, $gate): array {
+                    $acts = $canManage && $cashOut->user !== null && ! $gate->isSelf($staff, $cashOut->user);
 
                     return [
                         'ulid' => $cashOut->ulid,
@@ -65,6 +65,7 @@ class CashOutController extends Controller
                         'retry_count' => $cashOut->retry_count,
                         'attempted_at' => $cashOut->attempted_at?->toIso8601ZuluString(),
                         'paid_at' => $cashOut->paid_at?->toIso8601ZuluString(),
+                        'failed_at' => $cashOut->status === CashOutStatus::Failed ? $cashOut->failed_at?->toIso8601ZuluString() : null,
                         'created_at' => $cashOut->created_at?->toIso8601ZuluString(),
                         'updated_at' => $cashOut->updated_at?->toIso8601ZuluString(),
                         'can_retry' => $acts && $payouts->canRetry($cashOut),
@@ -88,7 +89,7 @@ class CashOutController extends Controller
     {
         $payouts->retry($this->staff($request), $this->cashOut($cashOut), $request->string('reason')->toString());
 
-        return redirect()->back()->with('flash.success', 'Payout sent again.');
+        return redirect()->back()->with('flash.success', 'Payout queued.');
     }
 
     public function refund(ModerationReasonRequest $request, string $cashOut, PayoutAdminService $payouts): RedirectResponse
@@ -107,9 +108,9 @@ class CashOutController extends Controller
 
     public function reprocessEvents(ModerationReasonRequest $request, string $cashOut, PayoutAdminService $payouts): RedirectResponse
     {
-        $payouts->reprocessEvents($this->staff($request), $this->cashOut($cashOut), $request->string('reason')->toString());
+        $events = $payouts->reprocessEvents($this->staff($request), $this->cashOut($cashOut), $request->string('reason')->toString());
 
-        return redirect()->back()->with('flash.success', 'The provider\'s events for this payout are being processed again.');
+        return redirect()->back()->with('flash.success', $events === 0 ? 'No events to reprocess.' : 'The provider\'s events for this payout are being processed again.');
     }
 
     private function staff(Request $request): AdminUser

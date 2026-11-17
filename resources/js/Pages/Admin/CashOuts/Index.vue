@@ -44,7 +44,7 @@ const heldLabel = {
 };
 const manilaDay = new Intl.DateTimeFormat('en-CA', { timeZone: usePage().props.timezone });
 const today = manilaDay.format(new Date());
-const missedTarget = (row) => ['failed', 'held'].includes(row.status) && manilaDay.format(new Date(row.updated_at ?? row.created_at)) < today;
+const missedTarget = (row) => ['failed', 'held'].includes(row.status) && manilaDay.format(new Date(row.created_at)) < today;
 const unknownOutcome = (row) => row.status === 'processing' && row.outcome_unknown;
 const subtitle = computed(() =>
     failedQueue.value
@@ -152,7 +152,7 @@ function submit(reason) {
             <template #failure="{ row }">
                 <template v-if="row.status === 'failed'">
                     <span class="break-words">{{ row.failure_reason ?? '—' }}</span>
-                    <span class="block text-xs text-muted">{{ row.retry_count }} {{ row.retry_count === 1 ? 'retry' : 'retries' }} · failed <ManilaTime :value="row.updated_at" /></span>
+                    <span class="block text-xs text-muted">{{ row.retry_count }} {{ row.retry_count === 1 ? 'retry' : 'retries' }} · failed <ManilaTime :value="row.failed_at" /></span>
                 </template>
                 <template v-else-if="row.status === 'held'">
                     <span>Held: {{ heldLabel[row.held_reason] ?? row.held_reason }}</span>
