@@ -42,4 +42,6 @@ enum AdminAction: string
     case StaffPasswordReset = 'staff_password_reset';
     case StaffPasswordChange = 'staff_password_change';
     case SensitiveView = 'sensitive_view';
+    case PayoutRelease = 'payout_release';
+    case PayoutReprocess = 'payout_reprocess';
 }

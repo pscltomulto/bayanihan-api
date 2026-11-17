@@ -1,0 +1,285 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Enums\AdminAbility;
+use App\Enums\AdminAction;
+use App\Enums\CashOutStatus;
+use App\Exceptions\Domain\AdminSelfAction;
+use App\Exceptions\Domain\CashOutFrozen;
+use App\Exceptions\Domain\CashOutNotRetryable;
+use App\Exceptions\Domain\InvalidTransition;
+use App\Jobs\ProcessCashOut;
+use App\Jobs\ProcessPaymentWebhook;
+use App\Models\AdminUser;
+use App\Models\CashOut;
+use App\Models\PaymentWebhook;
+use App\Models\User;
+use App\Services\CashOutService;
+use App\Services\WalletService;
+use App\Support\Settings;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Staff payout tools (decision 0009 Q8, Q16, #48, #49). Lock order: the
+ * user row, then the cash-out rows (ascending id after the one acted on),
+ * then the wallet inside WalletService. Payouts and webhook reprocessing are
+ * queued only after the transaction commits.
+ */
+class PayoutAdminService
+{
+    public const RESEND_AFTER_MINUTES = 30;
+
+    public const RELEASABLE = [CashOutService::HELD_PROVIDER_UNAVAILABLE, CashOutService::HELD_DORMANT_REVIEW];
+
+    public function __construct(
+        private readonly AdminGate $gate,
+        private readonly AdminLogger $logger,
+        private readonly WalletService $wallets,
+        private readonly CashOutService $cashOuts,
+    ) {}
+
+    public function canRetry(CashOut $cashOut): bool
+    {
+        return ($cashOut->status === CashOutStatus::Failed && $cashOut->retry_count < (int) Settings::get('limits.payout_max_retries'))
+            || $this->isResend($cashOut);
+    }
+
+    public function canRefund(CashOut $cashOut): bool
+    {
+        return in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true);
+    }
+
+    public function canRelease(CashOut $cashOut): bool
+    {
+        return $cashOut->status === CashOutStatus::Held && in_array($cashOut->held_reason, self::RELEASABLE, true);
+    }
+
+    public function canReprocess(CashOut $cashOut): bool
+    {
+        return $cashOut->status === CashOutStatus::Processing && $cashOut->provider_ref !== null;
+    }
+
+    /**
+     * A definite failure under the retry limit goes back to requested and is
+     * sent with a new key (fail() already moved the attempt); an unknown
+     * outcome left alone for RESEND_AFTER_MINUTES is resent with the same key.
+     *
+     * @throws AuthorizationException|AdminSelfAction|CashOutNotRetryable|CashOutFrozen
+     */
+    public function retry(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
+    {
+        $cashOut = DB::transaction(function () use ($staff, $cashOut, $reason): CashOut {
+            $cashOut = $this->lock($staff, $cashOut)[1];
+
+            if (! $this->canRetry($cashOut)) {
+                throw new CashOutNotRetryable;
+            }
+
+            $this->wallets->lockForPayout($cashOut);
+            $before = $this->attemptState($cashOut);
+
+            if ($cashOut->status === CashOutStatus::Failed) {
+                $cashOut->forceFill(['status' => CashOutStatus::Requested, 'retry_count' => $cashOut->retry_count + 1])->save();
+            }
+
+            $this->logger->write($staff, AdminAction::PayoutRetry, $cashOut, $reason, $before, $this->attemptState($cashOut));
+
+            return $cashOut;
+        }, 3);
+
+        $this->send([$cashOut]);
+
+        return $cashOut;
+    }
+
+    /**
+     * A failed or held cash-out → reversed. A dormant_review hold refunds all
+     * the user's dormant_review cash-outs and clears the mark (O6, O9).
+     *
+     * @throws AuthorizationException|AdminSelfAction|InvalidTransition
+     */
+    public function refund(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
+    {
+        return DB::transaction(function () use ($staff, $cashOut, $reason): CashOut {
+            [$user, $cashOut] = $this->lock($staff, $cashOut);
+
+            if (! $this->canRefund($cashOut)) {
+                throw new InvalidTransition($cashOut->status->value, 'Only a failed or held payout can be refunded.');
+            }
+
+            foreach ($this->withDormantSiblings($user, $cashOut) as $target) {
+                $before = ['status' => $target->status->value] + ($target->held_reason === null ? [] : ['held_reason' => $target->held_reason]);
+                $this->cashOuts->refund($target);
+                $this->logger->write($staff, AdminAction::PayoutRefund, $target, $reason, $before, ['status' => CashOutStatus::Reversed->value], $target->points);
+            }
+
+            return $cashOut->refresh();
+        }, 3);
+    }
+
+    /**
+     * A hold staff may lift (provider_unavailable, dormant_review) → requested
+     * and sent. A dormant_review release lifts all the user's dormant_review
+     * holds and clears the mark first, or the claim would hold them again.
+     *
+     * @throws AuthorizationException|AdminSelfAction|InvalidTransition
+     */
+    public function release(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
+    {
+        $released = DB::transaction(function () use ($staff, $cashOut, $reason): Collection {
+            [$user, $cashOut] = $this->lock($staff, $cashOut);
+
+            if (! $this->canRelease($cashOut)) {
+                throw new InvalidTransition($cashOut->status->value, 'Only a payout held because the provider was unavailable or for a dormant account review can be released.');
+            }
+
+            $targets = $this->withDormantSiblings($user, $cashOut);
+
+            foreach ($targets as $target) {
+                $before = ['status' => $target->status->value, 'held_reason' => $target->held_reason];
+                $target->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
+                $this->logger->write($staff, AdminAction::PayoutRelease, $target, $reason, $before, ['status' => CashOutStatus::Requested->value]);
+            }
+
+            return $targets;
+        }, 3);
+
+        $this->send($released->all());
+
+        return $released->firstWhere('id', $cashOut->id) ?? $cashOut;
+    }
+
+    /**
+     * Reopens the payout events of a processing cash-out's provider ref that
+     * were never applied (still open, or closed with an error such as an
+     * unknown ref), and processes them after commit. The webhook rows lock
+     * before the cash-out, as when an event is processed.
+     *
+     * @throws AuthorizationException|AdminSelfAction|InvalidTransition
+     */
+    public function reprocessEvents(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
+    {
+        $this->gate->authorize($staff, AdminAbility::PayoutsManage);
+        $this->assertNotSelf($staff, $cashOut);
+        $ref = $cashOut->fresh()?->provider_ref;
+
+        [$cashOut, $events] = DB::transaction(function () use ($staff, $cashOut, $reason, $ref): array {
+            $events = $ref === null ? new Collection : $this->unappliedPayoutEvents($cashOut, $ref)->lockForUpdate()->get();
+            $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
+
+            if (! $this->canReprocess($cashOut) || $cashOut->provider_ref !== $ref) {
+                throw new InvalidTransition($cashOut->status->value, 'Only a payout the provider accepted and that is still processing has events to reprocess.');
+            }
+
+            PaymentWebhook::query()->whereKey($events->modelKeys())->update(['processed_at' => null, 'attempts' => 0]);
+            $this->logger->write($staff, AdminAction::PayoutReprocess, $cashOut, $reason, [], ['provider_ref' => $ref, 'events' => $events->count()]);
+
+            return [$cashOut, $events];
+        }, 3);
+
+        foreach ($events as $webhook) {
+            try {
+                ProcessPaymentWebhook::dispatch($webhook);
+            } catch (Throwable $e) {
+                // Reopened and unprocessed: the webhook sweeper picks it up.
+                report($e);
+            }
+        }
+
+        return $cashOut->refresh();
+    }
+
+    /**
+     * @return array{0: User, 1: CashOut}
+     *
+     * @throws AuthorizationException|AdminSelfAction
+     */
+    private function lock(AdminUser $staff, CashOut $cashOut): array
+    {
+        $this->gate->authorize($staff, AdminAbility::PayoutsManage);
+        $user = User::withTrashed()->whereKey($cashOut->user_id)->lockForUpdate()->firstOrFail();
+        $this->gate->assertNotSelf($staff, $user);
+
+        return [$user, CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail()];
+    }
+
+    private function assertNotSelf(AdminUser $staff, CashOut $cashOut): void
+    {
+        $this->gate->assertNotSelf($staff, User::withTrashed()->findOrFail($cashOut->user_id));
+    }
+
+    /**
+     * The cash-out, or for a dormant_review hold every dormant_review hold of
+     * the user, after clearing the user's mark.
+     *
+     * @return Collection<int, CashOut>
+     */
+    private function withDormantSiblings(User $user, CashOut $cashOut): Collection
+    {
+        if ($cashOut->status !== CashOutStatus::Held || $cashOut->held_reason !== CashOutService::HELD_DORMANT_REVIEW) {
+            return new Collection([$cashOut]);
+        }
+
+        $user->forceFill(['dormant_review_required_at' => null])->save();
+
+        $siblings = CashOut::query()
+            ->where('user_id', $user->id)
+            ->where('status', CashOutStatus::Held)
+            ->where('held_reason', CashOutService::HELD_DORMANT_REVIEW)
+            ->whereKeyNot($cashOut->id)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        return (new Collection([$cashOut]))->merge($siblings)->sortBy('id')->values();
+    }
+
+    private function isResend(CashOut $cashOut): bool
+    {
+        return $cashOut->status === CashOutStatus::Processing
+            && $cashOut->outcome_unknown
+            && $cashOut->attempted_at !== null
+            && $cashOut->attempted_at->lte(now()->subMinutes(self::RESEND_AFTER_MINUTES));
+    }
+
+    /**
+     * @return array{status: string, attempt: int, retry_count: int}
+     */
+    private function attemptState(CashOut $cashOut): array
+    {
+        return ['status' => $cashOut->status->value, 'attempt' => $cashOut->attempt, 'retry_count' => $cashOut->retry_count];
+    }
+
+    /**
+     * @return Builder<PaymentWebhook>
+     */
+    private function unappliedPayoutEvents(CashOut $cashOut, string $ref): Builder
+    {
+        return PaymentWebhook::query()
+            ->where('provider', $cashOut->provider)
+            ->where('event_ref', $ref)
+            ->where('event_type', 'like', 'payout.%')
+            ->where(fn (Builder $query) => $query->whereNull('processed_at')->orWhereNotNull('error'))
+            ->orderBy('id');
+    }
+
+    /**
+     * @param  list<CashOut>  $cashOuts
+     */
+    private function send(array $cashOuts): void
+    {
+        foreach ($cashOuts as $cashOut) {
+            try {
+                ProcessCashOut::dispatch($cashOut);
+            } catch (Throwable $e) {
+                // Committed as requested (or a resend): DispatchRequestedCashOuts or staff send it later.
+                report($e);
+            }
+        }
+    }
+}

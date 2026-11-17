@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AdminAbility;
 use App\Enums\VerificationRejectReason;
 use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
@@ -58,12 +59,12 @@ class VerificationController extends Controller
         $ownAccount = $gate->isSelf($staff, $latest);
         $pending = ! $ownAccount && $latest->status === VerificationStatus::Pending;
         $showStored = $pending && VerificationService::comparesIdentity($latest, $user);
-        $dormantPoints = $pending && VerificationService::isDormantFirstCheck($latest, $user) ? VerificationService::pointsHeld($user) : null;
+        $dormant = $pending && VerificationService::isDormantFirstCheck($latest, $user);
 
         if (! $ownAccount) {
             $logger->view($staff, $latest, match (true) {
                 $showStored => 'Opened the ID review (re-verification: stored legal name and birth date shown)',
-                $dormantPoints !== null => 'Opened the ID review ('.VerificationService::dormantNote($dormantPoints).')',
+                $dormant => 'Opened the ID review ('.VerificationService::DORMANT_NOTE.')',
                 default => 'Opened the ID review',
             });
         }
@@ -90,7 +91,8 @@ class VerificationController extends Controller
                 'legal_name' => $user->legal_name,
                 'birth_date' => $user->birth_date?->format('Y-m-d'),
             ] : null,
-            'dormant' => $dormantPoints === null ? null : ['points' => $dormantPoints],
+            // Owner decision O7: the amount held is for staff who see money; moderators get the label only.
+            'dormant' => $dormant ? ['points' => $gate->allows($staff, AdminAbility::MoneyView) ? VerificationService::pointsHeld($user) : null] : null,
             'reject_reasons' => array_map(fn (VerificationRejectReason $reason) => $reason->value, VerificationRejectReason::cases()),
         ]);
     }

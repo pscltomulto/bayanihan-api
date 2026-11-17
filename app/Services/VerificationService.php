@@ -43,6 +43,9 @@ use Throwable;
  */
 class VerificationService
 {
+    /** Owner decision O7: moderators read the logs, so no log names the points a dormant account holds. */
+    public const DORMANT_NOTE = 'dormant account, first ID check';
+
     public function __construct(private readonly AdminGate $gate, private readonly AdminLogger $logger) {}
 
     public const DISK = 'private';
@@ -134,13 +137,13 @@ class VerificationService
             $tierBefore = $user->tier;
             $user->forceFill(['legal_name' => $legalName, 'birth_date' => $birth->toDateString(), 'tier' => Tier::IdVerified]);
 
-            $dormantPoints = null;
+            $dormant = false;
 
             if (self::isReverification($verification, $user)) {
                 $user->reverify_required_at = null;
 
                 if (! $compares) {
-                    $dormantPoints = self::pointsHeld($user);
+                    $dormant = true;
                     $user->dormant_review_required_at = now();
                 }
             }
@@ -148,9 +151,9 @@ class VerificationService
             $user->save();
 
             $this->log($admin, AdminAction::VerifyApprove, $verification,
-                $dormantPoints === null ? 'ID approved' : 'ID approved ('.self::dormantNote($dormantPoints).')',
+                $dormant ? 'ID approved ('.self::DORMANT_NOTE.')' : 'ID approved',
                 ['tier' => $tierBefore->value],
-                ['tier' => Tier::IdVerified->value] + ($dormantPoints === null ? [] : ['dormant_review' => true]));
+                ['tier' => Tier::IdVerified->value] + ($dormant ? ['dormant_review' => true] : []));
             $user->notify(new AccountNotice(NotificationKind::VerificationResult, 'ID verified', 'Your ID check was approved. You are now ID verified.'));
         });
     }
@@ -303,11 +306,6 @@ class VerificationService
     public static function pointsHeld(User $user): int
     {
         return (int) Wallet::query()->whereKey($user->id)->value(DB::raw('available + locked + pending_cash_out'));
-    }
-
-    public static function dormantNote(int $points): string
-    {
-        return "dormant account, first ID check, holds {$points} points";
     }
 
     private static function sameIdentity(User $user, string $legalName, CarbonImmutable $birth): bool

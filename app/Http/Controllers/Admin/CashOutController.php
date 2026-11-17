@@ -2,57 +2,121 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AdminAbility;
 use App\Enums\CashOutStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ModerationReasonRequest;
+use App\Models\AdminUser;
 use App\Models\CashOut;
+use App\Services\Admin\AdminGate;
+use App\Services\Admin\PayoutAdminService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Read-only cash-outs, newest first; ?status=failed is the failed-payouts
- * queue, oldest first (same-day target). Retrying a payout ships with
- * Phase 9 (Q18), so can_retry stays false and there is no write route.
- * The payout account number and name never leave the server.
+ * Cash-outs, newest first; ?status=failed is the failed-payouts queue,
+ * oldest first (same-day target): failed, held and stuck processing
+ * payouts. Each row carries what staff may do with it now. The payout
+ * account number and name never leave the server.
  */
 class CashOutController extends Controller
 {
     private const PER_PAGE = 50;
 
-    public function index(Request $request): Response
+    public function index(Request $request, AdminGate $gate, PayoutAdminService $payouts): Response
     {
+        $staff = $this->staff($request);
         $failed = $request->string('status')->toString() === CashOutStatus::Failed->value;
+        $canManage = $gate->allows($staff, AdminAbility::PayoutsManage);
 
         $page = CashOut::query()
             ->with(['user' => fn ($query) => $query->withTrashed()->select(['id', 'ulid', 'display_name'])])
-            ->when($failed, fn (Builder $query) => $query->where('status', CashOutStatus::Failed)->orderBy('created_at')->orderBy('id'))
+            ->when($failed, fn (Builder $query) => $query
+                ->where(fn (Builder $queue) => $queue
+                    ->whereIn('status', [CashOutStatus::Failed, CashOutStatus::Held])
+                    ->orWhereIn('id', CashOut::stuckPayouts()->reorder()->select('id')))
+                ->orderBy('created_at')->orderBy('id'))
             ->when(! $failed, fn (Builder $query) => $query->orderByDesc('id'))
             ->cursorPaginate(self::PER_PAGE)
             ->withQueryString();
 
         return Inertia::render('Admin/CashOuts/Index', [
             'cash_outs' => [
-                'data' => array_map(fn (CashOut $cashOut) => [
-                    'ulid' => $cashOut->ulid,
-                    'user' => $cashOut->user === null ? null : ['ulid' => $cashOut->user->ulid, 'display_name' => $cashOut->user->display_name],
-                    'points' => $cashOut->points,
-                    'fee' => $cashOut->fee,
-                    'net_amount' => $cashOut->net_amount,
-                    'channel' => $cashOut->channel->value,
-                    'status' => $cashOut->status->value,
-                    'failure_reason' => $cashOut->failure_reason,
-                    'retry_count' => $cashOut->retry_count,
-                    'paid_at' => $cashOut->paid_at?->toIso8601ZuluString(),
-                    'created_at' => $cashOut->created_at?->toIso8601ZuluString(),
-                    'updated_at' => $cashOut->updated_at?->toIso8601ZuluString(),
-                ], $page->items()),
+                'data' => array_map(function (CashOut $cashOut) use ($staff, $canManage, $payouts): array {
+                    $acts = $canManage && $staff->linked_user_id !== $cashOut->user_id;
+
+                    return [
+                        'ulid' => $cashOut->ulid,
+                        'user' => $cashOut->user === null ? null : ['ulid' => $cashOut->user->ulid, 'display_name' => $cashOut->user->display_name],
+                        'points' => $cashOut->points,
+                        'fee' => $cashOut->fee,
+                        'net_amount' => $cashOut->net_amount,
+                        'channel' => $cashOut->channel->value,
+                        'status' => $cashOut->status->value,
+                        'held_reason' => $cashOut->held_reason,
+                        'outcome_unknown' => $cashOut->outcome_unknown,
+                        'failure_reason' => $cashOut->failure_reason,
+                        'retry_count' => $cashOut->retry_count,
+                        'attempted_at' => $cashOut->attempted_at?->toIso8601ZuluString(),
+                        'paid_at' => $cashOut->paid_at?->toIso8601ZuluString(),
+                        'created_at' => $cashOut->created_at?->toIso8601ZuluString(),
+                        'updated_at' => $cashOut->updated_at?->toIso8601ZuluString(),
+                        'can_retry' => $acts && $payouts->canRetry($cashOut),
+                        'can_refund' => $acts && $payouts->canRefund($cashOut),
+                        'can_release' => $acts && $payouts->canRelease($cashOut),
+                        'can_reprocess' => $acts && $payouts->canReprocess($cashOut),
+                    ];
+                }, $page->items()),
                 'prev' => $page->previousPageUrl(),
                 'next' => $page->nextPageUrl(),
             ],
             'filter' => $failed ? CashOutStatus::Failed->value : null,
             'payments_live' => (bool) config('bayanihan.payments_live'),
-            'can_retry' => false,
+            'can_manage' => $canManage,
         ]);
+    }
+
+    public function retry(ModerationReasonRequest $request, string $cashOut, PayoutAdminService $payouts): RedirectResponse
+    {
+        $payouts->retry($this->staff($request), $this->cashOut($cashOut), $request->string('reason')->toString());
+
+        return redirect()->back()->with('flash.success', 'Payout sent again.');
+    }
+
+    public function refund(ModerationReasonRequest $request, string $cashOut, PayoutAdminService $payouts): RedirectResponse
+    {
+        $payouts->refund($this->staff($request), $this->cashOut($cashOut), $request->string('reason')->toString());
+
+        return redirect()->back()->with('flash.success', 'Refunded. The points are back in the user\'s wallet.');
+    }
+
+    public function release(ModerationReasonRequest $request, string $cashOut, PayoutAdminService $payouts): RedirectResponse
+    {
+        $payouts->release($this->staff($request), $this->cashOut($cashOut), $request->string('reason')->toString());
+
+        return redirect()->back()->with('flash.success', 'Released. The payout is on its way.');
+    }
+
+    public function reprocessEvents(ModerationReasonRequest $request, string $cashOut, PayoutAdminService $payouts): RedirectResponse
+    {
+        $payouts->reprocessEvents($this->staff($request), $this->cashOut($cashOut), $request->string('reason')->toString());
+
+        return redirect()->back()->with('flash.success', 'The provider\'s events for this payout are being processed again.');
+    }
+
+    private function staff(Request $request): AdminUser
+    {
+        /** @var AdminUser $staff */
+        $staff = $request->user('admin');
+
+        return $staff;
+    }
+
+    private function cashOut(string $ulid): CashOut
+    {
+        return CashOut::query()->where('ulid', strtolower($ulid))->firstOrFail();
     }
 }

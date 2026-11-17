@@ -327,11 +327,26 @@ class CashOutService
                 return false;
             }
 
-            $cashOut->forceFill(['status' => CashOutStatus::Reversed, 'reversed_at' => now()])->save();
-            $this->wallets->reverseCashOut($cashOut);
+            $this->reverse($cashOut);
 
-            $this->notify($cashOut, NotificationKind::CashOutFailed, 'Cash-out refunded',
-                "We could not send your cash-out to your {$cashOut->channel->label()} account, so your {$cashOut->points} points are back in your wallet.");
+            return true;
+        }, 3);
+    }
+
+    /**
+     * A staff refund (9b console): a failed or held cash-out → reversed, its
+     * points back to available. False when it is in neither state.
+     */
+    public function refund(CashOut $cashOut): bool
+    {
+        return DB::transaction(function () use ($cashOut): bool {
+            $cashOut = CashOut::query()->whereKey($cashOut->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true)) {
+                return false;
+            }
+
+            $this->reverse($cashOut);
 
             return true;
         }, 3);
@@ -386,6 +401,15 @@ class CashOutService
                     }
                 });
         });
+    }
+
+    private function reverse(CashOut $cashOut): void
+    {
+        $cashOut->forceFill(['status' => CashOutStatus::Reversed, 'reversed_at' => now()])->save();
+        $this->wallets->reverseCashOut($cashOut);
+
+        $this->notify($cashOut, NotificationKind::CashOutFailed, 'Cash-out refunded',
+            "We could not send your cash-out to your {$cashOut->channel->label()} account, so your {$cashOut->points} points are back in your wallet.");
     }
 
     private function notify(CashOut $cashOut, NotificationKind $kind, string $title, string $body): void

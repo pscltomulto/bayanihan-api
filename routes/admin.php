@@ -44,7 +44,7 @@ use Laravel\Fortify\Http\Controllers\ConfirmablePasswordController;
 | two pages also a confirmed 2FA.
 */
 
-// Step-up for staff, settings and adjustment writes: a password confirmed in the last 15 minutes, not the 3-hour default.
+// Step-up for staff, settings, adjustment, payout, cash-out freeze and dispute ruling writes: a password confirmed in the last 15 minutes, not the 3-hour default.
 $stepUp = RequirePassword::using('password.confirm', 900);
 
 Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class])
@@ -81,11 +81,11 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::post('{user}/reject', [VerificationController::class, 'reject'])->withTrashed()->name('reject');
                 });
 
-                Route::middleware('can:admin.disputes.view')->prefix('disputes')->name('disputes.')->group(function () {
+                Route::middleware('can:admin.disputes.view')->prefix('disputes')->name('disputes.')->group(function () use ($stepUp) {
                     Route::get('/', [DisputeController::class, 'index'])->name('index');
                     Route::get('{dispute}', [DisputeController::class, 'show'])->name('show');
                     Route::get('{dispute}/photos/{photo}', DisputePhotoController::class)->middleware('throttle:admin-work-photos')->name('photo');
-                    Route::post('{dispute}/resolve', [DisputeController::class, 'resolve'])->middleware('can:admin.disputes.resolve')->name('resolve');
+                    Route::post('{dispute}/resolve', [DisputeController::class, 'resolve'])->middleware(['can:admin.disputes.resolve', $stepUp])->name('resolve');
                 });
 
                 Route::middleware('can:admin.reports.moderate')->group(function () {
@@ -117,16 +117,23 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::post('{user}/reinstate', [UserController::class, 'reinstate'])->middleware('can:admin.users.suspend')->name('reinstate');
                     Route::post('{user}/reset-tier', [UserController::class, 'resetTier'])->middleware('can:admin.users.reset_tier')->name('reset-tier');
                     Route::post('{user}/notes', [UserController::class, 'note'])->middleware('can:admin.users.note')->name('notes');
-                    Route::post('{user}/cash-out-freeze', [FraudFlagController::class, 'freeze'])->middleware('can:admin.fraud.manage')->name('cash-out-freeze');
+                    Route::post('{user}/cash-out-freeze', [FraudFlagController::class, 'freeze'])->middleware(['can:admin.fraud.manage', $stepUp])->name('cash-out-freeze');
                     Route::post('{user}/cash-out-unfreeze', [FraudFlagController::class, 'unfreeze'])->middleware(['can:admin.fraud.manage', $stepUp])->name('cash-out-unfreeze');
                 });
 
                 Route::get('logs', [AdminLogController::class, 'index'])->middleware('can:admin.logs.view')->name('logs.index');
 
-                Route::middleware('can:admin.money.view')->group(function () {
+                Route::middleware('can:admin.money.view')->group(function () use ($stepUp) {
                     Route::get('ledger', [LedgerController::class, 'index'])->name('ledger.index');
                     Route::get('cash-ins', [CashInController::class, 'index'])->name('cash-ins.index');
                     Route::get('cash-outs', [CashOutController::class, 'index'])->name('cash-outs.index');
+
+                    Route::middleware('can:admin.payouts.manage')->prefix('cash-outs')->name('cash-outs.')->group(function () use ($stepUp) {
+                        Route::post('{cash_out}/retry', [CashOutController::class, 'retry'])->middleware($stepUp)->name('retry');
+                        Route::post('{cash_out}/refund', [CashOutController::class, 'refund'])->middleware($stepUp)->name('refund');
+                        Route::post('{cash_out}/release', [CashOutController::class, 'release'])->middleware($stepUp)->name('release');
+                        Route::post('{cash_out}/reprocess-events', [CashOutController::class, 'reprocessEvents'])->name('reprocess-events');
+                    });
                 });
 
                 Route::middleware('can:admin.adjustments.request')->prefix('adjustments')->name('adjustments.')->group(function () use ($stepUp) {
