@@ -1,0 +1,557 @@
+<?php
+
+use App\Enums\CashOutStatus;
+use App\Jobs\ProcessCashOut;
+use App\Models\AdminUser;
+use App\Models\CashOut;
+use App\Models\PaymentWebhook;
+use App\Models\PayoutAccount;
+use App\Models\User;
+use App\Services\CashOutService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\AdminFixtures as AF;
+use Tests\Support\ApplicationFixtures as A;
+use Tests\Support\PaymentFixtures as PF;
+use Tests\Support\RecordingGateway;
+use Tests\Support\WalletFixtures as WF;
+use Tests\Support\WorkFixtures as W;
+
+/*
+| Plan task 12 (Q8, Q10, Q16; decision 0009 #39, #48, #49; owner O6, O9;
+| review R2): staff retry, refund, release and reprocess a payout from the
+| console. Ability payouts.manage (owner, admin); a moderator gets the 403
+| Admin/Error page. Every write needs a password confirmed in the last 15
+| minutes (step-up) except reprocess, and refuses a staff member linked to
+| the cash-out's user (403 ADMIN_SELF_ACTION).
+|
+| Contract assumed (routes under /admin, body {reason} required, redirect back
+| with flash.success; a domain refusal redirects back with flash.error.code):
+|   POST cash-outs/{ulid}/retry              admin.cash-outs.retry
+|     App\Services\Admin\PayoutAdminService::retry(AdminUser, CashOut, string $reason)
+|     failed (definite) with retry_count < limits.payout_max_retries → requested,
+|       retry_count + 1, attempt unchanged (fail() already moved it, so the next
+|       key is new); processing + outcome_unknown attempted 30 minutes ago or more
+|       → resend: status, attempt and retry_count unchanged (same provider key);
+|       anything else → 409 CASH_OUT_NOT_RETRYABLE; frozen wallet → 409
+|       CASH_OUT_FROZEN. One payout_retry log on the cash-out (before/after:
+|       status, attempt, retry_count). ProcessCashOut queued after commit.
+|   POST cash-outs/{ulid}/refund             admin.cash-outs.refund
+|     failed|held (any held_reason) → reversed, reversed_at, one reversal group,
+|       cash_out_failed notice; one payout_refund log per cash-out (amount =
+|       points, before {status}, after {status: reversed}); any other status
+|       (processing even with an unknown outcome, paid, reversed, requested)
+|       → 409 INVALID_TRANSITION.
+|   POST cash-outs/{ulid}/release            admin.cash-outs.release
+|     held with held_reason provider_unavailable or dormant_review → requested,
+|       held_reason null, queued after commit; one payout_release log per
+|       cash-out (before {status: held, held_reason}, after {status: requested});
+|       other holds (frozen, suspended, fraud_review) and other statuses → 409
+|       INVALID_TRANSITION.
+|   A dormant_review release or refund acts on ALL the user's dormant_review
+|     cash-outs in one transaction and clears users.dormant_review_required_at
+|     first (else the claim would hold them again).
+|   POST cash-outs/{ulid}/reprocess-events   admin.cash-outs.reprocess-events
+|     a processing cash-out with a provider_ref: reopens its provider's payout.*
+|       events with that event_ref (processed_at null, attempts 0) and queues
+|       them; one payout_reprocess log (after {events: n}); any other cash-out
+|       → 409 INVALID_TRANSITION.
+|   New AdminAction cases payout_release, payout_reprocess.
+*/
+
+const PAYOUT_REASON = 'Checked with the provider by phone';
+
+beforeEach(function () {
+    PF::boot('webhooks.store');
+    AF::confirmPassword();
+    $this->gateway = RecordingGateway::install();
+    $this->admin = AF::staff('admin');
+});
+
+/**
+ * @return array{0: User, 1: PayoutAccount}
+ */
+function payoutUser(int $points = 3000): array
+{
+    return PF::tierTwoWithAccount($points);
+}
+
+/**
+ * A cash-out that failed definitely once through the real job (key :0, attempt 1).
+ *
+ * @return array{0: User, 1: CashOut}
+ */
+function definitelyFailed(int $points = 1000): array
+{
+    [$user, $account] = payoutUser();
+    $cashOut = PF::requestedCashOut($user, $account, $points);
+    test()->gateway->willAnswer(RecordingGateway::failed('account_invalid'));
+    app()->call([new ProcessCashOut($cashOut->fresh()), 'handle']);
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Failed);
+
+    return [$user, $cashOut->fresh()];
+}
+
+function payoutAction(?AdminUser $staff, CashOut $cashOut, string $action, array $body = ['reason' => PAYOUT_REASON]): TestResponse
+{
+    return AF::post($staff, "/admin/cash-outs/{$cashOut->ulid}/{$action}", $body, '/admin/cash-outs?status=failed');
+}
+
+function payoutState(): array
+{
+    return AF::stateWith('cash_outs', 'ledger_entries', 'payment_webhooks')
+        + ['dormant' => DB::table('users')->orderBy('id')->pluck('dormant_review_required_at', 'id')->all()];
+}
+
+function payoutLogsOf(string $action): array
+{
+    return AF::logs($action)->all();
+}
+
+// --- retry ------------------------------------------------------------------------------
+
+it('retries a definite failure under the limit: requested, retry_count + 1, one payout_retry log, queued after commit', function () {
+    [, $cashOut] = definitelyFailed();
+    Queue::fake();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+
+    $after = $cashOut->fresh();
+    expect($after->status)->toBe(CashOutStatus::Requested)
+        ->and($after->retry_count)->toBe(1)
+        ->and($after->attempt)->toBe(1);
+    Queue::assertPushed(ProcessCashOut::class, 1);
+    $log = AF::assertLogged($this->admin, 'payout_retry', $cashOut,
+        ['status' => 'failed', 'attempt' => 1, 'retry_count' => 0],
+        ['status' => 'requested', 'attempt' => 1, 'retry_count' => 1]);
+    expect($log->reason)->toBe(PAYOUT_REASON);
+});
+
+it('sends a definite retry with a new provider key and pays it once', function () {
+    [$user, $cashOut] = definitelyFailed();
+    $this->gateway->willAnswer(RecordingGateway::paid('rec_po_retry_paid'));
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+
+    $after = $cashOut->fresh();
+    expect($this->gateway->keys())->toBe(["payout:{$cashOut->ulid}:0", "payout:{$cashOut->ulid}:1"])
+        ->and($after->status)->toBe(CashOutStatus::Paid)
+        ->and(PF::groupsOfType($after, ['cash_out_fee']))->toHaveCount(1)
+        ->and(PF::groupsOfType($after, ['cash_out_reversal']))->toBe([])
+        ->and(WF::groupSum(PF::groupsOfType($after, ['cash_out_fee'])[0]))->toBe(-$after->net_amount)
+        ->and(WF::wallet($user)->pending_cash_out)->toBe(0)
+        ->and(A::noticeCount($user, 'cash_out_paid'))->toBe(1);
+    PF::assertLedgerClean();
+});
+
+it('refuses a retry once retry_count reaches limits.payout_max_retries, writing nothing', function () {
+    [, $cashOut] = definitelyFailed();
+    $cashOut->forceFill(['retry_count' => 3])->save();
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'retry'), 'CASH_OUT_NOT_RETRYABLE');
+
+    expect(payoutState())->toBe($before)
+        ->and($this->gateway->payouts)->toHaveCount(1);
+});
+
+it('reads the retry limit from limits.payout_max_retries', function () {
+    [, $cashOut] = definitelyFailed();
+    $cashOut->forceFill(['retry_count' => 3])->save();
+    W::setSetting('limits', 'payout_max_retries', 4);
+    Queue::fake();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+
+    expect($cashOut->fresh()->retry_count)->toBe(4);
+});
+
+it('refuses the same retry twice: the second click finds it no longer failed', function () {
+    [, $cashOut] = definitelyFailed();
+    Queue::fake();
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'retry'), 'CASH_OUT_NOT_RETRYABLE');
+
+    expect(payoutState())->toBe($before)
+        ->and($cashOut->fresh()->retry_count)->toBe(1);
+    Queue::assertPushed(ProcessCashOut::class, 1);
+});
+
+it('resends an unknown outcome attempted 30 minutes ago with the same key, keeping retry_count', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => true, 'attempted_at' => now()->subMinutes(30), 'attempt' => 0, 'retry_count' => 0]);
+    $this->gateway->willAnswer(RecordingGateway::accepted('rec_po_resend_1'));
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+
+    $after = $cashOut->fresh();
+    expect($this->gateway->keys())->toBe(["payout:{$cashOut->ulid}:0"])
+        ->and($after->retry_count)->toBe(0)
+        ->and($after->attempt)->toBe(0)
+        ->and($after->status)->toBe(CashOutStatus::Processing)
+        ->and($after->provider_ref)->toBe('rec_po_resend_1');
+    AF::assertLogged($this->admin, 'payout_retry', $cashOut, ['status' => 'processing', 'attempt' => 0, 'retry_count' => 0], ['status' => 'processing', 'attempt' => 0, 'retry_count' => 0]);
+    PF::assertLedgerClean();
+});
+
+it('refuses to resend an unknown outcome attempted less than 30 minutes ago', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => true, 'attempted_at' => now()->subMinutes(29)]);
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'retry'), 'CASH_OUT_NOT_RETRYABLE');
+
+    expect(payoutState())->toBe($before)
+        ->and($this->gateway->payouts)->toBe([]);
+});
+
+it('refuses to retry a cash-out that is :dataset', function (CashOutStatus $status, array $attributes) {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn($status, $user, $account, 1000, $attributes);
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'retry'), 'CASH_OUT_NOT_RETRYABLE');
+
+    expect(payoutState())->toBe($before)
+        ->and($this->gateway->payouts)->toBe([]);
+})->with([
+    'requested' => [CashOutStatus::Requested, []],
+    'accepted by the provider' => [CashOutStatus::Processing, ['outcome_unknown' => false, 'provider_ref' => 'rec_po_accepted_9', 'attempted_at' => now()->subHours(5)]],
+    'held' => [CashOutStatus::Held, ['held_reason' => 'provider_unavailable']],
+]);
+
+it('refuses to retry for a frozen wallet with CASH_OUT_FROZEN, writing nothing', function () {
+    [$user, $cashOut] = definitelyFailed();
+    WF::freezeCashOut($user);
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'retry'), 'CASH_OUT_FROZEN');
+
+    expect(payoutState())->toBe($before);
+});
+
+it('rolls back a retry and its log together when it fails after the log write, and queues nothing', function () {
+    [, $cashOut] = definitelyFailed();
+    Queue::fake();
+    $before = payoutState();
+    AF::failAfterLog();
+
+    payoutAction($this->admin, $cashOut, 'retry')->assertStatus(500);
+
+    expect(payoutState())->toBe($before);
+    Queue::assertNotPushed(ProcessCashOut::class);
+});
+
+// --- refund -----------------------------------------------------------------------------
+
+it('refunds a failed payout: reversed, the points back, one reversal group, one notice, one payout_refund log', function () {
+    [$user, $cashOut] = definitelyFailed();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'refund'));
+
+    $after = $cashOut->fresh();
+    $reversals = PF::groupsOfType($after, ['cash_out_reversal']);
+    expect($after->status)->toBe(CashOutStatus::Reversed)
+        ->and($after->reversed_at)->not->toBeNull()
+        ->and($reversals)->toHaveCount(1)
+        ->and(PF::groupsOfType($after, ['cash_out_fee']))->toBe([])
+        ->and(PF::bucketsOf($reversals[0], $user))->toBe(['available' => 1000, 'pending_cash_out' => -1000])
+        ->and(PF::balances($user))->toBe(['available' => 3000, 'locked' => 0, 'pending_cash_out' => 0])
+        ->and(A::noticeCount($user, 'cash_out_failed'))->toBe(1);
+    PF::assertBalanced($reversals[0]);
+    AF::assertLogged($this->admin, 'payout_refund', $cashOut, ['status' => 'failed'], ['status' => 'reversed'], 1000);
+    PF::assertLedgerClean();
+});
+
+it('refunds a held cash-out (:dataset)', function (string $reason) {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => $reason]);
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'refund'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Reversed)
+        ->and(PF::balances($user)['available'])->toBe(3000);
+    AF::assertLogged($this->admin, 'payout_refund', $cashOut, ['status' => 'held'], ['status' => 'reversed'], 1000);
+    PF::assertLedgerClean();
+})->with(['frozen', 'suspended', 'provider_unavailable', 'fraud_review']);
+
+it('refunds a held cash-out of a suspended user (Q16)', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'suspended']);
+    $user->forceFill(['status' => 'suspended', 'suspended_reason' => 'Reported for no-shows'])->save();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'refund'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Reversed);
+    PF::assertLedgerClean();
+});
+
+it('refuses to refund a cash-out that is :dataset with INVALID_TRANSITION, writing nothing', function (CashOutStatus $status, array $attributes) {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn($status, $user, $account, 1000, $attributes);
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'refund'), 'INVALID_TRANSITION');
+
+    expect(payoutState())->toBe($before);
+})->with([
+    'processing with an unknown outcome' => [CashOutStatus::Processing, ['outcome_unknown' => true, 'attempted_at' => now()->subHours(6)]],
+    'processing, accepted' => [CashOutStatus::Processing, ['outcome_unknown' => false, 'provider_ref' => 'rec_po_accepted_7']],
+    'requested' => [CashOutStatus::Requested, []],
+]);
+
+it('refuses the same refund twice: one reversal, one notice, one log', function () {
+    [$user, $cashOut] = definitelyFailed();
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'refund'));
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'refund'), 'INVALID_TRANSITION');
+
+    expect(payoutState())->toBe($before)
+        ->and(PF::groupsOfType($cashOut, ['cash_out_reversal']))->toHaveCount(1)
+        ->and(A::noticeCount($user, 'cash_out_failed'))->toBe(1)
+        ->and(AF::writes('payout_refund'))->toBe(1);
+});
+
+it('refuses to refund a paid cash-out: the shared settle key allows one settlement', function () {
+    [, $cashOut] = definitelyFailed();
+    app(CashOutService::class)->complete($cashOut, 'rec_po_late');
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'refund'), 'INVALID_TRANSITION');
+
+    expect(payoutState())->toBe($before)
+        ->and(PF::groupsOfType($cashOut, ['cash_out_reversal']))->toBe([]);
+    PF::assertLedgerClean();
+});
+
+it('rolls back a refund when it fails :dataset: status, ledger and log together', function (string $where) {
+    [, $cashOut] = definitelyFailed();
+    $before = payoutState();
+    $where === 'after the log' ? AF::failAfterLog() : PF::failAfterSql('/^\s*insert\s+into\s+`?ledger_entries`?/');
+
+    payoutAction($this->admin, $cashOut, 'refund')->assertStatus(500);
+
+    expect(payoutState())->toBe($before)
+        ->and($cashOut->fresh()->status)->toBe(CashOutStatus::Failed);
+    PF::assertLedgerClean();
+})->with(['after the log', 'after the ledger write']);
+
+// --- release ----------------------------------------------------------------------------
+
+it('releases a provider_unavailable hold to requested and queues it after commit, with one payout_release log', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'provider_unavailable']);
+    Queue::fake();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'release'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Requested)
+        ->and($cashOut->fresh()->held_reason)->toBeNull();
+    Queue::assertPushed(ProcessCashOut::class, fn (ProcessCashOut $job) => $job->cashOut->id === $cashOut->id);
+    AF::assertLogged($this->admin, 'payout_release', $cashOut, ['status' => 'held', 'held_reason' => 'provider_unavailable'], ['status' => 'requested']);
+    PF::assertLedgerClean();
+});
+
+it('refuses to release a hold that has its own way out (:dataset)', function (string $reason) {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => $reason]);
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'release'), 'INVALID_TRANSITION');
+
+    expect(payoutState())->toBe($before);
+})->with(['frozen', 'suspended', 'fraud_review']);
+
+it('refuses to release a cash-out that is not held', function () {
+    [, $cashOut] = definitelyFailed();
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'release'), 'INVALID_TRANSITION');
+
+    expect(payoutState())->toBe($before);
+});
+
+// --- dormant review (O6, O9, R2) --------------------------------------------------------
+
+/**
+ * A user marked for dormant review with two held dormant_review cash-outs.
+ *
+ * @return array{0: User, 1: CashOut, 2: CashOut}
+ */
+function dormantHolds(): array
+{
+    [$user, $account] = payoutUser(3000);
+    $user->forceFill(['dormant_review_required_at' => now()->subHour()])->save();
+    $first = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => CashOutService::HELD_DORMANT_REVIEW]);
+    $second = PF::cashOutIn(CashOutStatus::Held, $user, $account, 500, ['held_reason' => CashOutService::HELD_DORMANT_REVIEW]);
+
+    return [$user->fresh(), $first, $second];
+}
+
+it('releases every dormant_review hold of the user at once, clears the mark first and sends them', function () {
+    [$user, $first, $second] = dormantHolds();
+    [$other, $otherAccount] = payoutUser();
+    $other->forceFill(['dormant_review_required_at' => now()->subHour()])->save();
+    $untouched = PF::cashOutIn(CashOutStatus::Held, $other, $otherAccount, 1000, ['held_reason' => CashOutService::HELD_DORMANT_REVIEW]);
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $first, 'release'));
+
+    expect($user->fresh()->dormant_review_required_at)->toBeNull()
+        ->and($first->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and($second->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and(collect($this->gateway->payouts)->pluck('cash_out_id')->sort()->values()->all())->toBe([$first->id, $second->id])
+        ->and($untouched->fresh()->status)->toBe(CashOutStatus::Held)
+        ->and($other->fresh()->dormant_review_required_at)->not->toBeNull();
+    $logs = payoutLogsOf('payout_release');
+    expect(collect($logs)->pluck('subject_id')->sort()->values()->all())->toBe([$first->id, $second->id]);
+    PF::assertLedgerClean();
+});
+
+it('refunds every dormant_review hold of the user at once and clears the mark', function () {
+    [$user, $first, $second] = dormantHolds();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $second, 'refund'));
+
+    expect($user->fresh()->dormant_review_required_at)->toBeNull()
+        ->and($first->fresh()->status)->toBe(CashOutStatus::Reversed)
+        ->and($second->fresh()->status)->toBe(CashOutStatus::Reversed)
+        ->and(PF::balances($user))->toBe(['available' => 3000, 'locked' => 0, 'pending_cash_out' => 0])
+        ->and(collect(payoutLogsOf('payout_refund'))->map(fn ($log) => [$log->subject_id, $log->amount])->sortBy(0)->values()->all())->toBe([[$first->id, 1000], [$second->id, 500]])
+        ->and($this->gateway->payouts)->toBe([]);
+    foreach ([$first, $second] as $cashOut) {
+        $groups = PF::groupsOfType($cashOut, ['cash_out_reversal']);
+        expect($groups)->toHaveCount(1);
+        PF::assertBalanced($groups[0]);
+    }
+    PF::assertLedgerClean();
+});
+
+it('rolls back a dormant release when it fails after a log write: holds and the mark stay', function () {
+    [$user, $first] = dormantHolds();
+    $before = payoutState();
+    AF::failAfterLog();
+
+    payoutAction($this->admin, $first, 'release')->assertStatus(500);
+
+    expect(payoutState())->toBe($before)
+        ->and($user->fresh()->dormant_review_required_at)->not->toBeNull()
+        ->and($this->gateway->payouts)->toBe([]);
+});
+
+it('sends a cash-out requested after a dormant release, as the mark is gone', function () {
+    [$user, $first] = dormantHolds();
+    AF::assertFlashSuccess(payoutAction($this->admin, $first, 'release'));
+    $account = PayoutAccount::query()->where('user_id', $user->id)->sole();
+    $this->travel(1)->days();
+
+    PF::cashOut($user->fresh(), 500, $account)->assertCreated();
+
+    expect(CashOut::query()->where('user_id', $user->id)->latest('id')->first()->status)->not->toBe(CashOutStatus::Held);
+});
+
+// --- reprocess payout events (#49 b) ----------------------------------------------------
+
+/**
+ * A processing cash-out the provider accepted 4 hours ago (stuck branch c) whose
+ * payout.paid arrived before its ref was stored and was closed by the sweeper.
+ */
+function stuckWithClosedEvent(): CashOut
+{
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => false, 'attempted_at' => now()->subHours(4)]);
+    PF::event('payout.paid', ['ref' => 'rec_po_stuck_c', 'amount_centavos' => $cashOut->net_amount * 100])[0]->assertOk();
+    PaymentWebhook::query()->where('event_ref', 'rec_po_stuck_c')->update(['attempts' => 10, 'processed_at' => now()->subHours(3)]);
+    $cashOut->forceFill(['provider_ref' => 'rec_po_stuck_c'])->save();
+
+    expect(CashOut::stuckPayouts()->whereKey($cashOut->id)->exists())->toBeTrue();
+
+    return $cashOut->fresh();
+}
+
+it('reprocesses the payout events of a stuck ref: the closed paid event completes the cash-out once', function () {
+    $cashOut = stuckWithClosedEvent();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'reprocess-events'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Paid)
+        ->and(PF::groupsOfType($cashOut, ['cash_out_fee']))->toHaveCount(1)
+        ->and(PaymentWebhook::query()->where('event_ref', 'rec_po_stuck_c')->sole()->error)->toBeNull();
+    $log = AF::assertLogged($this->admin, 'payout_reprocess', $cashOut);
+    expect($log->after)->toMatchArray(['events' => 1]);
+    PF::assertLedgerClean();
+});
+
+it('refuses to reprocess events for a cash-out without a provider ref in processing', function () {
+    [, $cashOut] = definitelyFailed();
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'reprocess-events'), 'INVALID_TRANSITION');
+
+    expect(payoutState())->toBe($before);
+});
+
+// --- who may act ------------------------------------------------------------------------
+
+it('refuses a moderator every payout action with 403, writing nothing (:dataset)', function (string $action) {
+    [, $cashOut] = definitelyFailed();
+    $before = payoutState();
+
+    AF::assertForbidden(payoutAction(AF::staff('moderator'), $cashOut, $action));
+
+    expect(payoutState())->toBe($before);
+})->with(['retry', 'refund', 'release', 'reprocess-events']);
+
+it('lets the owner retry and refund (:dataset)', function (string $action) {
+    [, $cashOut] = definitelyFailed();
+    Queue::fake();
+
+    AF::assertFlashSuccess(payoutAction(AF::staff('owner'), $cashOut, $action));
+
+    expect(AF::writes($action === 'retry' ? 'payout_retry' : 'payout_refund'))->toBe(1);
+})->with(['retry', 'refund']);
+
+it('refuses staff acting on their own linked account with ADMIN_SELF_ACTION (:dataset)', function (string $action) {
+    [$user, $account] = payoutUser();
+    $cashOut = $action === 'release'
+        ? PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'provider_unavailable'])
+        : definitelyFailedFor($user, $account);
+    $linked = AF::staff('admin', linked: $user);
+    $before = payoutState();
+
+    AF::assertSelfRefused(payoutAction($linked, $cashOut, $action));
+
+    expect(payoutState())->toBe($before);
+})->with(['retry', 'refund', 'release']);
+
+function definitelyFailedFor(User $user, PayoutAccount $account): CashOut
+{
+    return PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now(), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+}
+
+it('sends a write without a recent password confirmation to the confirm page, writing nothing (:dataset)', function (string $action) {
+    [, $cashOut] = definitelyFailed();
+    session()->forget('auth.password_confirmed_at');
+    $before = payoutState();
+
+    payoutAction($this->admin, $cashOut, $action)->assertRedirect('/admin/user/confirm-password');
+
+    expect(payoutState())->toBe($before);
+})->with(['retry', 'refund', 'release']);
+
+it('needs a reason for every payout action (:dataset)', function (string $action) {
+    [, $cashOut] = definitelyFailed();
+    $before = payoutState();
+
+    payoutAction($this->admin, $cashOut, $action, [])->assertSessionHasErrors('reason');
+
+    expect(payoutState())->toBe($before);
+})->with(['retry', 'refund', 'release', 'reprocess-events']);
+
+it('answers 404 for an unknown cash-out', function () {
+    AF::post($this->admin, '/admin/cash-outs/01JAAAAAAAAAAAAAAAAAAAAAAA/refund', ['reason' => PAYOUT_REASON])->assertNotFound();
+});

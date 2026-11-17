@@ -3,6 +3,7 @@
 use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
 use App\Enums\AdminRole;
+use App\Enums\FraudFlagKind;
 use App\Enums\NotificationKind;
 use Tests\Support\AdminFixtures as AF;
 
@@ -27,15 +28,18 @@ const PHASE_8B_FIX_ADMIN_ACTIONS = ['fraud_action', 'staff_password_change'];
 /** Added in Phase 9 (plan task 1): staff refunding a failed or held payout. */
 const PHASE_9_ADMIN_ACTIONS = ['payout_refund'];
 
+/** Added in Phase 9b (plan task 12, decision 0009 #49): staff releasing a held payout and reprocessing a stuck payout's events. */
+const PHASE_9B_ADMIN_ACTIONS = ['payout_release', 'payout_reprocess'];
+
 const PHASE_1_ADMIN_ACTIONS = [
     'verify_approve', 'verify_reject', 'dispute_resolve', 'report_dismiss', 'task_hide', 'task_restore', 'user_warn',
     'user_suspend', 'user_reinstate', 'user_note', 'refund', 'adjustment', 'payout_retry', 'cash_out_freeze',
     'setting_change', 'role_change',
 ];
 
-it('has the 16 original admin actions, the 15 Phase 8 ones, the 4 staff ones of 8b, the 8b fix round ones and payout_refund (Phase 9), and nothing else', function () {
+it('has the 16 original admin actions, the 15 Phase 8 ones, the 4 staff ones of 8b, the 8b fix round ones, payout_refund (Phase 9) and the two 9b payout actions, and nothing else', function () {
     expect(array_map(fn (AdminAction $a) => $a->value, AdminAction::cases()))
-        ->toEqualCanonicalizing([...PHASE_1_ADMIN_ACTIONS, ...PHASE_8_ADMIN_ACTIONS, ...PHASE_8B_STAFF_ADMIN_ACTIONS, ...PHASE_8B_FIX_ADMIN_ACTIONS, ...PHASE_9_ADMIN_ACTIONS]);
+        ->toEqualCanonicalizing([...PHASE_1_ADMIN_ACTIONS, ...PHASE_8_ADMIN_ACTIONS, ...PHASE_8B_STAFF_ADMIN_ACTIONS, ...PHASE_8B_FIX_ADMIN_ACTIONS, ...PHASE_9_ADMIN_ACTIONS, ...PHASE_9B_ADMIN_ACTIONS]);
 });
 
 it('keeps every admin action within the VARCHAR(32) action column', function () {
@@ -85,4 +89,9 @@ it('lets a moderator read disputes but never rule, suspend or see money', functi
 
 it('has the account_warning notification kind (Q10)', function () {
     expect(NotificationKind::from('account_warning'))->toBe(NotificationKind::AccountWarning);
+});
+
+it('has the 9b fraud flag kinds: pair trading, fast cash-out and the adjustment split (decision 0009 Q14)', function () {
+    expect(array_map(fn (FraudFlagKind $kind) => $kind->value, FraudFlagKind::cases()))
+        ->toEqualCanonicalizing(['pair_trading', 'fast_cash_out', 'adjustment_split']);
 });

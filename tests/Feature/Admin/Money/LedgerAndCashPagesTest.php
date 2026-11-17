@@ -28,11 +28,12 @@ use Tests\Support\WorkFixtures as W;
 |                          props.daily_totals: list of {date (Manila Y-m-d), type,
 |                            credit (sum of positive amounts), debit (sum of negative amounts, ≤ 0)}
 |   GET /admin/cash-ins    Admin/CashIns/Index, props.cash_ins (list), props.payments_live
-|   GET /admin/cash-outs   Admin/CashOuts/Index, props.cash_outs (list), props.payments_live,
-|                          props.can_retry (false until Phase 9); ?status=failed is the
-|                          failed-payouts queue: failed rows only, oldest first.
-|   No route other than GET under admin/ledger, admin/cash-ins, admin/cash-outs.
-|   The Vue pages say "Payments not live" and render "Retry payout" disabled with "Phase 9".
+|   GET /admin/cash-outs   Admin/CashOuts/Index, props.cash_outs (list), props.payments_live;
+|                          ?status=failed is the failed-payouts queue, oldest first.
+|   No route other than GET under admin/ledger and admin/cash-ins; under admin/cash-outs
+|   only the 9b payout actions (POST retry, refund, release, reprocess-events; their
+|   contracts and the per-row can_* props are in PayoutAdminTest and CashOutQueueTest).
+|   The Vue pages say "Payments not live"; the cash-outs page renders "Retry payout".
 |   WalletService::setCashOutFrozen(User, bool $frozen, AdminUser, string $reason):
 |   locks the wallet and flips cash_out_frozen; no ledger row, no version bump (D12).
 |
@@ -154,14 +155,22 @@ it('opens the money pages for owner and admin (:dataset)', function (string $rol
     }
 })->with(['owner', 'admin']);
 
-it('has GET routes only under ledger, cash-ins and cash-outs', function () {
+it('has GET routes only under ledger and cash-ins, and only the 9b payout actions as writes under cash-outs', function () {
     $routes = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($r) => preg_match('#^admin/(ledger|cash-ins|cash-outs)(/|$)#', $r->uri()) === 1);
 
     expect($routes->map(fn ($r) => $r->uri())->unique()->values()->all())->toContain('admin/ledger', 'admin/cash-ins', 'admin/cash-outs');
 
     foreach ($routes as $route) {
-        expect(array_values(array_diff($route->methods(), ['GET', 'HEAD'])))->toBe([], "{$route->uri()} accepts a write method");
+        $writes = array_values(array_diff($route->methods(), ['GET', 'HEAD']));
+
+        if (preg_match('#^admin/cash-outs/\{[a-z_]+\}/(retry|refund|release|reprocess-events)$#', $route->uri()) === 1) {
+            expect($writes)->toBe(['POST'], "{$route->uri()} accepts more than POST");
+
+            continue;
+        }
+
+        expect($writes)->toBe([], "{$route->uri()} accepts a write method");
     }
 });
 
@@ -214,25 +223,21 @@ it('lists only failed cash-outs, oldest first, as the failed-payouts queue', fun
         ->and(collect($failed)->pluck('ulid')->all())->toBe([$old->ulid, $new->ulid]);
 });
 
-it('offers no payout retry before Phase 9, for the owner too', function () {
+it('says payments are not live on the failed-payouts queue', function () {
     WF::markCashOut(WF::cashOut(T::poster(0), 200), CashOutStatus::Failed);
 
     $props = AF::props(AF::get(AF::staff('owner'), '/admin/cash-outs?status=failed'));
 
-    expect($props['can_retry'])->toBeFalse()
-        ->and($props['payments_live'])->toBeFalse()
-        ->and(collect(Route::getRoutes()->getRoutes())->contains(fn ($r) => str_starts_with($r->uri(), 'admin/cash-outs/') && in_array('POST', $r->methods(), true)))->toBeFalse();
+    expect($props['payments_live'])->toBeFalse();
 });
 
-it('renders "Payments not live" on both cash pages and "Retry payout" disabled with "Phase 9"', function () {
+it('renders "Payments not live" on both cash pages and "Retry payout" on the cash-outs page', function () {
     $cashIns = (string) @file_get_contents(resource_path('js/Pages/Admin/CashIns/Index.vue'));
     $cashOuts = (string) @file_get_contents(resource_path('js/Pages/Admin/CashOuts/Index.vue'));
 
     expect($cashIns)->toContain('Payments not live')
         ->and($cashOuts)->toContain('Payments not live')
-        ->toContain('Retry payout')
-        ->toContain('Phase 9')
-        ->toContain('disabled');
+        ->toContain('Retry payout');
 });
 
 it('keeps the cash pages free of phone numbers and legal names', function () {
