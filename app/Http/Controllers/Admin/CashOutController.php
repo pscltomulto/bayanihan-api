@@ -11,6 +11,7 @@ use App\Models\AdminUser;
 use App\Models\CashOut;
 use App\Services\Admin\AdminGate;
 use App\Services\Admin\PayoutAdminService;
+use App\Services\CashOutService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,8 +20,8 @@ use Inertia\Response;
 
 /**
  * Cash-outs, newest first; ?status=failed is the failed-payouts queue,
- * oldest first (same-day target): failed, held and stuck processing
- * payouts. Each row carries what staff may do with it now. The payout
+ * oldest first (same-day target): failed, held (but not the fraud and
+ * dormant review holds) and stuck processing payouts. Each row carries what staff may do with it now. The payout
  * account number and name never leave the server.
  */
 class CashOutController extends Controller
@@ -37,7 +38,8 @@ class CashOutController extends Controller
             ->with(['user' => fn ($query) => $query->withTrashed()->select(['id', 'ulid', 'display_name'])])
             ->when($failed, fn (Builder $query) => $query
                 ->where(fn (Builder $queue) => $queue
-                    ->whereIn('status', [CashOutStatus::Failed, CashOutStatus::Held])
+                    ->where('status', CashOutStatus::Failed)
+                    ->orWhere(fn (Builder $held) => $held->where('status', CashOutStatus::Held)->whereNotIn('held_reason', CashOutService::REVIEW_HOLDS))
                     ->orWhereIn('id', CashOut::stuckPayouts()->reorder()->select('id')))
                 ->orderBy('created_at')->orderBy('id'))
             ->when(! $failed, fn (Builder $query) => $query->orderByDesc('id'))

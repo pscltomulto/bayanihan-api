@@ -51,6 +51,9 @@ class CashOutService
 
     public const HELD_FRAUD_REVIEW = 'fraud_review';
 
+    /** Holds that wait in the fraud and ID queues, not the failed-payouts queue (owner decision N2). */
+    public const REVIEW_HOLDS = [self::HELD_FRAUD_REVIEW, self::HELD_DORMANT_REVIEW];
+
     public function __construct(
         private readonly WalletService $wallets,
         private readonly CashOutEligibility $eligibility,

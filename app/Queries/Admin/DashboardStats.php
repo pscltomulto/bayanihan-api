@@ -13,6 +13,7 @@ use App\Enums\UserStatus;
 use App\Enums\VerificationStatus;
 use App\Models\CashOut;
 use App\Services\Admin\FraudService;
+use App\Services\CashOutService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -23,8 +24,9 @@ use Illuminate\Support\Facades\DB;
  * Manila day. Money numbers are always computed; the controller drops them
  * for roles without money.view, and the fraud queue for roles without
  * fraud.manage. Cash-ins and cash-outs stay 0 until payments are live.
- * Failed payouts counts every payout that needs staff: failed, held and
- * stuck processing (CashOut::stuckPayouts()).
+ * Failed payouts counts every payout that needs staff: failed, held (not
+ * the fraud and dormant review holds) and stuck processing
+ * (CashOut::stuckPayouts()).
  *
  * @phpstan-type Queue array{count: int, oldest_at: string|null, due_at: string|null, overdue: int, url: string}
  * @phpstan-type Stats array{
@@ -96,8 +98,8 @@ class DashboardStats
             ->count();
 
         $stuck = CashOut::stuckPayouts()->reorder()->select('id')->toBase();
-        $needsStaff = '(status IN (?, ?) OR id IN ('.$stuck->toSql().'))';
-        $needsStaffBindings = [CashOutStatus::Failed->value, CashOutStatus::Held->value, ...$stuck->getBindings()];
+        $needsStaff = '(status = ? OR (status = ? AND held_reason NOT IN (?, ?)) OR id IN ('.$stuck->toSql().'))';
+        $needsStaffBindings = [CashOutStatus::Failed->value, CashOutStatus::Held->value, ...CashOutService::REVIEW_HOLDS, ...$stuck->getBindings()];
         $cashOuts = DB::table('cash_outs')->selectRaw(
             'SUM(CASE WHEN status = ? AND paid_at >= ? AND paid_at < ? THEN points ELSE 0 END) AS paid_today, '
             ."SUM({$needsStaff}) AS failed, "

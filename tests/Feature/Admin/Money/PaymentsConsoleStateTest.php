@@ -18,7 +18,9 @@ use Tests\Support\WalletFixtures as WF;
 |   Dashboard: prop paymentsFake (bool, driver === fake) beside paymentsLive;
 |     stats.cash_ins_today / cash_outs_today = points paid in the Manila day when
 |     live; queues.failed_payouts.count = failed + held + stuck processing
-|     (CashOut::stuckPayouts()), owner/admin only.
+|     (CashOut::stuckPayouts()), owner/admin only; owner decision N2 (9b fix
+|     round 1): fraud_review and dormant_review holds are not counted (they
+|     wait in the fraud and ID queues).
 |   Cash pages and settlements: prop payments_fake beside payments_live.
 |   GET /admin/cash-ins?status=paid|pending|failed|expired filters (prop filter);
 |     each row carries webhooks: the provider events for its ref, parsed fields
@@ -88,7 +90,7 @@ it('counts points cashed in and paid out within the Manila day when live', funct
         ->and($stats['cash_outs_today'])->toBe(1000);
 });
 
-it('counts failed, held and stuck payouts in the failed-payouts queue', function () {
+it('counts failed, held and stuck payouts in the failed-payouts queue, but not the review holds (owner decision N2)', function () {
     RecordingGateway::install();
     [$user, $account] = PF::tierTwoWithAccount(9000);
     PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now(), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
@@ -96,11 +98,12 @@ it('counts failed, held and stuck payouts in the failed-payouts queue', function
     PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'dormant_review']);
     PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => true, 'attempted_at' => now()->subHours(4)]);
     PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => true, 'attempted_at' => now()->subMinutes(10)]);
+    PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'provider_unavailable']);
     PF::cashOutIn(CashOutStatus::Requested, $user, $account, 1000);
 
     $queue = stateDashboard('owner')['queues']['failed_payouts'];
 
-    expect($queue['count'])->toBe(4)
+    expect($queue['count'])->toBe(3)
         ->and($queue['url'])->toBe('/admin/cash-outs?status=failed');
 });
 

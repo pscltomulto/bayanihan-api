@@ -132,7 +132,7 @@ it('sends the held reason and the unknown-outcome mark with each row', function 
         ->and($props[$rows['accepted, 4 hours']->ulid]['outcome_unknown'])->toBeFalse();
 });
 
-it('lists failed, held and stuck processing cash-outs in the failed-payouts queue, and nothing else', function () {
+it('lists failed, held and stuck processing cash-outs in the failed-payouts queue, and nothing else (review holds excluded: owner decision N2)', function () {
     $rows = queueRows();
     AF::actingAs($this->admin);
 
@@ -140,9 +140,20 @@ it('lists failed, held and stuck processing cash-outs in the failed-payouts queu
 
     expect($listed)->toEqualCanonicalizing(array_map(fn (string $state) => $rows[$state]->ulid, [
         'failed', 'failed at the limit',
-        'held provider_unavailable', 'held dormant_review', 'held frozen', 'held fraud_review',
+        'held provider_unavailable', 'held frozen',
         'unknown, 4 hours', 'accepted, 4 hours',
     ]));
+});
+
+it('still lists the fraud_review and dormant_review holds under all cash-outs (owner decision N2)', function () {
+    $rows = queueRows();
+    AF::actingAs($this->admin);
+
+    $all = queueProps();
+
+    expect($all)->toHaveKeys([$rows['held fraud_review']->ulid, $rows['held dormant_review']->ulid])
+        ->and($all[$rows['held fraud_review']->ulid]['status'])->toBe('held')
+        ->and($all[$rows['held dormant_review']->ulid]['status'])->toBe('held');
 });
 
 it('tells the page whether the staff member may manage payouts', function (string $role) {
