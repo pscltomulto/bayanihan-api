@@ -146,9 +146,9 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::post('{adjustment}/reject', [AdjustmentController::class, 'reject'])->middleware(['can:admin.adjustments.approve', $stepUp])->name('reject');
                 });
 
-                Route::middleware('can:admin.fraud.manage')->prefix('fraud-flags')->name('fraud-flags.')->group(function () {
+                Route::middleware('can:admin.fraud.manage')->prefix('fraud-flags')->name('fraud-flags.')->group(function () use ($stepUp) {
                     Route::get('/', [FraudFlagController::class, 'index'])->name('index');
-                    Route::post('{flag}/clear', [FraudFlagController::class, 'clear'])->name('clear');
+                    Route::post('{flag}/clear', [FraudFlagController::class, 'clear'])->middleware($stepUp)->name('clear');
                     Route::post('{flag}/action', [FraudFlagController::class, 'action'])->name('action');
                 });
 

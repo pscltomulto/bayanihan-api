@@ -17,7 +17,7 @@ use Tests\Support\WorkFixtures as W;
 | it is sent back to confirm.
 |
 | Phase 9b (decision 0009 Q10, #18): the cash-out freeze and dispute rulings
-| need the same step-up.
+| need the same step-up; fix round 1 (J3) adds clearing a fraud flag.
 */
 
 const STEP_UP_CONFIRM_URL = '/admin/user/confirm-password';
@@ -37,6 +37,11 @@ beforeEach(function () {
         'ulid' => strtolower((string) Str::ulid()), 'user_id' => $user->id, 'amount' => -1500, 'reason' => 'Duplicate cash-in',
         'requested_by' => AF::staff('admin')->id, 'status' => 'pending', 'idempotency_key' => 'step-up-1',
         'expires_at' => now()->addHours(72), 'created_at' => now(), 'updated_at' => now(),
+    ]))->first();
+    $this->flag = DB::table('fraud_flags')->where('id', DB::table('fraud_flags')->insertGetId([
+        'ulid' => strtolower((string) Str::ulid()), 'kind' => 'pair_trading', 'user_id' => $poster->id, 'other_user_id' => $worker->id,
+        'details' => json_encode(['task_ulids' => [], 'count' => 3]), 'status' => 'open', 'dedupe_key' => "pair_trading:{$poster->id}:{$worker->id}",
+        'created_at' => now(), 'updated_at' => now(),
     ]))->first();
 });
 
@@ -61,6 +66,8 @@ function stepUpRoutes(): array
         // Q10 (decision 0009, 9b task 12): the freeze and dispute rulings join the step-up.
         'cash-out freeze' => ['POST', fn ($t) => "/admin/users/{$t->freezable->ulid}/cash-out-freeze", ['reason' => $r]],
         'dispute resolve' => ['POST', fn ($t) => "/admin/disputes/{$t->dispute->ulid}/resolve", ['outcome' => 'refund_poster', 'note' => 'Walang patunay na natapos ang trabaho.']],
+        // Fix round 1 (9b) J3: clearing a fraud flag (any kind) can release a held payout.
+        'fraud flag clear' => ['POST', fn ($t) => "/admin/fraud-flags/{$t->flag->ulid}/clear", ['reason' => $r]],
     ];
 }
 
@@ -73,7 +80,7 @@ function stepUpHit(AdminUser $staff, string $route): TestResponse
 
 function stepUpState(): array
 {
-    return AF::stateWith('admin_users', 'settings', 'adjustment_requests', 'ledger_entries')
+    return AF::stateWith('admin_users', 'settings', 'adjustment_requests', 'ledger_entries', 'fraud_flags', 'cash_outs')
         + ['frozen' => DB::table('wallets')->orderBy('user_id')->pluck('cash_out_frozen', 'user_id')->all()];
 }
 
