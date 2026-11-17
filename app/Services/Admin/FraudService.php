@@ -8,6 +8,7 @@ use App\Enums\CashInStatus;
 use App\Enums\CashOutStatus;
 use App\Enums\FraudFlagKind;
 use App\Enums\FraudFlagStatus;
+use App\Enums\LedgerType;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\FraudFlagNotOpen;
@@ -17,7 +18,7 @@ use App\Models\AdminUser;
 use App\Models\CashIn;
 use App\Models\CashOut;
 use App\Models\FraudFlag;
-use App\Models\Task;
+use App\Models\LedgerEntry;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Services\CashOutService;
@@ -156,10 +157,11 @@ class FraudService
     }
 
     /**
-     * Owner decision Q7, inside CashOutService::request after the debit: a
-     * cash-in paid within fraud.fast_cash_out_hours before the request, with
-     * no task completed as worker since, holds the cash-out for review
-     * (fraud_review) and opens one fast_cash_out flag for it.
+     * Owner decisions Q7 and D2, inside CashOutService::request after the
+     * debit: a cash-in paid within fraud.fast_cash_out_hours before the
+     * request, with less than the cash-out's points earned as worker since the
+     * newest one, holds the cash-out for review (fraud_review) and opens one
+     * fast_cash_out flag for it.
      */
     public function checkFastCashOut(User $user, CashOut $cashOut): ?FraudFlag
     {
@@ -412,32 +414,34 @@ class FraudService
     }
 
     /**
-     * The flag, when a cash-in paid within the window before $at has no task
-     * completed by the user as worker after it.
+     * The flag, when a cash-in was paid within the window before $at and the
+     * user earned less than the cash-out's points as worker (task payouts)
+     * after the newest such cash-in (owner decision D2).
      */
     private function flagFastCashOut(int $userId, CashOut $cashOut, CarbonInterface $at, string $source): ?FraudFlag
     {
         $hours = (int) Settings::get('fraud.fast_cash_out_hours');
-        $since = $at->copy()->subHours($hours);
-        $lastWork = Task::query()
-            ->where('worker_id', $userId)
-            ->where('status', TaskStatus::Completed)
-            ->whereBetween('completed_at', [$since, $at])
-            ->max('completed_at');
         $cashIns = CashIn::query()
             ->where('user_id', $userId)
             ->where('status', CashInStatus::Paid)
-            ->where('paid_at', '>=', $lastWork === null ? $since : Carbon::parse((string) $lastWork))
+            ->where('paid_at', '>=', $at->copy()->subHours($hours))
             ->where('paid_at', '<=', $at)
             ->orderBy('paid_at')
             ->orderBy('id')
             ->get(['id', 'ulid', 'paid_at']);
 
-        if ($lastWork !== null) {
-            $cashIns = $cashIns->filter(fn (CashIn $cashIn) => $cashIn->paid_at?->greaterThan(Carbon::parse((string) $lastWork)))->values();
+        if ($cashIns->isEmpty()) {
+            return null;
         }
 
-        if ($cashIns->isEmpty()) {
+        $earned = (int) LedgerEntry::query()
+            ->where('wallet_user_id', $userId)
+            ->where('created_at', '>', $cashIns->last()->paid_at)
+            ->where('created_at', '<=', $at)
+            ->where('type', LedgerType::TaskPayout)
+            ->sum('amount');
+
+        if ($earned >= $cashOut->points) {
             return null;
         }
 

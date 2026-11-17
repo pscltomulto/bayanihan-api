@@ -344,6 +344,20 @@ it('looks up the fast cash-in → cash-out rule through cash_ins(user_id, status
     }
 });
 
+it('sums the worker earnings for the fast cash-out rule through ledger_entries(wallet_user_id, created_at) (fix round 1, J8)', function () {
+    [$user, $account] = PF::tierTwoWithAccount(3000);
+    paymentsPlanLedgerRows(800, $user->id);
+    PF::fundHoursAgo($user, 1500, 2);
+    RecordingGateway::install();
+
+    $queries = paymentsPlanCapture('ledger_entries', fn () => PF::cashOut($user->fresh(), 1000, $account)->assertCreated(), ['sum(', 'created_at']);
+
+    expect($queries)->toHaveCount(1, 'The cash-out request summed no worker earnings');
+    $plan = paymentsPlan($queries[0], 'ledger_entries');
+    expect(paymentsPlanIndexColumns('ledger_entries', $plan->key))->toBe(['wallet_user_id', 'created_at'], $queries[0]['sql'])
+        ->and($plan->type)->toBe('range');
+});
+
 it('reads a settlement day\'s cash-ins through cash_ins(paid_at)', function () {
     $users = collect(range(1, 20))->map(fn () => PF::tierOne()->id)->all();
     paymentsPlanCashIns($users, 1500);

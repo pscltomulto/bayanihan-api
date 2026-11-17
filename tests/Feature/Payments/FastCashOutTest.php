@@ -155,6 +155,53 @@ it('still holds it when the only task completed as worker came before the cash-i
         ->and(fastFlags())->toHaveCount(1);
 });
 
+it('holds the cash-out when the worker earnings since the cash-in are less than its points (owner D2, fix round 1, J8)', function () {
+    [$user, $account] = fastUser(10);
+    workerCompletedAt($user, 3, 110);
+
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    expect(onlyCashOut($user)->status)->toBe(CashOutStatus::Held)
+        ->and(fastFlags())->toHaveCount(1);
+});
+
+it('does not hold the cash-out when the worker earnings since the cash-in cover its points (owner D2, fix round 1, J8)', function () {
+    [$user, $account] = fastUser(10);
+    workerCompletedAt($user, 3, 1053);
+
+    PF::cashOut($user, 1000, $account)->assertCreated();
+
+    expect(onlyCashOut($user)->status)->not->toBe(CashOutStatus::Held)
+        ->and(fastFlags())->toBe([]);
+});
+
+it('holds the cash-out when the earnings came before the newest cash-in of the window (owner D2, fix round 1, J8)', function () {
+    [$user, $account] = fastUser(10);
+    workerCompletedAt($user, 5, 1053);
+    PF::fundHoursAgo($user, 200, 2);
+
+    PF::cashOut($user->fresh(), 1000, $account)->assertCreated();
+
+    expect(onlyCashOut($user)->status)->toBe(CashOutStatus::Held)
+        ->and(fastFlags())->toHaveCount(1);
+});
+
+it('applies the same earnings rule in the daily sweep (owner D2, fix round 1, J8)', function () {
+    W::setSetting('fraud', 'fast_cash_out_hours', 4);
+    [$covered, $coveredAccount] = fastUser(10);
+    workerCompletedAt($covered, 6, 1053);
+    [$short, $shortAccount] = fastUser(10);
+    workerCompletedAt($short, 6, 110);
+    PF::cashOut($covered, 1000, $coveredAccount)->assertCreated();
+    PF::cashOut($short, 1000, $shortAccount)->assertCreated();
+    expect(fastFlags())->toBe([]);
+    W::setSetting('fraud', 'fast_cash_out_hours', 24);
+
+    app()->call([new DetectFraud, 'handle']);
+
+    expect(array_map(fn (FraudFlag $flag) => $flag->user_id, fastFlags()))->toBe([$short->id]);
+});
+
 it('reads the window from fraud.fast_cash_out_hours', function () {
     W::setSetting('fraud', 'fast_cash_out_hours', 48);
     [$user, $account] = fastUser(30);
