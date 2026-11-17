@@ -164,6 +164,8 @@ it('runs a failed payout to a staff retry, an auto-refund and a cleared fast cas
     expect(PF::showCashOut($user, $third)->json('data.status'))->toBe('processing')
         ->and(CashOut::query()->where('ulid', $third)->sole()->status)->toBe(CashOutStatus::Held);
 
+    // Days have passed since the admin's last request, so the console session idled out; they come back fresh.
+    session()->forget('admin.last_seen_at');
     AF::actingAs($admin);
     $flag = collect(AF::listOf(AF::props(AF::get(null, '/admin/fraud-flags')), 'flags'))->firstWhere('kind', 'fast_cash_out');
     expect($flag)->not->toBeNull();
