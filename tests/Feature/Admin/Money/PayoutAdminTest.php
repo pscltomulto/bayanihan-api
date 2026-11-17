@@ -93,6 +93,7 @@ function definitelyFailed(int $points = 1000): array
     app()->call([new ProcessCashOut($cashOut->fresh()), 'handle']);
 
     expect($cashOut->fresh()->status)->toBe(CashOutStatus::Failed);
+    $cashOut->forceFill(['failed_at' => now()->subMinutes(30)])->save();
 
     return [$user, $cashOut->fresh()];
 }

@@ -226,7 +226,7 @@ function matrixWorld9b(): array
     ]);
     RecordingGateway::install();
     [$user, $account] = PF::tierTwoWithAccount(5000);
-    $failed = fn () => PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now(), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+    $failed = fn () => PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now()->subMinutes(30), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
 
     return $world + [
         'retryable' => $failed(),

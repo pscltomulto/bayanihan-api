@@ -451,7 +451,7 @@ function raceFailedPayout(array $attributes = []): CashOut
 {
     [$user, $account] = PF::tierTwoWithAccount(3000);
 
-    return PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, $attributes + ['failed_at' => now(), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+    return PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, $attributes + ['failed_at' => now()->subMinutes(30), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
 }
 
 it('retries a failed payout once when two staff members retry it together', function () {
