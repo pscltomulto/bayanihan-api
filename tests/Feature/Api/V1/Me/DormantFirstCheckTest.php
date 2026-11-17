@@ -12,6 +12,7 @@ use App\Models\Verification;
 use App\Services\Admin\FraudService;
 use App\Services\Admin\UserAdminService;
 use App\Services\CashOutService;
+use App\Services\LedgerAuditor;
 use App\Services\VerificationService;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AdminFixtures as AF;
@@ -28,6 +29,13 @@ use Tests\Support\WalletFixtures as WF;
 | every cash-out of theirs as dormant_review — never sent, points pending —
 | and no replay, sweeper, unfreeze or reinstatement releases it; staff
 | release or refund it from the 9b console, which clears the mark.
+|
+| Owner decision O7 (2026-11-17): the "holds N points" figure is for owner
+| and admin only. A moderator's review page carries the dormant label with
+| points null, and no log reason carries the amount at all (moderators read
+| the audit log): sensitive_view and verify_approve say "dormant account,
+| first ID check" only. Review R3: LedgerAuditor reports nothing for a held
+| dormant_review cash-out.
 */
 
 beforeEach(function () {
@@ -64,16 +72,40 @@ function dormantApproved(int $points = 2000): array
     return [$user, $verification, PF::account($user)];
 }
 
-it('flags a dormant first ID check on the review page and in its sensitive_view log', function () {
+it('flags a dormant first ID check on the review page with the points held for :dataset, and logs no amount', function (string $role) {
     [$user, $verification] = dormantPending(2000);
 
-    $props = AF::props(AF::get(AF::staff('moderator'), "/admin/verifications/{$user->ulid}"));
+    $props = AF::props(AF::get(AF::staff($role), "/admin/verifications/{$user->ulid}"));
 
     expect($props['dormant'])->toBe(['points' => 2000])
         ->and($props['stored_identity'])->toBeNull();
     $log = AF::logs('sensitive_view')->sole();
     expect($log->subject_id)->toBe($verification->id)
-        ->and($log->reason)->toContain('dormant account, first ID check, holds 2000 points');
+        ->and($log->reason)->toContain('dormant account, first ID check')
+        ->not->toContain('holds')
+        ->not->toContain('2000');
+})->with(['owner', 'admin']);
+
+it('shows a moderator the dormant label without the points held (O7)', function () {
+    [$user] = dormantPending(2000);
+
+    $response = AF::get(AF::staff('moderator'), "/admin/verifications/{$user->ulid}");
+    $props = AF::props($response);
+
+    expect($props['dormant'])->toBe(['points' => null])
+        ->and(AF::propsJson($response))->not->toContain('"points":2000');
+    expect(AF::logs('sensitive_view')->sole()->reason)->toContain('dormant account, first ID check')->not->toContain('2000');
+});
+
+it('labels a dormant first check in a moderator\'s ID queue without the points held (O7)', function () {
+    [$dormant] = dormantPending(2000);
+
+    $response = AF::get(AF::staff('moderator'), '/admin/verifications');
+    $row = collect(AF::listOf(AF::props($response), 'verifications'))->firstWhere('ulid', $dormant->ulid);
+
+    expect($row['dormant'] ?? null)->toBeTrue()
+        ->and($row['dormant_points'] ?? null)->toBeNull()
+        ->and(collect($row)->flatten()->contains(fn ($value) => $value === 2000))->toBeFalse();
 });
 
 it('does not flag a compared re-verification or a plain first check as dormant', function () {
@@ -115,7 +147,11 @@ it('marks the user for dormant review on approval and says so in the approval lo
         ->and($user->reverify_required_at)->toBeNull()
         ->and($user->dormant_review_required_at?->equalTo(now()))->toBeTrue();
     $log = AF::logs('verify_approve')->sole();
-    expect($log->reason)->toContain('dormant account, first ID check, holds 2000 points');
+    expect($log->reason)->toContain('dormant account, first ID check')
+        ->not->toContain('holds')
+        ->not->toContain('2000')
+        ->and($log->after)->toMatchArray(['dormant_review' => true])
+        ->and((string) json_encode($log->after))->not->toContain('2000');
 });
 
 it('holds the first cash-out after a dormant approval as dormant_review, sends nothing and keeps the points pending', function () {
@@ -227,4 +263,14 @@ it('keeps the points of a held dormant cash-out pending in the wallet', function
     expect(WF::wallet($user)->pending_cash_out)->toBe(2000)
         ->and(WF::wallet($user)->available)->toBe(0);
     PF::assertLedgerClean();
+});
+
+it('finds no ledger discrepancy with a held dormant_review cash-out (R3)', function () {
+    [$user, , $account] = dormantApproved(3000);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    $held = CashOut::query()->where('user_id', $user->id)->sole();
+
+    expect($held->status)->toBe(CashOutStatus::Held)
+        ->and($held->held_reason)->toBe(CashOutService::HELD_DORMANT_REVIEW)
+        ->and(app(LedgerAuditor::class)->check())->toBe([]);
 });
