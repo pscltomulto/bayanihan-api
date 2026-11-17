@@ -8,6 +8,7 @@ const props = defineProps({
     stats: { type: Object, required: true },
     queues: { type: Object, required: true },
     paymentsLive: { type: Boolean, default: false },
+    paymentsFake: { type: Boolean, default: false },
 });
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
@@ -70,6 +71,9 @@ function due(iso) {
 
 <template>
     <AdminLayout title="Dashboard" :subtitle="`${today} · Manila time · numbers refresh every minute`">
+        <div v-if="paymentsFake && 'escrow_points' in stats" class="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">
+            FAKE PROVIDER — test money. Cash-in and cash-out figures come from the fake provider.
+        </div>
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <div
                 v-for="card in cards"

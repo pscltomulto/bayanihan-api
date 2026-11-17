@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\PaymentProvider;
 use App\Http\Controllers\Controller;
 use App\Queries\Admin\DashboardStats;
 use Illuminate\Support\Arr;
@@ -24,6 +25,10 @@ class DashboardController extends Controller
             $data['queues'] = Arr::except($data['queues'], ['fraud_flags']);
         }
 
-        return Inertia::render('Admin/Dashboard', [...$data, 'paymentsLive' => (bool) config('bayanihan.payments_live')]);
+        return Inertia::render('Admin/Dashboard', [
+            ...$data,
+            'paymentsLive' => (bool) config('bayanihan.payments_live'),
+            'paymentsFake' => config('bayanihan.payments.driver') === PaymentProvider::Fake->value,
+        ]);
     }
 }

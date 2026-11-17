@@ -13,6 +13,7 @@ const props = defineProps({
     cash_outs: { type: Object, required: true },
     filter: { type: String, default: null },
     payments_live: { type: Boolean, required: true },
+    payments_fake: { type: Boolean, required: true },
     can_manage: { type: Boolean, required: true },
 });
 
@@ -112,6 +113,9 @@ function submit(reason) {
 
 <template>
     <AdminLayout title="Cash-outs" :subtitle="subtitle">
+        <div v-if="payments_fake" class="mb-4 rounded-md bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">
+            FAKE PROVIDER — test money. Payouts go to the fake provider, never to a real GCash or Maya account.
+        </div>
         <div v-if="!payments_live" class="mb-4 rounded-md bg-caution-soft px-3 py-2 text-sm text-caution">
             Payments not live — no provider is connected. Rows here come from test data only.
         </div>

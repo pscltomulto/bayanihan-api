@@ -11,6 +11,7 @@ use App\Enums\TaskModeration;
 use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Enums\VerificationStatus;
+use App\Models\CashOut;
 use App\Services\Admin\FraudService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -21,8 +22,9 @@ use Illuminate\Support\Facades\DB;
  * The dashboard numbers, cached for a minute. "Today" is the
  * Manila day. Money numbers are always computed; the controller drops them
  * for roles without money.view, and the fraud queue for roles without
- * fraud.manage. Cash-ins and cash-outs stay 0 until payments are live
- * (Phase 9).
+ * fraud.manage. Cash-ins and cash-outs stay 0 until payments are live.
+ * Failed payouts counts every payout that needs staff: failed, held and
+ * stuck processing (CashOut::stuckPayouts()).
  *
  * @phpstan-type Queue array{count: int, oldest_at: string|null, due_at: string|null, overdue: int, url: string}
  * @phpstan-type Stats array{
@@ -93,12 +95,15 @@ class DashboardStats
             ->where('users.phone', '!=', config('bayanihan.platform_user_phone'))
             ->count();
 
+        $stuck = CashOut::stuckPayouts()->reorder()->select('id')->toBase();
+        $needsStaff = '(status IN (?, ?) OR id IN ('.$stuck->toSql().'))';
+        $needsStaffBindings = [CashOutStatus::Failed->value, CashOutStatus::Held->value, ...$stuck->getBindings()];
         $cashOuts = DB::table('cash_outs')->selectRaw(
             'SUM(CASE WHEN status = ? AND paid_at >= ? AND paid_at < ? THEN points ELSE 0 END) AS paid_today, '
-            .'SUM(status = ?) AS failed, '
-            .'MIN(CASE WHEN status = ? THEN created_at END) AS failed_oldest_at, '
-            .'SUM(status = ? AND created_at < ?) AS failed_overdue',
-            [CashOutStatus::Paid->value, ...$day, CashOutStatus::Failed->value, CashOutStatus::Failed->value, CashOutStatus::Failed->value, $day[0]],
+            ."SUM({$needsStaff}) AS failed, "
+            ."MIN(CASE WHEN {$needsStaff} THEN created_at END) AS failed_oldest_at, "
+            ."SUM({$needsStaff} AND created_at < ?) AS failed_overdue",
+            [CashOutStatus::Paid->value, ...$day, ...$needsStaffBindings, ...$needsStaffBindings, ...$needsStaffBindings, $day[0]],
         )->first();
 
         $fraudFlags = DB::table('fraud_flags')->where('status', FraudFlagStatus::Open->value)

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\AdminAbility;
 use App\Enums\CashOutStatus;
+use App\Enums\PaymentProvider;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ModerationReasonRequest;
 use App\Models\AdminUser;
@@ -75,6 +76,7 @@ class CashOutController extends Controller
             ],
             'filter' => $failed ? CashOutStatus::Failed->value : null,
             'payments_live' => (bool) config('bayanihan.payments_live'),
+            'payments_fake' => config('bayanihan.payments.driver') === PaymentProvider::Fake->value,
             'can_manage' => $canManage,
         ]);
     }
