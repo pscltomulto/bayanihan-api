@@ -7,6 +7,7 @@ use App\Enums\AdminAction;
 use App\Enums\CashOutStatus;
 use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\CashOutFrozen;
+use App\Exceptions\Domain\CashOutNotRefundableYet;
 use App\Exceptions\Domain\CashOutNotRetryable;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Jobs\ProcessCashOut;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\CashOutService;
 use App\Services\WalletService;
 use App\Support\Settings;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -33,6 +35,9 @@ use Throwable;
 class PayoutAdminService
 {
     public const RESEND_AFTER_MINUTES = 30;
+
+    /** The provider may still report a just-failed payout paid; until then staff may not refund it. */
+    public const REFUND_AFTER_MINUTES = 30;
 
     public const RELEASABLE = [CashOutService::HELD_PROVIDER_UNAVAILABLE, CashOutService::HELD_DORMANT_REVIEW];
 
@@ -51,7 +56,17 @@ class PayoutAdminService
 
     public function canRefund(CashOut $cashOut): bool
     {
-        return in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true);
+        return in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true) && $this->refundNotBefore($cashOut) === null;
+    }
+
+    /**
+     * When a payout that failed less than REFUND_AFTER_MINUTES ago becomes refundable.
+     */
+    public function refundNotBefore(CashOut $cashOut): ?CarbonInterface
+    {
+        $at = $cashOut->status === CashOutStatus::Failed ? $cashOut->failed_at?->copy()->addMinutes(self::REFUND_AFTER_MINUTES) : null;
+
+        return $at !== null && $at->isFuture() ? $at : null;
     }
 
     public function canRelease(CashOut $cashOut): bool
@@ -103,12 +118,17 @@ class PayoutAdminService
      * A failed or held cash-out → reversed. A dormant_review hold refunds all
      * the user's dormant_review cash-outs and clears the mark (O6, O9).
      *
-     * @throws AuthorizationException|AdminSelfAction|InvalidTransition
+     * @throws AuthorizationException|AdminSelfAction|CashOutNotRefundableYet|InvalidTransition
      */
     public function refund(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
     {
         return DB::transaction(function () use ($staff, $cashOut, $reason): CashOut {
             [$user, $cashOut] = $this->lock($staff, $cashOut);
+            $notBefore = $this->refundNotBefore($cashOut);
+
+            if ($notBefore !== null) {
+                throw new CashOutNotRefundableYet($notBefore->toIso8601ZuluString());
+            }
 
             if (! $this->canRefund($cashOut)) {
                 throw new InvalidTransition($cashOut->status->value, 'Only a failed or held payout can be refunded.');

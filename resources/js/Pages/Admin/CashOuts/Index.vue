@@ -190,6 +190,9 @@ function submit(reason) {
                         class="rounded-md border border-line px-3 py-1 text-sm font-semibold whitespace-nowrap text-danger hover:bg-danger-soft"
                         @click="acting = { kind: 'refund', row }"
                     >{{ actions.refund.button }}</button>
+                    <span v-else-if="row.refund_available_at" class="self-center text-xs text-muted whitespace-nowrap">
+                        Refund from <ManilaTime :value="row.refund_available_at" />
+                    </span>
                 </div>
             </template>
         </DataTable>

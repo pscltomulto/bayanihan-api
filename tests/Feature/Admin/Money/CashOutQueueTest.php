@@ -94,6 +94,21 @@ it('computes what staff may do with each row (:dataset)', function (string $stat
     'reversed' => ['reversed', false, false, false, false],
 ]);
 
+it('offers no refund of a payout that failed less than 30 minutes ago and says when it can be refunded (fix round 1, J2)', function () {
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $failedAt = now()->subMinutes(10)->startOfSecond();
+    $fresh = PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => $failedAt, 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+    $old = PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now()->subMinutes(30), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+    AF::actingAs($this->admin);
+    $props = queueProps();
+
+    expect($props[$fresh->ulid]['can_refund'])->toBeFalse()
+        ->and($props[$fresh->ulid]['refund_available_at'])->toBe($failedAt->copy()->addMinutes(30)->toIso8601ZuluString())
+        ->and($props[$old->ulid]['can_refund'])->toBeTrue()
+        ->and($props[$old->ulid]['refund_available_at'])->toBeNull();
+    expect((string) file_get_contents(resource_path('js/Pages/Admin/CashOuts/Index.vue')))->toContain('refund_available_at');
+});
+
 it('reads the retry limit for can_retry from limits.payout_max_retries', function () {
     $rows = queueRows();
     W::setSetting('limits', 'payout_max_retries', 4);

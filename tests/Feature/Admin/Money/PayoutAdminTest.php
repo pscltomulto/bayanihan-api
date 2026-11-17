@@ -2,12 +2,14 @@
 
 use App\Enums\CashOutStatus;
 use App\Enums\PaymentProvider;
+use App\Exceptions\Domain\CashOutNotRefundableYet;
 use App\Jobs\ProcessCashOut;
 use App\Models\AdminUser;
 use App\Models\CashOut;
 use App\Models\PaymentWebhook;
 use App\Models\PayoutAccount;
 use App\Models\User;
+use App\Services\Admin\PayoutAdminService;
 use App\Services\CashOutService;
 use App\Services\PaymentWebhookService;
 use App\Services\SettlementService;
@@ -401,6 +403,47 @@ it('refunds a failed payout: reversed, the points back, one reversal group, one 
         ->and(PF::balances($user))->toBe(['available' => 3000, 'locked' => 0, 'pending_cash_out' => 0])
         ->and(A::noticeCount($user, 'cash_out_failed'))->toBe(1);
     PF::assertBalanced($reversals[0]);
+    AF::assertLogged($this->admin, 'payout_refund', $cashOut, ['status' => 'failed'], ['status' => 'reversed'], 1000);
+    PF::assertLedgerClean();
+});
+
+it('refuses a staff refund of a payout that failed 29 minutes ago with CASH_OUT_NOT_REFUNDABLE_YET, writing nothing (fix round 1, J2)', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now()->subMinutes(29), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+    $before = payoutState();
+
+    $response = payoutAction($this->admin, $cashOut, 'refund');
+
+    $response->assertRedirect();
+    $flash = AF::props(AF::get(null, (string) $response->headers->get('Location')))['flash']['error'] ?? null;
+    expect($flash['code'] ?? null)->toBe('CASH_OUT_NOT_REFUNDABLE_YET')
+        ->and($flash['message'] ?? '')->not->toBe('')
+        ->and($flash['errors'] ?? null)->toBe(['available_at' => $cashOut->failed_at->copy()->addMinutes(30)->toIso8601ZuluString()])
+        ->and(payoutState())->toBe($before)
+        ->and(AF::writes('payout_refund'))->toBe(0);
+});
+
+it('names when a just-failed payout can be refunded (fix round 1, J2)', function () {
+    [$user, $account] = payoutUser();
+    $failedAt = now()->subMinutes(29)->startOfSecond();
+    $cashOut = PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => $failedAt, 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+
+    try {
+        app(PayoutAdminService::class)->refund($this->admin, $cashOut, PAYOUT_REASON);
+        $this->fail('Expected CashOutNotRefundableYet');
+    } catch (CashOutNotRefundableYet $e) {
+        expect($e->status())->toBe(409)
+            ->and($e->errors())->toBe(['available_at' => $failedAt->copy()->addMinutes(30)->toIso8601ZuluString()]);
+    }
+});
+
+it('refunds a payout that failed 30 minutes ago (fix round 1, J2)', function () {
+    [$user, $account] = payoutUser();
+    $cashOut = PF::cashOutIn(CashOutStatus::Failed, $user, $account, 1000, ['failed_at' => now()->subMinutes(30), 'failure_reason' => 'account_invalid', 'attempt' => 1]);
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'refund'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Reversed);
     AF::assertLogged($this->admin, 'payout_refund', $cashOut, ['status' => 'failed'], ['status' => 'reversed'], 1000);
     PF::assertLedgerClean();
 });
