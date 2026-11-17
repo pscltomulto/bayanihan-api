@@ -5,6 +5,8 @@ namespace App\Services\Admin;
 use App\Enums\AdminAbility;
 use App\Enums\AdminAction;
 use App\Enums\CashOutStatus;
+use App\Enums\FraudFlagKind;
+use App\Enums\FraudFlagStatus;
 use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\CashOutFrozen;
 use App\Exceptions\Domain\CashOutNotRefundableYet;
@@ -14,8 +16,10 @@ use App\Jobs\ProcessCashOut;
 use App\Jobs\ProcessPaymentWebhook;
 use App\Models\AdminUser;
 use App\Models\CashOut;
+use App\Models\FraudFlag;
 use App\Models\PaymentWebhook;
 use App\Models\User;
+use App\Models\Wallet;
 use App\Services\CashOutService;
 use App\Services\WalletService;
 use App\Support\Settings;
@@ -71,7 +75,16 @@ class PayoutAdminService
 
     public function canRelease(CashOut $cashOut): bool
     {
-        return $cashOut->status === CashOutStatus::Held && in_array($cashOut->held_reason, self::RELEASABLE, true);
+        if ($cashOut->status !== CashOutStatus::Held) {
+            return false;
+        }
+
+        if ($cashOut->held_reason === CashOutService::HELD_FRAUD_REVIEW) {
+            return ! $this->fastCashOutFlagOpen($cashOut, false)
+                && ! Wallet::query()->whereKey($cashOut->user_id)->value('cash_out_frozen');
+        }
+
+        return in_array($cashOut->held_reason, self::RELEASABLE, true);
     }
 
     public function canReprocess(CashOut $cashOut): bool
@@ -149,15 +162,25 @@ class PayoutAdminService
      * and sent. A dormant_review release lifts all the user's dormant_review
      * holds and clears the mark first, or the claim would hold them again.
      *
-     * @throws AuthorizationException|AdminSelfAction|InvalidTransition
+     * @throws AuthorizationException|AdminSelfAction|InvalidTransition|CashOutFrozen
      */
     public function release(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
     {
         $released = DB::transaction(function () use ($staff, $cashOut, $reason): Collection {
             [$user, $cashOut] = $this->lock($staff, $cashOut);
 
-            if (! $this->canRelease($cashOut)) {
-                throw new InvalidTransition($cashOut->status->value, 'Only a payout held because the provider was unavailable or for a dormant account review can be released.');
+            $fraudReview = $cashOut->status === CashOutStatus::Held && $cashOut->held_reason === CashOutService::HELD_FRAUD_REVIEW;
+
+            if (! $fraudReview && ! $this->canRelease($cashOut)) {
+                throw new InvalidTransition($cashOut->status->value, 'Only a payout held because the provider was unavailable, for a dormant account review, or for a reviewed fast cash-out can be released.');
+            }
+
+            if ($fraudReview) {
+                if ($this->fastCashOutFlagOpen($cashOut, true)) {
+                    throw new InvalidTransition($cashOut->status->value, 'Its fast cash-out flag is still open: clear the flag to send this payout.');
+                }
+
+                $this->wallets->lockForPayout($cashOut);
             }
 
             $targets = $this->withDormantSiblings($user, $cashOut);
@@ -261,6 +284,19 @@ class PayoutAdminService
             ->get();
 
         return (new Collection([$cashOut]))->merge($siblings)->sortBy('id')->values();
+    }
+
+    /**
+     * Owner decision N1: a fraud_review hold is released by clearing its flag;
+     * staff release it only once the flag was actioned (a freeze or a
+     * suspension) and the wallet is unfrozen. Locked after the cash-out (0009
+     * lock exception a).
+     */
+    private function fastCashOutFlagOpen(CashOut $cashOut, bool $lock): bool
+    {
+        $query = FraudFlag::query()->where('dedupe_key', FraudFlagKind::FastCashOut->value.':'.$cashOut->id);
+
+        return ($lock ? $query->lockForUpdate() : $query)->value('status') === FraudFlagStatus::Open;
     }
 
     private function isResend(CashOut $cashOut): bool
