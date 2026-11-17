@@ -1,10 +1,14 @@
 <?php
 
+use App\Enums\PaymentProvider;
 use App\Jobs\DispatchRequestedCashOuts;
 use App\Jobs\ExpireCashIns;
 use App\Jobs\RefundFailedPayouts;
 use App\Jobs\ReprocessPaymentWebhooks;
 use App\Models\CashOut;
+use App\Payments\SettlementReport;
+use App\Services\SettlementService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -17,9 +21,9 @@ use Tests\Support\WalletFixtures as WF;
 /*
 | Plans of the Phase 9 reads (plan tasks 4 and 11). SQL is captured from the
 | real endpoint or job, then EXPLAINed with its bindings. Indexes are matched
-| by their columns (information_schema), not by name. The fast cash-out
-| lookup (cash_ins(user_id, status, paid_at)) is queried only by the 9b rule
-| (plan task 13) and is planned there.
+| by their columns (information_schema), not by name. 9b adds the fast
+| cash-out lookup (cash_ins(user_id, status, paid_at), plan task 13) and the
+| two settlement-day reads (cash_ins(paid_at), cash_outs(paid_at), task 14).
 */
 
 beforeEach(fn () => PF::boot());
@@ -320,4 +324,58 @@ it('lists stuck payouts for staff through an index led by cash_outs.status', fun
     $plan = paymentsPlan($queries[0], 'cash_outs');
     expect(paymentsPlanIndexColumns('cash_outs', $plan->key)[0] ?? null)->toBe('status')
         ->and($plan->type)->toBeIn(['ref', 'range']);
+});
+
+// --- 9b (plan tasks 13 and 14) ----------------------------------------------------------
+
+it('looks up the fast cash-in → cash-out rule through cash_ins(user_id, status, paid_at)', function () {
+    [$user, $account] = PF::tierTwoWithAccount(3000);
+    $others = collect(range(1, 19))->map(fn () => PF::tierOne()->id)->push($user->id)->all();
+    paymentsPlanCashIns($others, 1500);
+    RecordingGateway::install();
+
+    $queries = paymentsPlanCapture('cash_ins', fn () => PF::cashOut($user, 1000, $account)->assertCreated(), ['select', 'paid_at']);
+
+    expect($queries)->not->toBeEmpty('The cash-out request read no cash_ins by paid_at');
+    foreach ($queries as $query) {
+        $plan = paymentsPlan($query, 'cash_ins');
+        expect(paymentsPlanIndexColumns('cash_ins', $plan->key))->toBe(['user_id', 'status', 'paid_at'], $query['sql'])
+            ->and($plan->type)->toBe('range');
+    }
+});
+
+it('reads a settlement day\'s cash-ins through cash_ins(paid_at)', function () {
+    $users = collect(range(1, 20))->map(fn () => PF::tierOne()->id)->all();
+    paymentsPlanCashIns($users, 1500);
+    RecordingGateway::install()->report = new SettlementReport([]);
+    $day = CarbonImmutable::now('Asia/Manila')->subDays(3)->startOfDay();
+
+    $queries = paymentsPlanCapture('cash_ins', fn () => app(SettlementService::class)->compare(PaymentProvider::Fake, $day), ['select', 'paid_at']);
+
+    expect($queries)->not->toBeEmpty();
+    foreach ($queries as $query) {
+        $plan = paymentsPlan($query, 'cash_ins');
+        expect(paymentsPlanIndexColumns('cash_ins', $plan->key)[0] ?? null)->toBe('paid_at', $query['sql'])
+            ->and($plan->type)->toBe('range');
+    }
+});
+
+it('reads a settlement day\'s cash-outs through cash_outs(paid_at)', function () {
+    $accounts = [];
+    foreach (range(1, 20) as $n) {
+        [$user, $account] = PF::tierTwoWithAccount(0, '0921'.str_pad((string) $n, 7, '0', STR_PAD_LEFT));
+        $accounts[$user->id] = $account->id;
+    }
+    paymentsPlanCashOuts($accounts, 1500);
+    RecordingGateway::install()->report = new SettlementReport([]);
+    $day = CarbonImmutable::now('Asia/Manila')->subDays(3)->startOfDay();
+
+    $queries = paymentsPlanCapture('cash_outs', fn () => app(SettlementService::class)->compare(PaymentProvider::Fake, $day), ['select', 'paid_at']);
+
+    expect($queries)->not->toBeEmpty();
+    foreach ($queries as $query) {
+        $plan = paymentsPlan($query, 'cash_outs');
+        expect(paymentsPlanIndexColumns('cash_outs', $plan->key)[0] ?? null)->toBe('paid_at', $query['sql'])
+            ->and($plan->type)->toBe('range');
+    }
 });
