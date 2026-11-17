@@ -169,6 +169,7 @@ it('runs a failed payout to a staff retry, an auto-refund and a cleared fast cas
     AF::actingAs($admin);
     $flag = collect(AF::listOf(AF::props(AF::get(null, '/admin/fraud-flags')), 'flags'))->firstWhere('kind', 'fast_cash_out');
     expect($flag)->not->toBeNull();
+    AF::post(null, '/admin/user/confirm-password', ['password' => AF::PASSWORD], '/admin/fraud-flags')->assertRedirect();
     AF::assertFlashSuccess(AF::post(null, "/admin/fraud-flags/{$flag['ulid']}/clear", ['reason' => 'Called the user: cash-in for a cancelled task'], '/admin/fraud-flags'));
     expect(PF::showCashOut($user, $third)->json('data.status'))->toBe('paid');
 
