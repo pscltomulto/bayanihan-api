@@ -123,7 +123,9 @@ class PaymentWebhookService
                 $event = $gateway->parseWebhook((string) json_encode($webhook->payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
                 if (str_starts_with($event->type, 'payout.')) {
-                    $cashOut = $event->ref === null ? null : CashOut::query()->where('provider_ref', $event->ref)->lockForUpdate()->first();
+                    // Locked by primary key, then the ref re-checked: a locking read on the ref index deadlocks with a retry clearing it.
+                    $cashOutId = $event->ref === null ? null : CashOut::query()->where('provider_ref', $event->ref)->value('id');
+                    $cashOut = $cashOutId === null ? null : CashOut::query()->whereKey($cashOutId)->where('provider_ref', $event->ref)->lockForUpdate()->first();
 
                     if ($cashOut === null) {
                         $unmatchedPayout = true;

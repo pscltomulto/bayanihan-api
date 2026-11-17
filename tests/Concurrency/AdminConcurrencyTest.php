@@ -501,6 +501,43 @@ it('settles a failed payout once when a refund races a late payout.paid event', 
     W::assertLedgerClean();
 })->repeat(3);
 
+it('pays a failed payout from its late payout.paid event or retries it with the old ref cleared, never both (fix round 1, J1)', function () {
+    [$cashOut, $results] = TaskRace::overlapping(function () {
+        $cashOut = raceFailedPayout(['provider_ref' => 'rec_po_admin_race_j1']);
+        [$raw, $signature] = PF::fakeWebhook('payout.paid', ['ref' => 'rec_po_admin_race_j1', 'amount_centavos' => $cashOut->net_amount * 100]);
+
+        return [$cashOut, [
+            ['admin-retry-payout', (string) AF::staff('admin')->id, (string) $cashOut->id],
+            ['webhook', '-', base64_encode($raw), base64_encode($signature)],
+        ], [adminPayoutEnv(), ['QUEUE_CONNECTION' => 'sync'] + adminPayoutEnv()]];
+    }, adminReset());
+
+    $cashOut = $cashOut->fresh();
+    $event = DB::table('payment_webhooks')->where('event_ref', 'rec_po_admin_race_j1')->sole();
+    expect($results[1]['status'])->toBe(200)
+        ->and($cashOut->status)->toBeIn([CashOutStatus::Paid, CashOutStatus::Requested]);
+
+    if ($cashOut->status === CashOutStatus::Paid) {
+        expect($results[0]['code'])->toBe('CASH_OUT_NOT_RETRYABLE')
+            ->and($cashOut->provider_ref)->toBe('rec_po_admin_race_j1')
+            ->and(payoutSettlements($cashOut))->toBe(1)
+            ->and(queuedPayouts())->toBe(0)
+            ->and($event->error)->toBeNull()
+            ->and(nonViewLogs())->toBe(0);
+    } else {
+        expect($results[0]['ok'])->toBeTrue()
+            ->and($cashOut->provider_ref)->toBeNull()
+            ->and($cashOut->retry_count)->toBe(1)
+            ->and(payoutSettlements($cashOut))->toBe(0)
+            ->and(WF::wallet($cashOut->user)->pending_cash_out)->toBe(1000)
+            ->and(queuedPayouts())->toBe(1)
+            ->and($event->processed_at)->toBeNull()
+            ->and($event->error)->toBe('unknown_ref')
+            ->and(nonViewLogs('payout_retry'))->toBe(1);
+    }
+    W::assertLedgerClean();
+})->repeat(3);
+
 it('lets either a refund or a retry of one failed payout win, never both', function () {
     [$cashOut, $results] = TaskRace::overlapping(function () {
         $cashOut = raceFailedPayout();

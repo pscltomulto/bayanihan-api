@@ -84,7 +84,9 @@ class PayoutAdminService
             $before = $this->attemptState($cashOut);
 
             if ($cashOut->status === CashOutStatus::Failed) {
-                $cashOut->forceFill(['status' => CashOutStatus::Requested, 'retry_count' => $cashOut->retry_count + 1])->save();
+                // The old attempt's late events must not settle the new one: unmatched, they surface as unknown_ref for staff.
+                $before += $cashOut->provider_ref === null ? [] : ['provider_ref' => $cashOut->provider_ref];
+                $cashOut->forceFill(['status' => CashOutStatus::Requested, 'retry_count' => $cashOut->retry_count + 1, 'provider_ref' => null])->save();
             }
 
             $this->logger->write($staff, AdminAction::PayoutRetry, $cashOut, $reason, $before, $this->attemptState($cashOut));

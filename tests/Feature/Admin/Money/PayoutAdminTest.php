@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CashOutStatus;
+use App\Enums\PaymentProvider;
 use App\Jobs\ProcessCashOut;
 use App\Models\AdminUser;
 use App\Models\CashOut;
@@ -8,6 +9,8 @@ use App\Models\PaymentWebhook;
 use App\Models\PayoutAccount;
 use App\Models\User;
 use App\Services\CashOutService;
+use App\Services\PaymentWebhookService;
+use App\Services\SettlementService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -244,6 +247,140 @@ it('rolls back a retry and its log together when it fails after the log write, a
 
     expect(payoutState())->toBe($before);
     Queue::assertNotPushed(ProcessCashOut::class);
+});
+
+// --- a retried attempt's old provider ref (fix round 1, J1) -----------------------------
+
+/**
+ * A cash-out the provider accepted as rec_po_first and then failed by event
+ * (definite: attempt 1, the ref kept on the failed row).
+ *
+ * @return array{0: User, 1: CashOut}
+ */
+function failedByEvent(): array
+{
+    [$user, $account] = payoutUser();
+    $cashOut = PF::requestedCashOut($user, $account, 1000);
+    test()->gateway->willAnswer(RecordingGateway::accepted('rec_po_first'));
+    app()->call([new ProcessCashOut($cashOut->fresh()), 'handle']);
+    PF::payoutEvent($cashOut->fresh(), 'payout.failed', 'account_closed')[0]->assertOk();
+
+    $failed = $cashOut->fresh();
+    expect($failed->status)->toBe(CashOutStatus::Failed)
+        ->and($failed->provider_ref)->toBe('rec_po_first')
+        ->and($failed->attempt)->toBe(1);
+
+    return [$user, $failed];
+}
+
+/**
+ * Processes a payout event until the sweeper would stop retrying it.
+ */
+function exhaustEvent(string $eventId): PaymentWebhook
+{
+    for ($i = 0; $i < 20 && PaymentWebhook::query()->where('event_id', $eventId)->value('processed_at') === null; $i++) {
+        app(PaymentWebhookService::class)->process(PaymentWebhook::query()->where('event_id', $eventId)->sole());
+    }
+
+    return PaymentWebhook::query()->where('event_id', $eventId)->sole();
+}
+
+it('clears the old provider ref on a definite retry and keeps it in the payout_retry log', function () {
+    [, $cashOut] = failedByEvent();
+    Queue::fake();
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+
+    expect($cashOut->fresh()->provider_ref)->toBeNull()
+        ->and($cashOut->fresh()->status)->toBe(CashOutStatus::Requested);
+    $log = AF::assertLogged($this->admin, 'payout_retry', $cashOut,
+        ['status' => 'failed', 'attempt' => 1, 'retry_count' => 0, 'provider_ref' => 'rec_po_first'],
+        ['status' => 'requested', 'attempt' => 1, 'retry_count' => 1]);
+    expect($log->after)->not->toHaveKey('provider_ref');
+});
+
+it('never applies the old attempt\'s late events to the retried attempt: they end as unknown_ref webhook problems', function () {
+    [$user, $cashOut] = failedByEvent();
+    $this->gateway->willAnswer(RecordingGateway::unknown());
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+    $inFlight = $cashOut->fresh();
+    expect($inFlight->status)->toBe(CashOutStatus::Processing)
+        ->and($inFlight->outcome_unknown)->toBeTrue()
+        ->and($inFlight->provider_ref)->toBeNull();
+    $ledger = DB::table('ledger_entries')->count();
+
+    $late = [
+        PF::event('payout.paid', ['ref' => 'rec_po_first', 'amount_centavos' => $cashOut->net_amount * 100], 'evt_late_paid'),
+        PF::event('payout.failed', ['ref' => 'rec_po_first', 'failure_code' => 'account_closed'], 'evt_late_failed'),
+    ];
+    foreach ($late as [$response]) {
+        $response->assertOk();
+    }
+
+    $after = $cashOut->fresh();
+    expect($after->status)->toBe(CashOutStatus::Processing)
+        ->and($after->attempt)->toBe(1)
+        ->and($after->retry_count)->toBe(1)
+        ->and($after->provider_ref)->toBeNull()
+        ->and($after->paid_at)->toBeNull()
+        ->and(PF::groupsOfType($after, ['cash_out_fee']))->toBe([])
+        ->and(DB::table('ledger_entries')->count())->toBe($ledger)
+        ->and(A::noticeCount($user, 'cash_out_paid'))->toBe(0);
+
+    foreach (['evt_late_paid', 'evt_late_failed'] as $eventId) {
+        $closed = exhaustEvent($eventId);
+        expect($closed->processed_at)->not->toBeNull()
+            ->and($closed->error)->toBe(PaymentWebhookService::UNKNOWN_REF);
+    }
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Processing);
+    $problems = collect(app(SettlementService::class)->compare(PaymentProvider::Fake, SettlementService::day(now(config('app.display_timezone'))->format('Y-m-d')))['webhook_problems']);
+    expect($problems->where('event_ref', 'rec_po_first')->pluck('error')->all())->toBe([PaymentWebhookService::UNKNOWN_REF, PaymentWebhookService::UNKNOWN_REF])
+        ->and($problems->where('event_ref', 'rec_po_first')->pluck('event_type')->sort()->values()->all())->toBe(['payout.failed', 'payout.paid']);
+    PF::assertLedgerClean();
+});
+
+it('reprocessing the retried attempt never reaches the old ref\'s events, and its own paid event completes it once', function () {
+    [$user, $cashOut] = failedByEvent();
+    $this->gateway->willAnswer(RecordingGateway::accepted('rec_po_second'));
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+    PF::event('payout.paid', ['ref' => 'rec_po_first', 'amount_centavos' => $cashOut->net_amount * 100], 'evt_late_paid')[0]->assertOk();
+    expect($cashOut->fresh()->provider_ref)->toBe('rec_po_second');
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'reprocess-events'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and(PF::groupsOfType($cashOut, ['cash_out_fee']))->toBe([])
+        ->and(PaymentWebhook::query()->where('event_id', 'evt_late_paid')->sole()->error)->toBe(PaymentWebhookService::UNKNOWN_REF)
+        ->and(AF::logs('payout_reprocess')->sole()->after)->toMatchArray(['provider_ref' => 'rec_po_second', 'events' => 0]);
+
+    PF::payoutEvent($cashOut->fresh())[0]->assertOk();
+
+    $paid = $cashOut->fresh();
+    expect($paid->status)->toBe(CashOutStatus::Paid)
+        ->and($paid->provider_ref)->toBe('rec_po_second')
+        ->and(PF::groupsOfType($paid, ['cash_out_fee']))->toHaveCount(1)
+        ->and(A::noticeCount($user, 'cash_out_paid'))->toBe(1)
+        ->and(PaymentWebhook::query()->where('event_id', 'evt_late_paid')->sole()->error)->toBe(PaymentWebhookService::UNKNOWN_REF);
+    PF::assertLedgerClean();
+});
+
+it('still completes a failed payout from a late paid event before any retry, and then refuses the retry', function () {
+    [$user, $cashOut] = failedByEvent();
+
+    PF::event('payout.paid', ['ref' => 'rec_po_first', 'amount_centavos' => $cashOut->net_amount * 100], 'evt_late_paid')[0]->assertOk();
+
+    $paid = $cashOut->fresh();
+    expect($paid->status)->toBe(CashOutStatus::Paid)
+        ->and($paid->provider_ref)->toBe('rec_po_first')
+        ->and(PF::groupsOfType($paid, ['cash_out_fee']))->toHaveCount(1)
+        ->and(A::noticeCount($user, 'cash_out_paid'))->toBe(1);
+    $before = payoutState();
+
+    AF::assertFlashError(payoutAction($this->admin, $cashOut, 'retry'), 'CASH_OUT_NOT_RETRYABLE');
+
+    expect(payoutState())->toBe($before);
+    PF::assertLedgerClean();
 });
 
 // --- refund -----------------------------------------------------------------------------
