@@ -817,7 +817,10 @@ it('sends the user\'s requested cash-out once with the released dormant holds (f
         ->and(collect(payoutLogsOf('payout_release'))->pluck('subject_id')->sort()->values()->all())->toBe([$first->id, $second->id, $requested->id]);
     $log = collect(payoutLogsOf('payout_release'))->firstWhere('subject_id', $requested->id);
     expect($log->before)->toBe(['status' => 'requested'])
-        ->and($log->after)->toBe(['status' => 'requested']);
+        ->and($log->after)->toBe(['status' => 'requested', 'dispatched' => true]);
+    foreach ([$first, $second] as $held) {
+        expect(collect(payoutLogsOf('payout_release'))->firstWhere('subject_id', $held->id)->after)->toBe(['status' => 'requested']);
+    }
 
     app()->call([new ProcessCashOut($requested->fresh()), 'handle']);
     expect(collect($this->gateway->payouts)->where('cash_out_id', $requested->id))->toHaveCount(1);

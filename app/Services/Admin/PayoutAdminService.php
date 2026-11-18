@@ -221,8 +221,9 @@ class PayoutAdminService
 
             foreach ($targets as $target) {
                 $before = ['status' => $target->status->value] + ($target->held_reason === null ? [] : ['held_reason' => $target->held_reason]);
+                $after = ['status' => CashOutStatus::Requested->value] + ($target->status === CashOutStatus::Requested ? ['dispatched' => true] : []);
                 $target->forceFill(['status' => CashOutStatus::Requested, 'held_reason' => null])->save();
-                $this->logger->write($staff, AdminAction::PayoutRelease, $target, $reason, $before, ['status' => CashOutStatus::Requested->value]);
+                $this->logger->write($staff, AdminAction::PayoutRelease, $target, $reason, $before, $after);
             }
 
             return $targets;
