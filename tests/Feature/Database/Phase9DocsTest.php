@@ -183,3 +183,32 @@ it('documents the refund wait and the fast cash-out flag source in database.md',
 it('asks for the provider\'s payout status before refunding a failed payout once a real driver exists', function () {
     expect(phase9Section(phase9Doc('docs/BUILD_PLAN.md'), '## Phase 9'))->toMatch('/before any real driver.{0,200}payout status/is');
 });
+
+/*
+| 9b fix round 2 (K9): decision 0009 records K1–K7 and L5, database.md the
+| retry wait's error code, BUILD_PLAN the widened real-driver check and the
+| spec the waits and the reinstatement step-up.
+*/
+
+it('records the 9b fix round 2 decisions in decision 0009', function () {
+    $section = phase9Section(phase9Doc('docs/decisions/0009-phase-9-payments.md'), '## 9b fix round 2');
+
+    foreach (['CASH_OUT_NOT_RETRYABLE_YET', 'failed_at', 'reinstate', 'held_reason', 'report()', 'releasable()', 'IS NULL'] as $word) {
+        expect($section)->toContain($word);
+    }
+
+    foreach (['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'L5'] as $item) {
+        expect($section)->toMatch('/\b'.$item.'\b/');
+    }
+});
+
+it('documents the retry wait in database.md and the waits and the reinstatement step-up in the spec', function () {
+    expect(phase9Section(phase9Doc('docs/database.md'), '### `cash_outs`'))->toContain('CASH_OUT_NOT_RETRYABLE_YET')->toContain('CASH_OUT_NOT_REFUNDABLE_YET');
+    expect(phase9Doc('docs/spec.md'))->toContain('only 30 minutes after it failed')->toContain('latest failure')->toContain('reinstating a user');
+});
+
+it('asks for every earlier attempt\'s payout status before a retry or refund once a real driver exists', function () {
+    expect(phase9Section(phase9Doc('docs/BUILD_PLAN.md'), '## Phase 9'))
+        ->toMatch('/before any real driver.{0,200}every earlier attempt\'s ref before a staff or auto retry or refund/is')
+        ->toContain('refs are never reused across attempts');
+});
