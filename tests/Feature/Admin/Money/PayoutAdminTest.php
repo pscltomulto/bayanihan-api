@@ -508,6 +508,114 @@ it('refunds a payout that failed 30 minutes ago (fix round 1, J2)', function () 
     PF::assertLedgerClean();
 });
 
+/**
+ * The refusal a staff action threw, for its errors.
+ */
+function payoutRefusal(callable $action): Throwable
+{
+    try {
+        $action();
+    } catch (Throwable $e) {
+        return $e;
+    }
+
+    throw new RuntimeException('Expected the action to be refused');
+}
+
+it('waits on the latest failure: fail at T, retry at T+30, fail at T+31, retry at T+61, held, refund at T+62 (fix round 2, K1, K2)', function () {
+    $service = app(PayoutAdminService::class);
+    [$user, $account] = payoutUser();
+    $cashOut = PF::requestedCashOut($user, $account, 1000);
+    Queue::fake();
+    $this->gateway->willAnswer(RecordingGateway::failed('account_invalid'), RecordingGateway::failed('account_closed'));
+    app()->call([new ProcessCashOut($cashOut->fresh()), 'handle']);
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Failed);
+
+    $this->travel(30)->minutes();
+    $service->retry($this->admin, $cashOut->fresh(), PAYOUT_REASON);
+    $this->travel(1)->minutes();
+    app()->call([new ProcessCashOut($cashOut->fresh()), 'handle']);
+    $secondFailure = $cashOut->fresh()->failed_at;
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Failed)
+        ->and($cashOut->fresh()->attempt)->toBe(2)
+        ->and($secondFailure->toIso8601ZuluString())->toBe(now()->toIso8601ZuluString());
+
+    $this->travel(29)->minutes();
+    $available = ['available_at' => $secondFailure->copy()->addMinutes(30)->toIso8601ZuluString()];
+    $retry = payoutRefusal(fn () => $service->retry($this->admin, $cashOut->fresh(), PAYOUT_REASON));
+    $refund = payoutRefusal(fn () => $service->refund($this->admin, $cashOut->fresh(), PAYOUT_REASON));
+    expect($retry)->toBeInstanceOf(CashOutNotRetryableYet::class)
+        ->and($retry->errors())->toBe($available)
+        ->and($refund)->toBeInstanceOf(CashOutNotRefundableYet::class)
+        ->and($refund->errors())->toBe($available);
+
+    $this->travel(1)->minutes();
+    $user->forceFill(['dormant_review_required_at' => now()])->save();
+    $service->retry($this->admin, $cashOut->fresh(), PAYOUT_REASON);
+    app()->call([new ProcessCashOut($cashOut->fresh()), 'handle']);
+    $held = $cashOut->fresh();
+    expect($held->status)->toBe(CashOutStatus::Held)
+        ->and($held->held_reason)->toBe(CashOutService::HELD_DORMANT_REVIEW)
+        ->and($held->failed_at->toIso8601ZuluString())->toBe($secondFailure->toIso8601ZuluString())
+        ->and($service->refundNotBefore($held))->toBeNull();
+
+    $this->travel(1)->minutes();
+    $service->refund($this->admin, $held, PAYOUT_REASON);
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Reversed)
+        ->and($this->gateway->payouts)->toHaveCount(2);
+    PF::assertLedgerClean();
+});
+
+it('refuses to refund a :dataset hold whose payout failed less than 30 minutes ago, writing nothing (fix round 2, K2)', function (string $reason) {
+    [$user, $account] = payoutUser();
+    $user->forceFill(['dormant_review_required_at' => $reason === CashOutService::HELD_DORMANT_REVIEW ? now()->subHour() : null])->save();
+    $failedAt = now()->subMinutes(5)->startOfSecond();
+    $held = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => $reason, 'failed_at' => $failedAt, 'attempt' => 1, 'retry_count' => 1]);
+    $before = payoutState();
+
+    $response = payoutAction($this->admin, $held, 'refund');
+
+    $response->assertRedirect();
+    $flash = AF::props(AF::get(null, (string) $response->headers->get('Location')))['flash']['error'] ?? null;
+    expect($flash['code'] ?? null)->toBe('CASH_OUT_NOT_REFUNDABLE_YET')
+        ->and($flash['errors'] ?? null)->toBe(['available_at' => $failedAt->copy()->addMinutes(30)->toIso8601ZuluString()])
+        ->and(payoutState())->toBe($before)
+        ->and(AF::writes('payout_refund'))->toBe(0)
+        ->and(app(PayoutAdminService::class)->canRefund($held->fresh()))->toBeFalse();
+})->with([CashOutService::HELD_DORMANT_REVIEW, CashOutService::HELD_FROZEN, CashOutService::HELD_PROVIDER_UNAVAILABLE]);
+
+it('refuses a dormant refund as a whole when a requested sibling failed recently, naming the latest wait (fix round 2, K2)', function () {
+    [$user, $first, $second] = dormantHolds();
+    $account = PayoutAccount::query()->where('user_id', $user->id)->sole();
+    PF::cashOutIn(CashOutStatus::Requested, $user, $account, 300, ['failed_at' => now()->subMinutes(20), 'attempt' => 1, 'retry_count' => 1]);
+    $latestFailure = now()->subMinutes(5)->startOfSecond();
+    PF::cashOutIn(CashOutStatus::Requested, $user, $account, 200, ['failed_at' => $latestFailure, 'attempt' => 1, 'retry_count' => 1]);
+    $before = payoutState();
+
+    $refusal = payoutRefusal(fn () => app(PayoutAdminService::class)->refund($this->admin, $first, PAYOUT_REASON));
+
+    expect($refusal)->toBeInstanceOf(CashOutNotRefundableYet::class)
+        ->and($refusal->errors())->toBe(['available_at' => $latestFailure->copy()->addMinutes(30)->toIso8601ZuluString()])
+        ->and(payoutState())->toBe($before)
+        ->and($user->fresh()->dormant_review_required_at)->not->toBeNull()
+        ->and(AF::writes())->toBe(0);
+});
+
+it('refunds a dormant hold and its siblings once every failure is 30 minutes old (fix round 2, K2)', function () {
+    [$user, $first, $second] = dormantHolds();
+    $account = PayoutAccount::query()->where('user_id', $user->id)->sole();
+    $first->forceFill(['failed_at' => now()->subMinutes(30), 'attempt' => 1, 'retry_count' => 1])->save();
+    $requested = PF::cashOutIn(CashOutStatus::Requested, $user, $account, 300, ['failed_at' => now()->subMinutes(30), 'attempt' => 1, 'retry_count' => 1]);
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $first, 'refund'));
+
+    expect([$first->fresh()->status, $second->fresh()->status, $requested->fresh()->status])->toBe([CashOutStatus::Reversed, CashOutStatus::Reversed, CashOutStatus::Reversed])
+        ->and(PF::balances($user))->toBe(['available' => 3000, 'locked' => 0, 'pending_cash_out' => 0])
+        ->and(AF::writes('payout_refund'))->toBe(3);
+    PF::assertLedgerClean();
+});
+
 it('refunds a held cash-out (:dataset)', function (string $reason) {
     [$user, $account] = payoutUser();
     $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => $reason]);

@@ -129,6 +129,18 @@ it('offers no retry of a payout that failed less than 30 minutes ago and says wh
         ->toContain('Retry from <ManilaTime :value="row.retry_available_at" />');
 });
 
+it('offers no refund of a hold whose payout failed less than 30 minutes ago (fix round 2, K2)', function () {
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $failedAt = now()->subMinutes(10)->startOfSecond();
+    $held = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'provider_unavailable', 'failed_at' => $failedAt, 'attempt' => 1, 'retry_count' => 1]);
+    AF::actingAs($this->admin);
+    $props = queueProps();
+
+    expect($props[$held->ulid]['can_refund'])->toBeFalse()
+        ->and($props[$held->ulid]['refund_available_at'])->toBe($failedAt->copy()->addMinutes(30)->toIso8601ZuluString())
+        ->and($props[$held->ulid]['can_release'])->toBeTrue();
+});
+
 it('sends failed_at for the queue and keys the same-day target on created_at (CR-L5)', function () {
     $rows = queueRows();
     AF::actingAs($this->admin);

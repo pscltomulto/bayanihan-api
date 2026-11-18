@@ -67,12 +67,10 @@ class PayoutAdminService
         return in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true) && $this->refundNotBefore($cashOut) === null;
     }
 
-    /**
-     * When a payout that failed less than REFUND_AFTER_MINUTES ago becomes refundable.
-     */
+    /** Keyed on failed_at whatever the status: the failed attempt's late paid event may still come. */
     public function refundNotBefore(CashOut $cashOut): ?CarbonInterface
     {
-        return $cashOut->status === CashOutStatus::Failed ? $this->waitAfterFailure($cashOut) : null;
+        return in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true) ? $this->waitAfterFailure($cashOut) : null;
     }
 
     public function canRelease(CashOut $cashOut): bool
@@ -144,17 +142,22 @@ class PayoutAdminService
     {
         return DB::transaction(function () use ($staff, $cashOut, $reason): CashOut {
             [$user, $cashOut] = $this->lock($staff, $cashOut);
-            $notBefore = $this->refundNotBefore($cashOut);
+
+            if (! in_array($cashOut->status, [CashOutStatus::Failed, CashOutStatus::Held], true)) {
+                throw new InvalidTransition($cashOut->status->value, 'Only a failed or held payout can be refunded.');
+            }
+
+            $targets = $this->withDormantSiblings($user, $cashOut);
+            $notBefore = $targets->map(fn (CashOut $target): ?CarbonInterface => $this->waitAfterFailure($target))
+                ->filter()
+                ->sortBy(fn (CarbonInterface $at): int => $at->getTimestamp())
+                ->last();
 
             if ($notBefore !== null) {
                 throw new CashOutNotRefundableYet($notBefore->toIso8601ZuluString());
             }
 
-            if (! $this->canRefund($cashOut)) {
-                throw new InvalidTransition($cashOut->status->value, 'Only a failed or held payout can be refunded.');
-            }
-
-            foreach ($this->withDormantSiblings($user, $cashOut) as $target) {
+            foreach ($targets as $target) {
                 $before = ['status' => $target->status->value] + ($target->held_reason === null ? [] : ['held_reason' => $target->held_reason]);
                 $flag = $target->held_reason === CashOutService::HELD_FRAUD_REVIEW ? $this->actionOpenFlag($staff, $target) : null;
                 $this->cashOuts->refund($target);
