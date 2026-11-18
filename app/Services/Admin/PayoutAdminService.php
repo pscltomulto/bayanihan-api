@@ -11,6 +11,7 @@ use App\Exceptions\Domain\AdminSelfAction;
 use App\Exceptions\Domain\CashOutFrozen;
 use App\Exceptions\Domain\CashOutNotRefundableYet;
 use App\Exceptions\Domain\CashOutNotRetryable;
+use App\Exceptions\Domain\CashOutNotRetryableYet;
 use App\Exceptions\Domain\InvalidTransition;
 use App\Jobs\ProcessPaymentWebhook;
 use App\Models\AdminUser;
@@ -39,7 +40,7 @@ class PayoutAdminService
 {
     public const RESEND_AFTER_MINUTES = 30;
 
-    /** The provider may still report a just-failed payout paid; until then staff may not refund it. */
+    /** The provider may still report a just-failed payout paid; until then staff may not retry or refund it. */
     public const REFUND_AFTER_MINUTES = 30;
 
     public const RELEASABLE = [CashOutService::HELD_PROVIDER_UNAVAILABLE, CashOutService::HELD_DORMANT_REVIEW];
@@ -53,8 +54,12 @@ class PayoutAdminService
 
     public function canRetry(CashOut $cashOut): bool
     {
-        return ($cashOut->status === CashOutStatus::Failed && $cashOut->retry_count < (int) Settings::get('limits.payout_max_retries'))
-            || $this->isResend($cashOut);
+        return ($this->isRetryableFailure($cashOut) && $this->retryNotBefore($cashOut) === null) || $this->isResend($cashOut);
+    }
+
+    public function retryNotBefore(CashOut $cashOut): ?CarbonInterface
+    {
+        return $this->isRetryableFailure($cashOut) ? $this->waitAfterFailure($cashOut) : null;
     }
 
     public function canRefund(CashOut $cashOut): bool
@@ -67,9 +72,7 @@ class PayoutAdminService
      */
     public function refundNotBefore(CashOut $cashOut): ?CarbonInterface
     {
-        $at = $cashOut->status === CashOutStatus::Failed ? $cashOut->failed_at?->copy()->addMinutes(self::REFUND_AFTER_MINUTES) : null;
-
-        return $at !== null && $at->isFuture() ? $at : null;
+        return $cashOut->status === CashOutStatus::Failed ? $this->waitAfterFailure($cashOut) : null;
     }
 
     public function canRelease(CashOut $cashOut): bool
@@ -96,12 +99,17 @@ class PayoutAdminService
      * sent with a new key (fail() already moved the attempt); an unknown
      * outcome left alone for RESEND_AFTER_MINUTES is resent with the same key.
      *
-     * @throws AuthorizationException|AdminSelfAction|CashOutNotRetryable|CashOutFrozen
+     * @throws AuthorizationException|AdminSelfAction|CashOutNotRetryable|CashOutNotRetryableYet|CashOutFrozen
      */
     public function retry(AdminUser $staff, CashOut $cashOut, string $reason): CashOut
     {
         $cashOut = DB::transaction(function () use ($staff, $cashOut, $reason): CashOut {
             $cashOut = $this->lock($staff, $cashOut)[1];
+            $notBefore = $this->retryNotBefore($cashOut);
+
+            if ($notBefore !== null) {
+                throw new CashOutNotRetryableYet($notBefore->toIso8601ZuluString());
+            }
 
             if (! $this->canRetry($cashOut)) {
                 throw new CashOutNotRetryable;
@@ -317,6 +325,18 @@ class PayoutAdminService
         $flag->forceFill(['status' => FraudFlagStatus::Actioned, 'reviewed_by' => $staff->id, 'reviewed_at' => now()])->save();
 
         return $flag;
+    }
+
+    private function isRetryableFailure(CashOut $cashOut): bool
+    {
+        return $cashOut->status === CashOutStatus::Failed && $cashOut->retry_count < (int) Settings::get('limits.payout_max_retries');
+    }
+
+    private function waitAfterFailure(CashOut $cashOut): ?CarbonInterface
+    {
+        $at = $cashOut->failed_at?->copy()->addMinutes(self::REFUND_AFTER_MINUTES);
+
+        return $at !== null && $at->isFuture() ? $at : null;
     }
 
     private function isResend(CashOut $cashOut): bool

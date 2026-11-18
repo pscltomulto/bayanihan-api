@@ -69,6 +69,7 @@ class CashOutController extends Controller
                         'created_at' => $cashOut->created_at?->toIso8601ZuluString(),
                         'updated_at' => $cashOut->updated_at?->toIso8601ZuluString(),
                         'can_retry' => $acts && $payouts->canRetry($cashOut),
+                        'retry_available_at' => $payouts->retryNotBefore($cashOut)?->toIso8601ZuluString(),
                         'can_refund' => $acts && $payouts->canRefund($cashOut),
                         'refund_available_at' => $payouts->refundNotBefore($cashOut)?->toIso8601ZuluString(),
                         'can_release' => $acts && $payouts->canRelease($cashOut),

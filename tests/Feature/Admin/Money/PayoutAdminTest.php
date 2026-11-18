@@ -3,6 +3,7 @@
 use App\Enums\CashOutStatus;
 use App\Enums\PaymentProvider;
 use App\Exceptions\Domain\CashOutNotRefundableYet;
+use App\Exceptions\Domain\CashOutNotRetryableYet;
 use App\Jobs\ProcessCashOut;
 use App\Models\AdminUser;
 use App\Models\CashOut;
@@ -195,6 +196,54 @@ it('refuses the same retry twice: the second click finds it no longer failed', f
     expect(payoutState())->toBe($before)
         ->and($cashOut->fresh()->retry_count)->toBe(1);
     Queue::assertPushed(ProcessCashOut::class, 1);
+});
+
+it('refuses a staff retry of a payout that failed 29 minutes ago with CASH_OUT_NOT_RETRYABLE_YET, writing and sending nothing (fix round 2, K1)', function () {
+    [, $cashOut] = definitelyFailed();
+    $failedAt = now()->subMinutes(29)->startOfSecond();
+    $cashOut->forceFill(['failed_at' => $failedAt])->save();
+    Queue::fake();
+    $before = payoutState();
+
+    $response = payoutAction($this->admin, $cashOut, 'retry');
+
+    $response->assertRedirect();
+    $flash = AF::props(AF::get(null, (string) $response->headers->get('Location')))['flash']['error'] ?? null;
+    expect($flash['code'] ?? null)->toBe('CASH_OUT_NOT_RETRYABLE_YET')
+        ->and($flash['message'] ?? '')->not->toBe('')
+        ->and($flash['errors'] ?? null)->toBe(['available_at' => $failedAt->copy()->addMinutes(30)->toIso8601ZuluString()])
+        ->and(payoutState())->toBe($before)
+        ->and(AF::writes('payout_retry'))->toBe(0)
+        ->and($this->gateway->payouts)->toHaveCount(1);
+    Queue::assertNothingPushed();
+});
+
+it('names when a just-failed payout can be retried (fix round 2, K1)', function () {
+    [, $cashOut] = definitelyFailed();
+    $failedAt = now()->subMinutes(29)->startOfSecond();
+    $cashOut->forceFill(['failed_at' => $failedAt])->save();
+
+    try {
+        app(PayoutAdminService::class)->retry($this->admin, $cashOut->fresh(), PAYOUT_REASON);
+        $this->fail('Expected CashOutNotRetryableYet');
+    } catch (CashOutNotRetryableYet $e) {
+        expect($e->status())->toBe(409)
+            ->and($e->errors())->toBe(['available_at' => $failedAt->copy()->addMinutes(30)->toIso8601ZuluString()]);
+    }
+});
+
+it('retries a payout that failed 30 minutes ago and sends it with a new key (fix round 2, K1)', function () {
+    [, $cashOut] = definitelyFailed();
+    $this->gateway->willAnswer(RecordingGateway::accepted('rec_po_after_wait'));
+
+    AF::assertFlashSuccess(payoutAction($this->admin, $cashOut, 'retry'));
+
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Processing)
+        ->and($cashOut->fresh()->retry_count)->toBe(1)
+        ->and($this->gateway->keys())->toBe(["payout:{$cashOut->ulid}:0", "payout:{$cashOut->ulid}:1"]);
+    AF::assertLogged($this->admin, 'payout_retry', $cashOut,
+        ['status' => 'failed', 'attempt' => 1, 'retry_count' => 0],
+        ['status' => 'requested', 'attempt' => 1, 'retry_count' => 1]);
 });
 
 it('resends an unknown outcome attempted 30 minutes ago with the same key, keeping retry_count', function () {

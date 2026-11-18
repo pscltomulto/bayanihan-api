@@ -172,6 +172,9 @@ function submit(reason) {
                         class="rounded-md border border-line px-3 py-1 text-sm font-semibold whitespace-nowrap hover:bg-brand-soft"
                         @click="acting = { kind: 'retry', row }"
                     >{{ actions.retry.button }}</button>
+                    <span v-else-if="row.retry_available_at" class="self-center text-xs text-muted whitespace-nowrap">
+                        Retry from <ManilaTime :value="row.retry_available_at" />
+                    </span>
                     <button
                         v-if="row.can_release"
                         type="button"
