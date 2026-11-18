@@ -3,7 +3,7 @@
 namespace App\Exceptions\Domain;
 
 /**
- * A payout that failed less than PayoutAdminService::REFUND_AFTER_MINUTES ago:
+ * A payout that failed less than PayoutAdminService::FAILURE_WAIT_MINUTES ago:
  * the provider may still send its late paid event.
  */
 class CashOutNotRefundableYet extends DomainException

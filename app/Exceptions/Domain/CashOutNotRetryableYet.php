@@ -3,8 +3,9 @@
 namespace App\Exceptions\Domain;
 
 /**
- * A payout that failed less than PayoutAdminService::REFUND_AFTER_MINUTES ago:
- * the provider may still send its late paid event.
+ * A staff retry of a payout that failed less than
+ * PayoutAdminService::FAILURE_WAIT_MINUTES ago: the provider may still send
+ * its late paid event, and a retry then would pay twice.
  */
 class CashOutNotRetryableYet extends DomainException
 {

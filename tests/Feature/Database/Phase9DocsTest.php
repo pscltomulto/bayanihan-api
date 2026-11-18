@@ -164,7 +164,7 @@ it('documents the 9b kinds, actions, held reasons and ability in database.md', f
 it('records the 9b fix round 1 decisions in decision 0009', function () {
     $section = phase9Section(phase9Doc('docs/decisions/0009-phase-9-payments.md'), '## 9b fix round 1');
 
-    foreach (['provider_ref', 'unknown_ref', 'CASH_OUT_NOT_REFUNDABLE_YET', 'REFUND_AFTER_MINUTES', 'no_ref', 'source', 'REVIEW_HOLDS', 'task_payout'] as $word) {
+    foreach (['provider_ref', 'unknown_ref', 'CASH_OUT_NOT_REFUNDABLE_YET', 'FAILURE_WAIT_MINUTES', 'no_ref', 'source', 'REVIEW_HOLDS', 'task_payout'] as $word) {
         expect($section)->toContain($word);
     }
 

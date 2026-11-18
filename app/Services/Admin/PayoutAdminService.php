@@ -41,7 +41,7 @@ class PayoutAdminService
     public const RESEND_AFTER_MINUTES = 30;
 
     /** The provider may still report a just-failed payout paid; until then staff may not retry or refund it. */
-    public const REFUND_AFTER_MINUTES = 30;
+    public const FAILURE_WAIT_MINUTES = 30;
 
     public const RELEASABLE = [CashOutService::HELD_PROVIDER_UNAVAILABLE, CashOutService::HELD_DORMANT_REVIEW];
 
@@ -362,7 +362,7 @@ class PayoutAdminService
 
     private function waitAfterFailure(CashOut $cashOut): ?CarbonInterface
     {
-        $at = $cashOut->failed_at?->copy()->addMinutes(self::REFUND_AFTER_MINUTES);
+        $at = $cashOut->failed_at?->copy()->addMinutes(self::FAILURE_WAIT_MINUTES);
 
         return $at !== null && $at->isFuture() ? $at : null;
     }
