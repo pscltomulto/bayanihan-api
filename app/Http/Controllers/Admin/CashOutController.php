@@ -13,6 +13,7 @@ use App\Services\Admin\AdminGate;
 use App\Services\Admin\PayoutAdminService;
 use App\Services\CashOutService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -46,9 +47,11 @@ class CashOutController extends Controller
             ->cursorPaginate(self::PER_PAGE)
             ->withQueryString();
 
+        $releasable = $canManage ? $payouts->releasable(new Collection($page->items())) : [];
+
         return Inertia::render('Admin/CashOuts/Index', [
             'cash_outs' => [
-                'data' => array_map(function (CashOut $cashOut) use ($staff, $canManage, $payouts, $gate): array {
+                'data' => array_map(function (CashOut $cashOut) use ($staff, $canManage, $payouts, $gate, $releasable): array {
                     $acts = $canManage && $cashOut->user !== null && ! $gate->isSelf($staff, $cashOut->user);
 
                     return [
@@ -72,7 +75,7 @@ class CashOutController extends Controller
                         'retry_available_at' => $payouts->retryNotBefore($cashOut)?->toIso8601ZuluString(),
                         'can_refund' => $acts && $payouts->canRefund($cashOut),
                         'refund_available_at' => $payouts->refundNotBefore($cashOut)?->toIso8601ZuluString(),
-                        'can_release' => $acts && $payouts->canRelease($cashOut),
+                        'can_release' => $acts && ($releasable[$cashOut->id] ?? false),
                         'can_reprocess' => $acts && $payouts->canReprocess($cashOut),
                     ];
                 }, $page->items()),

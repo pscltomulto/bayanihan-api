@@ -2,9 +2,11 @@
 
 use App\Enums\CashOutStatus;
 use App\Models\CashOut;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\RecordingGateway;
+use Tests\Support\WalletFixtures as WF;
 use Tests\Support\WorkFixtures as W;
 
 /*
@@ -139,6 +141,47 @@ it('offers no refund of a hold whose payout failed less than 30 minutes ago (fix
     expect($props[$held->ulid]['can_refund'])->toBeFalse()
         ->and($props[$held->ulid]['refund_available_at'])->toBe($failedAt->copy()->addMinutes(30)->toIso8601ZuluString())
         ->and($props[$held->ulid]['can_release'])->toBeTrue();
+});
+
+/**
+ * A fraud_review hold of a new user, with its fast cash-out flag.
+ */
+function reviewHold(string $flag, bool $frozen = false): CashOut
+{
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'fraud_review']);
+    PF::fastCashOutFlag($cashOut, $flag);
+    if ($frozen) {
+        WF::freezeCashOut($user);
+    }
+
+    return $cashOut;
+}
+
+it('reads a page of fraud_review holds in as many queries as a page of one (fix round 2, K6)', function () {
+    AF::actingAs($this->admin);
+    $queries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        queueProps();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $open = reviewHold('open');
+    queueProps();
+    $one = $queries();
+
+    $released = reviewHold('actioned');
+    $frozen = reviewHold('actioned', frozen: true);
+    reviewHold('open');
+    $many = $queries();
+    $props = queueProps();
+
+    expect($many)->toBe($one)
+        ->and($props[$open->ulid]['can_release'])->toBeFalse()
+        ->and($props[$released->ulid]['can_release'])->toBeTrue()
+        ->and($props[$frozen->ulid]['can_release'])->toBeFalse();
 });
 
 it('sends failed_at for the queue and keys the same-day target on created_at (CR-L5)', function () {

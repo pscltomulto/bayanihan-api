@@ -75,16 +75,37 @@ class PayoutAdminService
 
     public function canRelease(CashOut $cashOut): bool
     {
-        if ($cashOut->status !== CashOutStatus::Held) {
-            return false;
-        }
+        return $this->releasable(new Collection([$cashOut]))[$cashOut->id];
+    }
 
-        if ($cashOut->held_reason === CashOutService::HELD_FRAUD_REVIEW) {
-            return ! $this->fastCashOutFlagOpen($cashOut, false)
-                && ! Wallet::query()->whereKey($cashOut->user_id)->value('cash_out_frozen');
-        }
+    /**
+     * canRelease for a page of cash-outs, its fraud_review rows' flags and
+     * wallets read in two queries.
+     *
+     * @param  Collection<int, CashOut>  $cashOuts
+     * @return array<int, bool> keyed by cash-out id
+     */
+    public function releasable(Collection $cashOuts): array
+    {
+        $review = $cashOuts->filter(fn (CashOut $cashOut): bool => $cashOut->status === CashOutStatus::Held && $cashOut->held_reason === CashOutService::HELD_FRAUD_REVIEW);
+        $openFlags = $review->isEmpty() ? [] : FraudFlag::query()
+            ->whereIn('dedupe_key', $review->map(fn (CashOut $cashOut): string => $this->fastCashOutDedupeKey($cashOut))->all())
+            ->where('status', FraudFlagStatus::Open)
+            ->pluck('dedupe_key')
+            ->flip()
+            ->all();
+        $frozen = $review->isEmpty() ? [] : Wallet::query()
+            ->whereKey($review->pluck('user_id')->unique()->values()->all())
+            ->where('cash_out_frozen', true)
+            ->pluck('user_id')
+            ->flip()
+            ->all();
 
-        return in_array($cashOut->held_reason, self::RELEASABLE, true);
+        return $cashOuts->mapWithKeys(fn (CashOut $cashOut): array => [$cashOut->id => match (true) {
+            $cashOut->status !== CashOutStatus::Held => false,
+            $cashOut->held_reason === CashOutService::HELD_FRAUD_REVIEW => ! isset($openFlags[$this->fastCashOutDedupeKey($cashOut)]) && ! isset($frozen[$cashOut->user_id]),
+            default => in_array($cashOut->held_reason, self::RELEASABLE, true),
+        }])->all();
     }
 
     public function canReprocess(CashOut $cashOut): bool
@@ -187,7 +208,7 @@ class PayoutAdminService
                 throw new InvalidTransition($cashOut->status->value, 'Only a payout held because the provider was unavailable, for a dormant account review, or for a reviewed fast cash-out can be released.');
             }
 
-            if ($fraudReview && $this->fastCashOutFlagOpen($cashOut, true)) {
+            if ($fraudReview && $this->fastCashOutFlagOpen($cashOut)) {
                 throw new InvalidTransition($cashOut->status->value, 'Its fast cash-out flag is still open: clear the flag to send this payout.');
             }
 
@@ -306,11 +327,14 @@ class PayoutAdminService
      * suspension) and the wallet is unfrozen. Locked after the cash-out (0009
      * lock exception a).
      */
-    private function fastCashOutFlagOpen(CashOut $cashOut, bool $lock): bool
+    private function fastCashOutFlagOpen(CashOut $cashOut): bool
     {
-        $query = FraudFlag::query()->where('dedupe_key', FraudFlagKind::FastCashOut->value.':'.$cashOut->id);
+        return FraudFlag::query()->where('dedupe_key', $this->fastCashOutDedupeKey($cashOut))->lockForUpdate()->value('status') === FraudFlagStatus::Open;
+    }
 
-        return ($lock ? $query->lockForUpdate() : $query)->value('status') === FraudFlagStatus::Open;
+    private function fastCashOutDedupeKey(CashOut $cashOut): string
+    {
+        return FraudFlagKind::FastCashOut->value.':'.$cashOut->id;
     }
 
     /**
@@ -319,7 +343,7 @@ class PayoutAdminService
      */
     private function actionOpenFlag(AdminUser $staff, CashOut $cashOut): ?FraudFlag
     {
-        $flag = FraudFlag::query()->where('dedupe_key', FraudFlagKind::FastCashOut->value.':'.$cashOut->id)->lockForUpdate()->first();
+        $flag = FraudFlag::query()->where('dedupe_key', $this->fastCashOutDedupeKey($cashOut))->lockForUpdate()->first();
 
         if ($flag?->status !== FraudFlagStatus::Open) {
             return null;
