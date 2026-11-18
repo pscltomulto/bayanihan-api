@@ -209,6 +209,12 @@ Verifier PASS and a combined code/security review APPROVE with two MEDIUM (M1, M
 77. **Nits.** `FraudService::clear` queues through `CashOutService::dispatch`; `refundNotBefore` keeps one line naming the late paid event; a dormant release logs a requested sibling as after `{status: requested, dispatched: true}` so it doesn't read as a no-op (one log per cash-out).
 78. **L5 — the fast cash-out earnings check stays strict on the same second (lead).** D2 counts `task_payout` rows strictly after the newest cash-in; one written in the same second as the cash-in is not counted, which holds the payout for review — the safe side.
 
+## 9b fix round 3 (2026-11-18)
+
+79. **L1 — the settlements cache holds plain data only (HIGH).** `config/cache.php` keeps `serializable_classes` false, so the Redis and database stores would hand back `__PHP_Incomplete_Class` for a cached `SettlementLine`. The page caches each line as `SettlementLine::toArray()` (scalars, `settled_at` as an ISO 8601 string) and rebuilds it with `fromArray()` after the read. `serializable_classes` stays false; anything else cached later follows the same rule.
+80. **L2 — one name for the payout failure wait.** `PayoutAdminService::REFUND_AFTER_MINUTES` is renamed `FAILURE_WAIT_MINUTES`: it gates both a staff retry (K1) and a staff refund (#59, K2) of a failed payout. No behaviour change.
+81. **Lead decisions.** K2's wait on cash-outs that are not `failed` stays as a guard (#71). A dormant release keeps logging a requested sibling as `dispatched: true` (#77): the dispatch is queued after commit, and if it is ever swallowed the sweeper requeues the `requested` row, so the log records what was asked for.
+
 ## Spec-doc updates (tasks 11 and 16)
 
 database.md (`payout_accounts`, `cash_ins`, `cash_outs`, `payment_webhooks`, `users.reverify_required_at`, the new settings, `held`, new actions, kind and ability); spec §2 (cash-in tier), §5.8 (cash-out statuses), §5.10 (money and fraud console rows), §6 (`ProcessCashOut`, fast cash-out rule), §10 (limits), the 90-day re-verify rule; BUILD_PLAN "as built" note.
