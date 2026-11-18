@@ -115,7 +115,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
                     Route::get('{user}', [UserController::class, 'show'])->middleware('throttle:admin-user-pages')->name('show');
                     Route::post('{user}/warn', [UserController::class, 'warn'])->middleware('can:admin.users.warn')->name('warn');
                     Route::post('{user}/suspend', [UserController::class, 'suspend'])->middleware('can:admin.users.suspend')->name('suspend');
-                    Route::post('{user}/reinstate', [UserController::class, 'reinstate'])->middleware('can:admin.users.suspend')->name('reinstate');
+                    Route::post('{user}/reinstate', [UserController::class, 'reinstate'])->middleware(['can:admin.users.suspend', $stepUp])->name('reinstate');
                     Route::post('{user}/reset-tier', [UserController::class, 'resetTier'])->middleware('can:admin.users.reset_tier')->name('reset-tier');
                     Route::post('{user}/notes', [UserController::class, 'note'])->middleware('can:admin.users.note')->name('notes');
                     Route::post('{user}/cash-out-freeze', [FraudFlagController::class, 'freeze'])->middleware(['can:admin.fraud.manage', $stepUp])->name('cash-out-freeze');

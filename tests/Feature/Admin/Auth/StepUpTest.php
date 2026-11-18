@@ -17,7 +17,8 @@ use Tests\Support\WorkFixtures as W;
 | it is sent back to confirm.
 |
 | Phase 9b (decision 0009 Q10, #18): the cash-out freeze and dispute rulings
-| need the same step-up; fix round 1 (J3) adds clearing a fraud flag.
+| need the same step-up; fix round 1 (J3) adds clearing a fraud flag and fix
+| round 2 (K3) reinstating a user.
 */
 
 const STEP_UP_CONFIRM_URL = '/admin/user/confirm-password';
@@ -31,6 +32,8 @@ beforeEach(function () {
     $user = T::poster(3000);
     $this->user = $user;
     $this->freezable = T::poster(0);
+    $this->suspended = T::poster(0);
+    $this->suspended->forceFill(['status' => 'suspended', 'suspended_reason' => 'Scam'])->save();
     [$poster, $worker] = R::pair();
     $this->dispute = R::disputeRow(W::proofSubmitted($poster, $worker), ['status' => 'open', 'statement_worker' => 'Tapos na po.']);
     $this->request = DB::table('adjustment_requests')->where('id', DB::table('adjustment_requests')->insertGetId([
@@ -68,6 +71,8 @@ function stepUpRoutes(): array
         'dispute resolve' => ['POST', fn ($t) => "/admin/disputes/{$t->dispute->ulid}/resolve", ['outcome' => 'refund_poster', 'note' => 'Walang patunay na natapos ang trabaho.']],
         // Fix round 1 (9b) J3: clearing a fraud flag (any kind) can release a held payout.
         'fraud flag clear' => ['POST', fn ($t) => "/admin/fraud-flags/{$t->flag->ulid}/clear", ['reason' => $r]],
+        // Fix round 2 (9b) K3: reinstating a user can release payouts held while suspended.
+        'user reinstate' => ['POST', fn ($t) => "/admin/users/{$t->suspended->ulid}/reinstate", ['reason' => $r]],
     ];
 }
 
@@ -80,7 +85,7 @@ function stepUpHit(AdminUser $staff, string $route): TestResponse
 
 function stepUpState(): array
 {
-    return AF::stateWith('admin_users', 'settings', 'adjustment_requests', 'ledger_entries', 'fraud_flags', 'cash_outs')
+    return AF::stateWith('admin_users', 'settings', 'adjustment_requests', 'ledger_entries', 'fraud_flags', 'cash_outs', 'users')
         + ['frozen' => DB::table('wallets')->orderBy('user_id')->pluck('cash_out_frozen', 'user_id')->all()];
 }
 
