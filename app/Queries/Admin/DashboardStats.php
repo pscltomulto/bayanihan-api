@@ -98,7 +98,7 @@ class DashboardStats
             ->count();
 
         $stuck = CashOut::stuckPayouts()->reorder()->select('id')->toBase();
-        $needsStaff = '(status = ? OR (status = ? AND held_reason NOT IN (?, ?)) OR id IN ('.$stuck->toSql().'))';
+        $needsStaff = '(status = ? OR (status = ? AND (held_reason IS NULL OR held_reason NOT IN (?, ?))) OR id IN ('.$stuck->toSql().'))';
         $needsStaffBindings = [CashOutStatus::Failed->value, CashOutStatus::Held->value, ...CashOutService::REVIEW_HOLDS, ...$stuck->getBindings()];
         $cashOuts = DB::table('cash_outs')->selectRaw(
             'SUM(CASE WHEN status = ? AND paid_at >= ? AND paid_at < ? THEN points ELSE 0 END) AS paid_today, '

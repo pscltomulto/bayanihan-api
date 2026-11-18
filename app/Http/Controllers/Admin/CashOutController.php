@@ -40,7 +40,8 @@ class CashOutController extends Controller
             ->when($failed, fn (Builder $query) => $query
                 ->where(fn (Builder $queue) => $queue
                     ->where('status', CashOutStatus::Failed)
-                    ->orWhere(fn (Builder $held) => $held->where('status', CashOutStatus::Held)->whereNotIn('held_reason', CashOutService::REVIEW_HOLDS))
+                    ->orWhere(fn (Builder $held) => $held->where('status', CashOutStatus::Held)
+                        ->where(fn (Builder $reason) => $reason->whereNull('held_reason')->orWhereNotIn('held_reason', CashOutService::REVIEW_HOLDS)))
                     ->orWhereIn('id', CashOut::stuckPayouts()->reorder()->select('id')))
                 ->orderBy('created_at')->orderBy('id'))
             ->when(! $failed, fn (Builder $query) => $query->orderByDesc('id'))

@@ -107,6 +107,19 @@ it('counts failed, held and stuck payouts in the failed-payouts queue, but not t
         ->and($queue['url'])->toBe('/admin/cash-outs?status=failed');
 });
 
+it('keeps a held payout with no held_reason in the failed-payouts count and queue (fix round 2, K7)', function () {
+    RecordingGateway::install();
+    [$user, $account] = PF::tierTwoWithAccount(3000);
+    $unexplained = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => null]);
+    PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => 'fraud_review']);
+
+    $queue = stateDashboard('owner')['queues']['failed_payouts'];
+    $listed = collect(AF::listOf(AF::props(AF::get(null, '/admin/cash-outs?status=failed')), 'cash_outs'))->pluck('ulid')->all();
+
+    expect($queue['count'])->toBe(1)
+        ->and($listed)->toBe([$unexplained->ulid]);
+});
+
 it('sends a moderator no money props on the dashboard when live', function () {
     WF::paidCashIn(PF::tierOne(), 500);
     [$user, $account] = PF::tierTwoWithAccount(2000);
