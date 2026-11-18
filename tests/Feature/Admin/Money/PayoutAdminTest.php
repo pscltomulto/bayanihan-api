@@ -282,8 +282,9 @@ function failedByEvent(): array
     expect($failed->status)->toBe(CashOutStatus::Failed)
         ->and($failed->provider_ref)->toBe('rec_po_first')
         ->and($failed->attempt)->toBe(1);
+    $failed->forceFill(['failed_at' => now()->subMinutes(30)])->save();
 
-    return [$user, $failed];
+    return [$user, $failed->fresh()];
 }
 
 /**

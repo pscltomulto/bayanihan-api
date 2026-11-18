@@ -137,6 +137,7 @@ it('runs a failed payout to a staff retry, an auto-refund and a cleared fast cas
     $gateway->willAnswer(RecordingGateway::failed('account_invalid'), RecordingGateway::accepted('rec_po_life_retry'));
     $first = PF::cashOut($user, 1000, $account)->assertCreated()->json('data.ulid');
     expect(PF::showCashOut($user, $first)->json('data.status'))->toBe('failed');
+    $this->travel(30)->minutes();
 
     AF::signIn($admin)->assertRedirect('/admin');
     $row = collect(AF::listOf(AF::props(AF::get(null, '/admin/cash-outs?status=failed')), 'cash_outs'))->firstWhere('ulid', $first);
