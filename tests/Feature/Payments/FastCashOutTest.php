@@ -412,6 +412,26 @@ it('records a swept flag\'s source and tells staff its payout was not held (fix 
         ->not->toContain('the payout waits for this review');
 });
 
+it('never tells staff that clearing sends a payout held for another reason (fix round 2, K4)', function (string $reason) {
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $cashOut = PF::cashOutIn(CashOutStatus::Held, $user, $account, 1000, ['held_reason' => $reason]);
+    PF::fastCashOutFlag($cashOut);
+    [$reviewUser, $reviewAccount] = PF::tierTwoWithAccount(2000);
+    PF::fastCashOutFlag(PF::cashOutIn(CashOutStatus::Held, $reviewUser, $reviewAccount, 1000, ['held_reason' => 'fraud_review']));
+
+    $flags = collect(AF::listOf(AF::props(AF::get(AF::staff('admin'), '/admin/fraud-flags')), 'flags'))->where('kind', 'fast_cash_out')->keyBy(fn (array $flag) => $flag['users'][0]['ulid']);
+
+    expect($flags[$user->ulid]['cash_out']['status'])->toBe('held')
+        ->and($flags[$user->ulid]['cash_out']['held_reason'])->toBe($reason)
+        ->and($flags[$reviewUser->ulid]['cash_out']['held_reason'])->toBe('fraud_review');
+    $page = (string) file_get_contents(resource_path('js/Pages/Admin/FraudFlags/Index.vue'));
+    expect($page)
+        ->toContain('<p v-if="flag.cash_out?.held_reason === \'fraud_review\'" class="mt-2 text-xs text-muted">Clearing the flag sends this held cash-out.')
+        ->toContain('<p v-else-if="flag.cash_out?.status === \'held\'" class="mt-2 text-xs text-muted">This payout is held for {{ heldLabel[flag.cash_out.held_reason] ?? flag.cash_out.held_reason }}, not for this review — clearing the flag does not send it.</p>')
+        ->toContain("{$reason}: '")
+        ->not->toContain("flag.cash_out.status !== 'held'");
+})->with(['frozen', 'dormant_review']);
+
 it('adds no second flag for the same cash-out on a rerun', function () {
     [$user, $account] = fastUser(2);
     PF::cashOut($user, 1000, $account)->assertCreated();

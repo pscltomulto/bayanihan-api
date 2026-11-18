@@ -85,6 +85,7 @@ class FraudFlagResource extends JsonResource
                 'ulid' => $cashOut->ulid,
                 'points' => $cashOut->points,
                 'status' => $cashOut->status->value,
+                'held_reason' => $cashOut->held_reason,
                 'account_number_masked' => PayoutAccount::maskNumber($cashOut->account_number),
             ],
             'cash_ins' => collect($flag->details['cash_in_ulids'] ?? [])

@@ -14,6 +14,7 @@ const props = defineProps({
 
 const kindLabel = { pair_trading: 'Pair trading', fast_cash_out: 'Fast cash-out', adjustment_split: 'Adjustment split' };
 const pesos = new Intl.NumberFormat('en-PH');
+const heldLabel = { frozen: 'a cash-out freeze', suspended: 'a suspension', provider_unavailable: 'an unavailable provider', dormant_review: 'a dormant account review' };
 
 const form = useForm({});
 const acting = ref(null);
@@ -130,8 +131,10 @@ const subtitle = computed(() => `${props.flags.length} open · target ${props.ta
                                 </dd>
                             </template>
                         </dl>
-                        <p v-if="flag.cash_out && flag.cash_out.status !== 'held'" class="mt-2 text-xs text-muted">Detected after the request — payout not held.</p>
-                        <p v-else class="mt-2 text-xs text-muted">Clearing the flag sends a held cash-out. Freezing keeps it held; refund it from the failed-payouts queue.</p>
+                        <p v-if="flag.cash_out?.held_reason === 'fraud_review'" class="mt-2 text-xs text-muted">Clearing the flag sends this held cash-out. Freezing keeps it held; refund it from the cash-outs page.</p>
+                        <p v-else-if="flag.cash_out?.status === 'held'" class="mt-2 text-xs text-muted">This payout is held for {{ heldLabel[flag.cash_out.held_reason] ?? flag.cash_out.held_reason }}, not for this review — clearing the flag does not send it.</p>
+                        <p v-else-if="flag.source === 'sweep'" class="mt-2 text-xs text-muted">Detected after the request — payout not held.</p>
+                        <p v-else-if="flag.cash_out" class="mt-2 text-xs text-muted">This payout is no longer held for this review.</p>
                     </section>
 
                     <section v-else-if="flag.kind === 'pair_trading'">

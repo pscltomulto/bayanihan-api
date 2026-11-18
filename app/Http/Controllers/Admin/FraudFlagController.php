@@ -44,7 +44,7 @@ class FraudFlagController extends Controller
 
         $cashOuts = CashOut::query()
             ->whereIn('ulid', $flags->map(fn (FraudFlag $flag) => $flag->details['cash_out_ulid'] ?? null)->filter()->unique()->values()->all())
-            ->get(['id', 'ulid', 'points', 'status', 'account_number'])
+            ->get(['id', 'ulid', 'points', 'status', 'held_reason', 'account_number'])
             ->keyBy('ulid');
         $cashIns = CashIn::query()
             ->whereIn('ulid', $flags->flatMap(fn (FraudFlag $flag) => $flag->details['cash_in_ulids'] ?? [])->unique()->values()->all())
