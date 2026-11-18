@@ -13,7 +13,6 @@ use App\Enums\TaskStatus;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\FraudFlagNotOpen;
 use App\Exceptions\Domain\InvalidTransition;
-use App\Jobs\ProcessCashOut;
 use App\Models\AdminUser;
 use App\Models\CashIn;
 use App\Models\CashOut;
@@ -29,7 +28,6 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 /**
  * Fraud flags (decision 0008, Q19; decision 0009 Q7, Q14): the pair-trading
@@ -145,12 +143,7 @@ class FraudService
         }, 3);
 
         if ($released !== null) {
-            try {
-                ProcessCashOut::dispatch($released);
-            } catch (Throwable $e) {
-                // Committed as requested: DispatchRequestedCashOuts queues it later.
-                report($e);
-            }
+            $this->cashOuts->dispatch([$released]);
         }
 
         return $flag;

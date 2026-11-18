@@ -9,6 +9,7 @@ use App\Models\FraudFlag;
 use App\Models\PayoutAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\PaymentFixtures as PF;
 use Tests\Support\RecordingGateway;
@@ -265,6 +266,23 @@ it('releases and pays the held cash-out when staff clear the flag', function () 
         ->and(PF::groupsOfType($cashOut, ['cash_out_fee']))->toHaveCount(1)
         ->and(AF::writes('fraud_clear'))->toBe(1);
     PF::assertLedgerClean();
+});
+
+it('commits a clear whose payout could not be queued, leaving the cash-out requested for the sweeper (fix round 2, N1)', function () {
+    [$user, $account] = fastUser(2);
+    PF::cashOut($user, 1000, $account)->assertCreated();
+    $flag = fastFlags()[0];
+    $admin = AF::staff('admin');
+    Exceptions::fake();
+    config(['queue.connections.broken' => ['driver' => 'missing-driver'], 'queue.default' => 'broken']);
+
+    AF::assertFlashSuccess(AF::post($admin, "/admin/fraud-flags/{$flag->ulid}/clear", ['reason' => 'Cashed in for a cancelled task'], '/admin/fraud-flags'));
+
+    expect($flag->fresh()->status->value)->toBe('cleared')
+        ->and(onlyCashOut($user)->status)->toBe(CashOutStatus::Requested)
+        ->and($this->gateway->payouts)->toBe([])
+        ->and(AF::writes('fraud_clear'))->toBe(1);
+    Exceptions::assertReported(InvalidArgumentException::class);
 });
 
 it('keeps the cash-out held when staff freeze from the flag, and refunds it on request', function () {
