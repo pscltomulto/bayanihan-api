@@ -165,6 +165,7 @@ it('rolls back the suspension, the refunds and the log when the request fails af
 
 it('reinstates a suspended user', function () {
     $this->user->forceFill(['status' => UserStatus::Suspended, 'suspended_reason' => 'Scam'])->save();
+    AF::confirmPassword();
 
     AF::assertFlashSuccess(AF::post($this->staff, userUrl($this->user, 'reinstate'), ['reason' => 'Appeal accepted']));
 
@@ -174,6 +175,7 @@ it('reinstates a suspended user', function () {
 });
 
 it('refuses to reinstate an active user', function () {
+    AF::confirmPassword();
     $before = AF::state();
 
     AF::assertFlashError(AF::post($this->staff, userUrl($this->user, 'reinstate'), ['reason' => 'Appeal accepted']), 'INVALID_TRANSITION');
@@ -295,6 +297,7 @@ it('refuses every action, the note included, on the staff member\'s own account 
     $staff = AF::staff('owner', linked: $this->user);
     if ($action === 'reinstate') {
         $this->user->forceFill(['status' => UserStatus::Suspended])->save();
+        AF::confirmPassword();
     }
     $before = AF::state();
 
@@ -347,6 +350,7 @@ it('rolls back the warning, the note or the reinstatement and its log when the r
     W::devices($this->user, 1);
     if ($action === 'reinstate') {
         $this->user->forceFill(['status' => UserStatus::Suspended, 'suspended_reason' => 'Scam'])->save();
+        AF::confirmPassword();
     }
     $before = AF::state();
     AF::failAfterLog();
