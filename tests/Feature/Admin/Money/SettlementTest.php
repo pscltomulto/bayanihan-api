@@ -17,6 +17,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -323,6 +324,35 @@ it('caches only the provider\'s report: a reprocess that closes a webhook proble
 
     expect(settleProps()['webhook_problems'])->toBe([])
         ->and($gateway->reportDays)->toBe([SETTLE_DAY]);
+});
+
+it('serves a cached report from a store that serializes with no classes allowed, as Redis and the database store do (fix round 3, L1)', function () {
+    config(['cache.stores.array.serialize' => true, 'cache.serializable_classes' => false]);
+    Cache::forgetDriver('array');
+
+    $this->travelTo(settleInDay());
+    $matched = settledCashIn(settleInDay(), 500);
+    $short = settledCashIn(settleInDay(), 700);
+    $gateway = settleReport(settleLine($matched), settleLine($short, gross: 1000), new SettlementLine(
+        ref: 'rec_ci_only_theirs',
+        kind: 'cash_in',
+        grossCentavos: 2500,
+        feeCentavos: 50,
+        netCentavos: 2450,
+        settledAt: CarbonImmutable::parse(SETTLE_DAY.' 13:00:00', 'Asia/Manila'),
+    ));
+
+    $first = settleProps();
+    $second = settleProps();
+
+    expect($gateway->reportDays)->toBe([SETTLE_DAY])
+        ->and($second['mismatches'])->toBe($first['mismatches'])
+        ->and($second['totals'])->toBe($first['totals'])
+        ->and(collect($first['mismatches'])->pluck('problem', 'ref')->all())->toBe([
+            (string) $short->provider_ref => 'amount_differs',
+            'rec_ci_only_theirs' => 'missing_on_ours',
+        ])
+        ->and($first['totals']['cash_in']['theirs'])->toBe($matched->amount_charged_centavos + 1000 + 2500);
 });
 
 it('throttles the settlements page at 30 a minute per staff member (Sec-L1)', function () {
