@@ -6,6 +6,7 @@ use App\Jobs\CheckSettlements;
 use App\Mail\SettlementMismatch;
 use App\Models\CashIn;
 use App\Models\CashOut;
+use App\Models\PaymentWebhook;
 use App\Payments\FakeGateway;
 use App\Payments\SettlementLine;
 use App\Payments\SettlementReport;
@@ -304,6 +305,24 @@ it('reuses a day\'s comparison for 10 minutes (CR-L6)', function () {
     AF::get($this->admin, '/admin/settlements?day='.SETTLE_DAY)->assertOk();
 
     expect($gateway->reportDays)->toBe([SETTLE_DAY, SETTLE_DAY]);
+});
+
+it('caches only the provider\'s report: a reprocess that closes a webhook problem drops it on the next load (fix round 2, K5)', function () {
+    $this->travelTo(settleInDay());
+    [$user, $account] = PF::tierTwoWithAccount(2000);
+    $cashOut = PF::cashOutIn(CashOutStatus::Processing, $user, $account, 1000, ['outcome_unknown' => false, 'attempted_at' => now()]);
+    PF::event('payout.paid', ['ref' => 'rec_po_settle_k5', 'amount_centavos' => $cashOut->net_amount * 100])[0]->assertOk();
+    PaymentWebhook::query()->where('event_ref', 'rec_po_settle_k5')->update(['attempts' => 10, 'processed_at' => now(), 'error' => 'unknown_ref']);
+    $cashOut->forceFill(['provider_ref' => 'rec_po_settle_k5'])->save();
+    $gateway = settleReport();
+
+    expect(collect(settleProps()['webhook_problems'])->pluck('event_ref')->all())->toBe(['rec_po_settle_k5']);
+
+    AF::assertFlashSuccess(AF::post($this->admin, "/admin/cash-outs/{$cashOut->ulid}/reprocess-events", ['reason' => 'Provider confirmed the payout'], '/admin/settlements?day='.SETTLE_DAY));
+    expect($cashOut->fresh()->status)->toBe(CashOutStatus::Paid);
+
+    expect(settleProps()['webhook_problems'])->toBe([])
+        ->and($gateway->reportDays)->toBe([SETTLE_DAY]);
 });
 
 it('throttles the settlements page at 30 a minute per staff member (Sec-L1)', function () {

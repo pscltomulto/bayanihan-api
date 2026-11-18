@@ -22,7 +22,7 @@ class SettlementController extends Controller
         $provider = PaymentProvider::tryFrom((string) config('bayanihan.payments.driver'));
         $live = (bool) config('bayanihan.payments_live');
         $comparison = $live && $provider !== null
-            ? Cache::remember("admin:settlements:{$provider->value}:{$day->format('Y-m-d')}", now()->addMinutes(self::CACHE_MINUTES), fn () => $settlements->compare($provider, $day))
+            ? $settlements->compare($provider, $day, Cache::remember("admin:settlements:report:{$provider->value}:{$day->format('Y-m-d')}", now()->addMinutes(self::CACHE_MINUTES), fn () => $settlements->report($provider, $day)))
             : null;
 
         return Inertia::render('Admin/Settlements/Index', [

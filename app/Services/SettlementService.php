@@ -50,13 +50,22 @@ class SettlementService
     }
 
     /**
+     * @return list<SettlementLine>
+     */
+    public function report(PaymentProvider $provider, CarbonImmutable $day): array
+    {
+        return $this->gateways->for($provider)->settlementReport($day->startOfDay())->lines;
+    }
+
+    /**
+     * @param  list<SettlementLine>|null  $theirs  the provider's report, when the caller already has it
      * @return Comparison
      */
-    public function compare(PaymentProvider $provider, CarbonImmutable $day): array
+    public function compare(PaymentProvider $provider, CarbonImmutable $day, ?array $theirs = null): array
     {
         $start = $day->startOfDay();
         $end = $start->addDay();
-        $theirs = $this->gateways->for($provider)->settlementReport($start)->lines;
+        $theirs ??= $this->report($provider, $day);
 
         $ours = [];
         $noRef = [];
