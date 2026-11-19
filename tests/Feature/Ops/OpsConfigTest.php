@@ -80,7 +80,7 @@ it('lists every new ops key in :dataset with an empty placeholder', function (st
     $values = opsEnvFile($file);
 
     foreach (OPS_ENV_KEYS as $key => $expected) {
-        expect($values)->toHaveKey($key, "{$key} is missing from {$file}")
+        expect($values)->toHaveKey($key, message: "{$key} is missing from {$file}")
             ->and($values[$key])->toBe($expected, "{$key} in {$file}");
     }
 })->with(['.env.example', '.env.production.example']);
