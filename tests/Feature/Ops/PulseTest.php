@@ -50,7 +50,7 @@ function pulseStored(): string
         $rows[$table] = DB::table($table)->get()->all();
     }
 
-    return (string) json_encode($rows);
+    return (string) json_encode($rows, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 }
 
 it('stores on the database, trims after 7 days and serves the dashboard at /pulse', function () {
