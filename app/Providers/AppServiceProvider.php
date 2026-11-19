@@ -44,6 +44,7 @@ use App\Services\Push\FcmPushSender;
 use App\Services\Push\LogPushSender;
 use App\Services\Push\PushSender;
 use App\Services\WalletService;
+use App\Support\Observability\PulseUsers;
 use App\Support\Settings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -54,10 +55,16 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use Laravel\Pulse\Contracts\ResolvesUsers;
+use Laravel\Pulse\Entry;
+use Laravel\Pulse\Facades\Pulse;
+use Laravel\Pulse\Value;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
 use LogicException;
 use MatanYadaev\EloquentSpatial\EloquentSpatial;
 use MatanYadaev\EloquentSpatial\Enums\Srid;
@@ -75,6 +82,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(WalletService::class);
         $this->app->singleton(PaymentGatewayManager::class);
         $this->app->bind(BackupCommand::class, BackupRunCommand::class);
+        $this->app->singleton(ResolvesUsers::class, PulseUsers::class);
 
         // Checked when resolved, not at boot: the log and fake drivers must never
         // run in production, where codes would end up in the logs (decision 0003).
@@ -182,6 +190,20 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Horizon and Pulse (decision 0010, Q3, Q10). The dashboards poll every
+     * few seconds, hence their own budget. Pulse's Livewire update route gets
+     * the same stack as the dashboard, and Pulse stores nothing carrying a
+     * phone number.
+     */
+    private function bootOpsPages(): void
+    {
+        RateLimiter::for('ops-pages', fn (Request $request) => Limit::perMinute(120)->by('ops-pages:'.$request->user('admin')?->getAuthIdentifier()));
+        Gate::define('viewPulse', fn ($staff = null) => $staff instanceof AdminUser && $this->app->make(AdminGate::class)->allows($staff, AdminAbility::OpsView));
+        Livewire::setUpdateRoute(fn ($handle, string $path) => Route::post($path, $handle)->middleware((array) config('pulse.middleware')));
+        Pulse::filter(fn (Entry|Value $entry): bool => preg_match('/(\+?63|0)9\d{9}/', $entry->key) !== 1);
+    }
+
+    /**
      * Bootstrap any application services.
      */
     public function boot(): void
@@ -263,6 +285,8 @@ class AppServiceProvider extends ServiceProvider
         foreach (AdminAbility::cases() as $ability) {
             Gate::define("admin.{$ability->value}", fn (mixed $staff) => $staff instanceof AdminUser && $this->app->make(AdminGate::class)->allows($staff, $ability));
         }
+
+        $this->bootOpsPages();
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 

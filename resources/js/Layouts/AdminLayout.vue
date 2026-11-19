@@ -50,6 +50,13 @@ const groups = [
             { label: 'Audit log', href: '/admin/logs', ability: 'logs.view' },
         ],
     },
+    {
+        label: 'System',
+        items: [
+            { label: 'Queues (Horizon)', href: '/horizon', ability: 'ops.view', external: true },
+            { label: 'Performance (Pulse)', href: '/pulse', ability: 'ops.view', external: true },
+        ],
+    },
 ];
 
 const menu = computed(() => {
@@ -86,7 +93,8 @@ const roleLabel = computed(() => (staff.value ? staff.value.role.charAt(0).toUpp
             <nav class="flex flex-wrap gap-1 border-b border-line bg-white p-2 md:block md:border-r md:border-b-0" aria-label="Console">
                 <div v-for="group in menu" :key="group.label" class="contents md:block">
                     <div class="mx-2 mt-3 mb-1 hidden text-[11px] tracking-wider text-muted uppercase md:block">{{ group.label }}</div>
-                    <Link
+                    <component
+                        :is="item.external ? 'a' : Link"
                         v-for="item in group.items"
                         :key="item.href"
                         :href="item.href"
@@ -99,7 +107,7 @@ const roleLabel = computed(() => (staff.value ? staff.value.role.charAt(0).toUpp
                             v-if="item.count && counts[item.count]"
                             class="rounded-full bg-danger-soft px-1.5 text-[11px] font-bold text-danger"
                         >{{ counts[item.count] }}</span>
-                    </Link>
+                    </component>
                 </div>
             </nav>
             <main class="min-w-0 px-4 py-5 sm:px-6">

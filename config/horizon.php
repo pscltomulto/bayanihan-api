@@ -1,5 +1,11 @@
 <?php
 
+use App\Http\Middleware\AddAdminSecurityHeaders;
+use App\Http\Middleware\EndIdleAdminSession;
+use App\Http\Middleware\EnsureAdminActive;
+use App\Http\Middleware\GuardOpsWrites;
+use App\Http\Middleware\RequirePasswordChange;
+use App\Http\Middleware\RequireTwoFactor;
 use Illuminate\Support\Str;
 
 return [
@@ -83,7 +89,18 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    // The console's own stack (decision 0010, Q3); writes also need ops.manage and a step-up.
+    'middleware' => [
+        AddAdminSecurityHeaders::class.':ops',
+        'web',
+        EndIdleAdminSession::class,
+        EnsureAdminActive::class,
+        'auth:admin',
+        RequirePasswordChange::class,
+        RequireTwoFactor::class,
+        'throttle:ops-pages',
+        GuardOpsWrites::class,
+    ],
 
     /*
     |--------------------------------------------------------------------------

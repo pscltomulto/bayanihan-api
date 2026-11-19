@@ -12,17 +12,19 @@ use Symfony\Component\HttpFoundation\Response;
  * showing a temporary password included. style-src keeps 'unsafe-inline' because
  * Inertia's progress bar injects a <style> element and Vue may insert static
  * markup with style attributes; scripts stay 'self' only. While the Vite dev
- * server runs (hot file), its origin and socket are allowed too.
+ * server runs (hot file), its origin and socket are allowed too. The "ops"
+ * variant, used only on the Horizon and Pulse dashboards, also allows the
+ * inline and evaluated scripts their bundled front ends need.
  */
 class AddAdminSecurityHeaders
 {
     public function __construct(private readonly Vite $vite) {}
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $variant = 'console'): Response
     {
         $response = $next($request);
 
-        $response->headers->set('Content-Security-Policy', $this->policy());
+        $response->headers->set('Content-Security-Policy', $this->policy($variant === 'ops'));
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'same-origin');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
@@ -35,14 +37,14 @@ class AddAdminSecurityHeaders
         return $response;
     }
 
-    private function policy(): string
+    private function policy(bool $ops): string
     {
         $dev = $this->devServer();
         $images = array_filter(["'self'", 'data:', 'blob:', $this->origin((string) config('filesystems.disks.public.url')), $dev]);
 
         $directives = [
             'default-src' => ["'self'"],
-            'script-src' => array_filter(["'self'", $dev]),
+            'script-src' => array_filter(["'self'", $ops ? "'unsafe-inline'" : null, $ops ? "'unsafe-eval'" : null, $dev]),
             'style-src' => array_filter(["'self'", "'unsafe-inline'", $dev]),
             'img-src' => array_values(array_unique($images)),
             'font-src' => array_filter(["'self'", 'data:', $dev]),
