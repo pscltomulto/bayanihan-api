@@ -10,6 +10,7 @@ use App\Services\Admin\AdminLogger;
 use App\Services\VerificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\UnableToReadFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -32,12 +33,28 @@ class VerificationImageController extends Controller
             abort(410, 'Image deleted after 90 days.');
         }
 
+        // Opened before the view is logged and before streaming, so a purge
+        // racing this request answers 410 instead of failing mid-response.
+        try {
+            $stream = Storage::disk(VerificationService::DISK)->readStream($path);
+        } catch (UnableToReadFile) {
+            $stream = null;
+        }
+
+        if (! is_resource($stream)) {
+            abort(410, 'Image deleted after 90 days.');
+        }
+
         $logger->view($staff, $verification, "Opened an ID image ({$kind})");
 
-        return Storage::disk(VerificationService::DISK)->response($path, "{$kind}.jpg", [
+        return response()->stream(function () use ($stream): void {
+            fpassthru($stream);
+            fclose($stream);
+        }, 200, [
             'Content-Type' => 'image/jpeg',
+            'Content-Disposition' => "inline; filename=\"{$kind}.jpg\"",
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
-        ], 'inline');
+        ]);
     }
 }
