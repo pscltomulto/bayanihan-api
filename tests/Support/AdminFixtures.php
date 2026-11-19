@@ -71,6 +71,8 @@ final class AdminFixtures
         'staff.manage' => ['owner' => true, 'admin' => false, 'moderator' => false],
         'logs.view' => ['owner' => true, 'admin' => true, 'moderator' => true],
         'logs.view_all' => ['owner' => true, 'admin' => true, 'moderator' => false],
+        'ops.view' => ['owner' => true, 'admin' => true, 'moderator' => false],
+        'ops.manage' => ['owner' => true, 'admin' => false, 'moderator' => false],
     ];
 
     /** Keys that must never reach a console page, whoever views it. */
