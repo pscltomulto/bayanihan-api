@@ -1,6 +1,9 @@
 <?php
 
+use App\Support\Settings;
+use Database\Seeders\SettingSeeder;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 
 /*
 |--------------------------------------------------------------------------
@@ -427,3 +430,157 @@ it('keeps payout_accounts in the default tier and cash_ins, cash_outs and paymen
         expect($output)->toContain("GRANT SELECT, INSERT, UPDATE ON `{$database}`.`{$table}` TO 'app_user'@'10.0.0.%';");
     }
 });
+
+// ---------------------------------------------------------------------------
+// Phase 10 plan task 3 (Q5): the maintenance account
+// ---------------------------------------------------------------------------
+//
+// `db:grants --role=maintenance` prints, for the maintenance user, the same
+// leading REVOKE and role revokes as the app role, then exactly: SELECT, LOCK
+// TABLES, SHOW VIEW, TRIGGER on the schema (for the dump), DELETE on
+// payment_webhooks and a column grant UPDATE (`payload`) on payment_webhooks.
+// --role=app (the default) is unchanged; any other role is refused.
+
+const MAINT_USER = 'bayanihan_maint_grants_test';
+
+function grantsStatements(string $output): array
+{
+    return array_values(array_filter(
+        array_map('trim', explode("\n", $output)),
+        fn ($line) => $line !== '' && ! str_starts_with($line, '--'),
+    ));
+}
+
+function maintPassword(): string
+{
+    static $password;
+
+    return $password ??= bin2hex(random_bytes(12));
+}
+
+function maintAccount(): string
+{
+    return grantsRoot()->quote(MAINT_USER).'@'.grantsRoot()->quote(grantsHost());
+}
+
+function maintApp(): PDO
+{
+    return grantsConnect(MAINT_USER, maintPassword());
+}
+
+/**
+ * @return array{string, int}|null
+ */
+function maintDenial(string $sql): ?array
+{
+    try {
+        maintApp()->exec($sql);
+    } catch (PDOException $e) {
+        return [(string) $e->errorInfo[0], (int) $e->errorInfo[1]];
+    }
+
+    return null;
+}
+
+function maintCleanup(): void
+{
+    $root = grantsRoot();
+    $root->exec("DELETE FROM payment_webhooks WHERE event_id LIKE 'invalid:maintgrants%' OR event_id LIKE 'evt_maintgrants%'");
+    $root->exec('DROP USER IF EXISTS '.maintAccount());
+}
+
+function maintCreate(): void
+{
+    maintCleanup();
+    $root = grantsRoot();
+    $root->exec('CREATE USER '.maintAccount().' IDENTIFIED BY '.$root->quote(maintPassword()));
+    expect(Artisan::call('db:grants', ['--user' => MAINT_USER, '--host' => grantsHost(), '--role' => 'maintenance']))->toBe(0);
+    grantsApplyScript(Artisan::output());
+}
+
+function maintWebhook(string $eventId, bool $valid, int $daysAgo, ?string $error = null): int
+{
+    $root = grantsRoot();
+    $at = now()->subDays($daysAgo)->format('Y-m-d H:i:s');
+    $root->exec("INSERT INTO payment_webhooks (provider, event_id, event_type, signature_valid, payload, processed_at, error, attempts, created_at)
+        VALUES ('fake', ".$root->quote($eventId).", 'checkout.paid', ".($valid ? 1 : 0).", '{\"id\": \"x\"}', '$at', ".($error === null ? 'NULL' : $root->quote($error)).", 1, '$at')");
+
+    return (int) $root->lastInsertId();
+}
+
+it('prints exactly the maintenance grants for --role=maintenance', function () {
+    expect(Artisan::call('db:grants', ['--user' => 'maint_user', '--host' => '10.0.0.%', '--role' => 'maintenance']))->toBe(0);
+    $database = config('database.connections.'.config('database.default').'.database');
+
+    expect(grantsStatements(Artisan::output()))->toBe([
+        "REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'maint_user'@'10.0.0.%';",
+        "SET DEFAULT ROLE NONE TO 'maint_user'@'10.0.0.%';",
+        "GRANT SELECT, LOCK TABLES, SHOW VIEW, TRIGGER ON `{$database}`.* TO 'maint_user'@'10.0.0.%';",
+        "GRANT DELETE ON `{$database}`.`payment_webhooks` TO 'maint_user'@'10.0.0.%';",
+        "GRANT UPDATE (`payload`) ON `{$database}`.`payment_webhooks` TO 'maint_user'@'10.0.0.%';",
+    ]);
+});
+
+it('prints the same app grants for --role=app as without a role', function () {
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%']))->toBe(0);
+    $default = Artisan::output();
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%', '--role' => 'app']))->toBe(0);
+
+    expect(Artisan::output())->toBe($default);
+});
+
+it('refuses an unknown --role and prints no grant', function (string $role) {
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%', '--role' => $role]))->toBe(1)
+        ->and(Artisan::output())->not->toContain('GRANT ')->not->toContain('REVOKE');
+})->with(['root', 'Maintenance', "maintenance\n", '']);
+
+it('lets the maintenance user delete and stub payment_webhooks and nothing else', function () {
+    try {
+        maintCreate();
+        $invalid = maintWebhook('invalid:maintgrants1', false, 40, 'invalid_signature');
+        $applied = maintWebhook('evt_maintgrants2', true, 200);
+
+        expect(maintDenial("UPDATE payment_webhooks SET payload = '{\"pruned\": true}' WHERE id = {$applied}"))->toBeNull()
+            ->and(maintDenial("DELETE FROM payment_webhooks WHERE id = {$invalid}"))->toBeNull()
+            ->and((int) maintApp()->query('SELECT COUNT(*) FROM ledger_entries')->fetchColumn())->toBeGreaterThanOrEqual(0)
+            ->and(maintDenial("UPDATE payment_webhooks SET error = 'tampered' WHERE id = {$applied}"))->toBe(['42000', 1143])
+            ->and(maintDenial("INSERT INTO payment_webhooks (provider, event_id, event_type, signature_valid, payload, created_at) VALUES ('fake', 'evt_maintgrants3', 'x', 1, '{}', NOW())")[0] ?? null)->toBe('42000')
+            ->and(maintDenial('DELETE FROM ledger_entries WHERE 1 = 0'))->toBe(['42000', 1142])
+            ->and(maintDenial('DELETE FROM cash_ins WHERE 1 = 0'))->toBe(['42000', 1142])
+            ->and(maintDenial('UPDATE wallets SET version = version WHERE 1 = 0'))->toBe(['42000', 1142])
+            ->and(maintDenial('DELETE FROM admin_logs WHERE 1 = 0'))->toBe(['42000', 1142]);
+
+        $root = grantsRoot();
+        expect($root->query("SELECT payload FROM payment_webhooks WHERE id = {$applied}")->fetchColumn())->toBe('{"pruned": true}')
+            ->and((int) $root->query("SELECT COUNT(*) FROM payment_webhooks WHERE id = {$invalid}")->fetchColumn())->toBe(0)
+            ->and(grantsDenial('DELETE FROM payment_webhooks WHERE 1 = 0'))->toBe(['42000', 1142]);
+    } finally {
+        maintCleanup();
+    }
+})->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
+
+it('prunes for real through a maintenance user created from the printed script', function () {
+    try {
+        maintCreate();
+        (new SettingSeeder)->run();
+        Settings::flush();
+        $invalid = maintWebhook('invalid:maintgrants4', false, 40, 'invalid_signature');
+        $applied = maintWebhook('evt_maintgrants5', true, 200);
+        $errored = maintWebhook('evt_maintgrants6', true, 400, 'amount_mismatch');
+        config(['database.connections.mysql_maintenance' => array_merge(
+            config('database.connections.'.config('database.default')),
+            ['username' => MAINT_USER, 'password' => maintPassword()],
+        )]);
+        DB::purge('mysql_maintenance');
+
+        expect(Artisan::call('webhooks:prune'))->toBe(0);
+
+        $root = grantsRoot();
+        expect((int) $root->query("SELECT COUNT(*) FROM payment_webhooks WHERE id = {$invalid}")->fetchColumn())->toBe(0)
+            ->and($root->query("SELECT payload FROM payment_webhooks WHERE id = {$applied}")->fetchColumn())->toBe('{"pruned": true}')
+            ->and($root->query("SELECT payload FROM payment_webhooks WHERE id = {$errored}")->fetchColumn())->toBe('{"id": "x"}');
+    } finally {
+        DB::purge('mysql_maintenance');
+        maintCleanup();
+    }
+})->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
