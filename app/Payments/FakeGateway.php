@@ -156,6 +156,10 @@ class FakeGateway implements PaymentGateway
             ->whereBetween('created_at', [$start->subDay()->utc(), $end->addDay()->utc()])
             ->orderBy('id')
             ->each(function (PaymentWebhook $webhook) use ($start, $end, $overrides, &$lines): void {
+                if ($webhook->payload === PaymentWebhookService::PRUNED_PAYLOAD) {
+                    return;
+                }
+
                 $event = $this->parseWebhook((string) json_encode($webhook->payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
                 $kind = $event->type === 'checkout.paid' ? 'cash_in' : 'payout';
 

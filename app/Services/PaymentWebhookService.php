@@ -37,6 +37,9 @@ class PaymentWebhookService
 
     public const INVALID_PREFIX = 'invalid:';
 
+    /** What webhooks:prune leaves in place of an old applied event's payload. */
+    public const PRUNED_PAYLOAD = ['pruned' => true];
+
     /** The error of a payout event whose ref no cash-out held yet; it is applied once the ref is stored. */
     public const UNKNOWN_REF = 'unknown_ref';
 

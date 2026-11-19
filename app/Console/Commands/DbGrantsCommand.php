@@ -8,7 +8,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Prints the GRANT script for the app's MySQL user. It first revokes every
+ * Prints the GRANT script for the app's MySQL user, or with --role=maintenance
+ * for the maintenance user (decision 0010, Q5). It first revokes every
  * privilege and MySQL 8 role the account holds (so a leftover database-wide,
  * global or role grant cannot defeat the per-table ones), then grants per
  * table by tier:
@@ -21,9 +22,12 @@ class DbGrantsCommand extends Command
     protected $signature = 'db:grants
         {--user= : MySQL user name of the app account}
         {--host= : MySQL host of the app account, e.g. % or 10.0.0.%}
-        {--database= : Connection name to read the tables from (default: the default connection)}';
+        {--database= : Connection name to read the tables from (default: the default connection)}
+        {--role=app : app (the app account) or maintenance (backups and webhook retention)}';
 
-    protected $description = 'Print the GRANT statements for the app database user';
+    protected $description = 'Print the GRANT statements for the app or maintenance database user';
+
+    private const ROLES = ['app', 'maintenance'];
 
     /**
      * Tables the app may only read and append to.
@@ -44,6 +48,13 @@ class DbGrantsCommand extends Command
     {
         $user = (string) $this->option('user');
         $host = (string) $this->option('host');
+        $role = $this->option('role');
+
+        if (! in_array($role, self::ROLES, true)) {
+            $this->error('--role must be one of: '.implode(', ', self::ROLES).'.');
+
+            return self::FAILURE;
+        }
 
         foreach (['user' => $user, 'host' => $host] as $option => $value) {
             if (preg_match('/\A[A-Za-z0-9_.%-]+\z/', $value) !== 1) {
@@ -99,6 +110,12 @@ class DbGrantsCommand extends Command
             ));
         }
 
+        if ($role === 'maintenance') {
+            $this->printMaintenanceGrants($database, $user, $host);
+
+            return self::SUCCESS;
+        }
+
         foreach ($tables as $table) {
             $this->line(sprintf(
                 'GRANT %s ON %s.%s TO \'%s\'@\'%s\';',
@@ -111,6 +128,20 @@ class DbGrantsCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Read access for the dump, and on payment_webhooks only what retention
+     * needs: deleting closed invalid rows and replacing applied payloads.
+     */
+    private function printMaintenanceGrants(string $database, string $user, string $host): void
+    {
+        $schema = $this->quoteIdentifier($database);
+        $webhooks = $this->quoteIdentifier('payment_webhooks');
+
+        $this->line("GRANT SELECT, LOCK TABLES, SHOW VIEW, TRIGGER ON {$schema}.* TO '{$user}'@'{$host}';");
+        $this->line("GRANT DELETE ON {$schema}.{$webhooks} TO '{$user}'@'{$host}';");
+        $this->line("GRANT UPDATE (`payload`) ON {$schema}.{$webhooks} TO '{$user}'@'{$host}';");
     }
 
     /**
