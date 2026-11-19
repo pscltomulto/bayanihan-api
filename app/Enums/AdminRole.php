@@ -12,7 +12,7 @@ enum AdminRole: string
     {
         return match ($this) {
             self::Owner => true,
-            self::Admin => ! in_array($ability, [AdminAbility::SettingsEdit, AdminAbility::StaffManage], true),
+            self::Admin => ! in_array($ability, [AdminAbility::SettingsEdit, AdminAbility::StaffManage, AdminAbility::OpsManage], true),
             self::Moderator => in_array($ability, [
                 AdminAbility::Dashboard,
                 AdminAbility::VerificationsReview,

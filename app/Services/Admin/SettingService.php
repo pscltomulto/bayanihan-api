@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class SettingService
 {
-    public const EDITABLE = ['fees', 'limits', 'timers', 'fraud', 'app'];
+    public const EDITABLE = ['fees', 'limits', 'timers', 'fraud', 'app', 'retention'];
 
     public const MAX_INTEGER = 1_000_000;
 
@@ -223,6 +223,9 @@ class SettingService
             'app.maintenance_mode' => ['required', 'boolean:strict'],
             'fees.rate_percent' => ['required', 'integer:strict', 'between:0,20'],
             'fraud.pair_tasks' => ['required', 'integer:strict', "between:2,{$max}"],
+            'timers.id_image_purge_days' => ['required', 'integer:strict', 'between:30,365'],
+            'retention.invalid_webhook_days' => ['required', 'integer:strict', 'between:7,365'],
+            'retention.webhook_payload_days' => ['required', 'integer:strict', 'between:90,730'],
             default => ['required', 'integer:strict', 'between:'.(in_array($key, ['timers', 'fraud'], true) || in_array("{$key}.{$name}", self::AT_LEAST_ONE, true) ? 1 : 0).",{$max}"],
         };
     }

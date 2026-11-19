@@ -16,7 +16,7 @@ use Inertia\Response;
 
 class SettingController extends Controller
 {
-    private const ORDER = ['fees', 'limits', 'timers', 'fraud', 'app', 'location'];
+    private const ORDER = ['fees', 'limits', 'timers', 'fraud', 'retention', 'app', 'location'];
 
     public function index(Request $request, AdminGate $gate): Response
     {

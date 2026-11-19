@@ -127,4 +127,23 @@ return [
 
     'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Ops
+    |--------------------------------------------------------------------------
+    |
+    | Backups run only when their off-site bucket is configured. The
+    | maintenance connection is the second MySQL account used by the backup
+    | dump and the retention commands; the app's own account never deletes
+    | payment_webhooks rows (db:grants).
+    |
+    */
+
+    'ops' => [
+        'backups' => [
+            'enabled' => (string) env('BACKUP_DISK_BUCKET', '') !== '',
+        ],
+        'maintenance_connection' => 'mysql_maintenance',
+    ],
+
 ];

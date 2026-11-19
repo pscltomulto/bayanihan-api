@@ -97,6 +97,17 @@ return [
             'report' => false,
         ],
 
+        'backups' => [
+            'driver' => 's3',
+            'key' => env('BACKUP_DISK_KEY'),
+            'secret' => env('BACKUP_DISK_SECRET'),
+            'region' => env('BACKUP_DISK_REGION'),
+            'bucket' => env('BACKUP_DISK_BUCKET'),
+            'endpoint' => env('BACKUP_DISK_ENDPOINT'),
+            'throw' => true,
+            'report' => false,
+        ],
+
     ],
 
     /*

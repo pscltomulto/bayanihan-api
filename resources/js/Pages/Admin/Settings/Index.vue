@@ -10,11 +10,12 @@ const props = defineProps({
     can_edit: { type: Boolean, required: true },
 });
 
-const titles = { fees: 'Fees', limits: 'Limits', timers: 'Timers', fraud: 'Fraud rules', app: 'App', location: 'Location' };
+const titles = { fees: 'Fees', limits: 'Limits', timers: 'Timers', fraud: 'Fraud rules', retention: 'Retention', app: 'App', location: 'Location' };
 const notes = {
     fees: 'Points (1 point = ₱1) and percent. A new fee applies to tasks posted from now on; posted tasks keep the fee stored with them.',
     timers: 'Hours, days or minutes as the name says; at least 1.',
     fraud: 'The daily pair-trading rule: this many completed tasks between the same two users within this many days.',
+    retention: 'Days before closed invalid-signature webhooks are deleted and applied webhook payloads are cleared.',
     app: 'The minimum app version is MAJOR.MINOR.PATCH, e.g. 1.4.0.',
     location: 'Read-only: the approximate circles already shown on tasks were drawn with these offsets.',
 };

@@ -31,4 +31,6 @@ enum AdminAbility: string
     case StaffManage = 'staff.manage';
     case LogsView = 'logs.view';
     case LogsViewAll = 'logs.view_all';
+    case OpsView = 'ops.view';
+    case OpsManage = 'ops.manage';
 }
