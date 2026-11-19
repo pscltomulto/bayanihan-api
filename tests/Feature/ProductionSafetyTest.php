@@ -4,6 +4,8 @@ use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Services\Push\FcmPushSender;
 use App\Services\Push\PushSender;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
 use Symfony\Component\Process\Process;
 use Tests\Support\PushFixtures;
 
@@ -214,3 +216,33 @@ it('boots in production with backups enabled and an archive password, or with ba
     'enabled with a password' => [true, 'a-long-archive-password'],
     'disabled without a password' => [false, null],
 ]);
+
+/*
+| Phase 10 plan task 6 (Q7): production boots without a Sentry DSN (errors
+| then stay in the logs) but logs a warning naming SENTRY_LARAVEL_DSN.
+*/
+
+function productionBootWarnings(?string $dsn): array
+{
+    PushFixtures::configure();
+    app()['env'] = 'production';
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'sentry.dsn' => $dsn]);
+    $warnings = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$warnings) {
+        if ($logged->level === 'warning') {
+            $warnings[] = $logged->message;
+        }
+    });
+
+    (new AppServiceProvider(app()))->boot();
+
+    return $warnings;
+}
+
+it('boots in production without a Sentry DSN and warns about it', function (?string $dsn) {
+    expect(collect(productionBootWarnings($dsn))->contains(fn (string $message) => str_contains($message, 'SENTRY_LARAVEL_DSN')))->toBeTrue();
+})->with(['empty' => [''], 'not set' => [null]]);
+
+it('logs no Sentry warning in production with a DSN', function () {
+    expect(collect(productionBootWarnings('https://publickey@sentry.example.test/1'))->contains(fn (string $message) => str_contains($message, 'SENTRY_LARAVEL_DSN')))->toBeFalse();
+});
