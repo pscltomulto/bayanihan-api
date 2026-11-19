@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 10 Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; --blue:#8fb3e0; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background:#2a251f; padding:1px 5px; border-radius:4px; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .b-a { border-color: var(--ok); color: var(--ok); } .b-b { border-color: var(--blue); color: var(--blue); }
+  .q { border-left: 3px solid var(--warn); }
+  .rec { color: var(--ok); font-weight:600; }
+  .warn { color: var(--warn); } .neg { color: var(--neg); } .ok { color: var(--ok); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 4px 0; } summary { cursor: pointer; color: var(--gold); font-size:13.5px; }
+  details ul { margin:6px 0 4px; padding-left:20px; font-size:13.5px; }
+  svg text { font-family: ui-sans-serif, system-ui, sans-serif; }
+  .svgwrap { overflow-x:auto; background:#0f0d0b; border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .new { color: var(--ok); } .same { color: var(--muted); }
+  .btn { display:inline-block; font:inherit; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:6px; border:1px solid var(--line); background:#2a251f; color:var(--text); cursor:pointer; margin:1px 3px 1px 0; }
+  .btn.on { background:#1f5a3a; border-color:#7fb98a; color:#fff; }
+  .btn.alt.on { background:#5a3d1f; border-color:var(--warn); }
+  .ans { font-size:12px; color:var(--muted); margin-left:4px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Phase 10 — Hardening</h1>
+<p class="muted">Plan for owner review · branch <code>team/phase-10</code> from <code>team/phase-9</code> 6aaec72 · 2026-11-19 · authoritative task list: <code>.claude/state/phase-10/plan.md</code>. Any names or numbers below are fake.</p>
+
+<div class="card">
+  <h3 style="margin-top:0">In one paragraph</h3>
+  <p>Get the app ready to run for real: errors go to <b>Sentry</b> with personal data scrubbed out, performance shows in <b>Pulse</b>, the <b>Horizon</b> queue dashboard and Pulse open only to signed-in, two-factor staff (owner and admin), the database is <b>backed up every night to a separate bucket, encrypted</b>, ID photos are <b>deleted 90 days after the decision</b>, old rejected webhook rows are pruned by a separate <b>maintenance database account</b>, every API route gets a <b>rate limit</b>, the API docs are <b>published for the app developer</b>, and every response, policy and money path is <b>audited</b> with tests that keep checking it. Plus your O8 decision: can an account under review still post tasks?</p>
+  <p><span class="badge b-a">10a</span> tasks 1–6: ops and data lifecycle (all new packages). &nbsp; <span class="badge b-b">10b</span> tasks 7–12: rate limits, O8, docs, audits. <span class="rec">Recommended: split (Q1).</span></p>
+  <p class="muted" style="margin-bottom:0">Nothing needs a real account or secret to build or test: every external service (Sentry, backup bucket) is an empty setting that switches the feature off, and no test touches the internet.</p>
+</div>
+
+<h2>Plan at a glance (12 tasks, one commit each, tests first)</h2>
+<div class="card wrap">
+<table>
+<tr><th>#</th><th>Task</th><th>Half</th><th>Done when</th></tr>
+<tr><td>1</td><td>Decision record 0010, three new settings, <code>ops.view</code> / <code>ops.manage</code> abilities, empty env placeholders</td><td><span class="badge b-a">10a</span></td><td>settings editable with bounds; role matrix updated</td></tr>
+<tr><td>2</td><td><code>PurgeIdImages</code> job (not built yet; schema ready)</td><td><span class="badge b-a">10a</span></td><td>ID + selfie files gone 90 days after the decision; decision row kept; review page shows "images removed", never an error</td></tr>
+<tr><td>3</td><td>Maintenance DB account + <code>webhooks:prune</code></td><td><span class="badge b-a">10a</span></td><td>app account still can't delete webhooks; maintenance account prunes only what Q5 allows</td></tr>
+<tr><td>4</td><td>Nightly encrypted off-site DB backup</td><td><span class="badge b-a">10a</span></td><td>local run writes an encrypted archive to a fake bucket; off when no bucket is set; failure mail</td></tr>
+<tr><td>5</td><td>Horizon + Pulse behind staff sign-in, 2FA and role</td><td><span class="badge b-a">10a</span></td><td>only owner/admin see them; only owner (with password re-entered) can retry jobs; no user names on Pulse</td></tr>
+<tr><td>6</td><td>Sentry + scrubbing of personal data in errors, logs and queued jobs</td><td><span class="badge b-a">10a</span></td><td>no phone, legal name, birth date, pin, token, code or account number can leave in an error or log line</td></tr>
+<tr><td>7</td><td>Rate-limit review (table below)</td><td><span class="badge b-b">10b</span></td><td>every route has a limit; a test fails if a new route forgets one</td></tr>
+<tr><td>8</td><td>O8: accounts under review posting tasks</td><td><span class="badge b-b">10b</span></td><td>your Q2 answer enforced in <code>TaskService</code></td></tr>
+<tr><td>9</td><td>API docs for the app developer</td><td><span class="badge b-b">10b</span></td><td>OpenAPI + Postman files in <code>docs/api/</code>; HTML on staging behind staff sign-in</td></tr>
+<tr><td>10</td><td>Privacy audit (every Resource, page, broadcast, push)</td><td><span class="badge b-b">10b</span></td><td>checklist done; one sweep test calls every route as poster, worker, stranger</td></tr>
+<tr><td>11</td><td>Money and policy audit</td><td><span class="badge b-b">10b</span></td><td>checklist done; source-scan tests guard the golden rules; policy matrix test</td></tr>
+<tr><td>12</td><td>Carried items (settlement time precision), docs, final gates</td><td><span class="badge b-b">10b</span></td><td>every Phase 10 bullet met or listed as deferred</td></tr>
+</table>
+</div>
+
+<h2>Tasks with acceptance criteria</h2>
+<div class="card">
+<details><summary>1 · Decision record, settings, abilities, config</summary><ul>
+<li>New settings: <code>timers.id_image_purge_days</code> 90 (30–365), <code>retention.invalid_webhook_days</code> 30 (7–365), <code>retention.webhook_payload_days</code> 180 (90–730).</li>
+<li>New abilities: <code>ops.view</code> (owner, admin), <code>ops.manage</code> (owner).</li>
+<li>Env placeholders for Sentry, Pulse, maintenance DB user, backup bucket and archive password — all empty in both example files.</li>
+<li>Tests: upgrade keeps your stored settings; out-of-range values refused; role matrix.</li></ul></details>
+<details><summary>2 · <code>PurgeIdImages</code></summary><ul>
+<li>Daily 03:00 Manila with the other purges. Approved and rejected submissions reviewed 90+ days ago: both files deleted, paths cleared, <code>images_purged_at</code> set. Pending never touched.</li>
+<li>If a file delete fails, that row is retried tomorrow; the rest still purge.</li>
+<li>Tests: day 89 kept / day 90 purged; pending kept; decision, reason and reviewer kept; image route 404s cleanly; purge racing a reviewer opening the image never errors; run twice = no change.</li></ul></details>
+<details><summary>3 · Maintenance account and webhook retention</summary><ul>
+<li><code>db:grants --role=maintenance</code> prints a second MySQL user: read + lock for the backup dump, <code>DELETE</code> on <code>payment_webhooks</code>, <code>UPDATE</code> on its <code>payload</code> column only. The app's own account is unchanged.</li>
+<li><code>webhooks:prune</code> daily 04:00 Manila: deletes closed invalid-signature rows older than 30 days; replaces payloads of applied events older than 180 days with <code>{"pruned": true}</code>. Never touches unprocessed or errored rows. Skips quietly when no maintenance user is configured.</li>
+<li>Tests: exact grant text; app user's delete refused, maintenance user's allowed (real MySQL users in the test DB); boundary days; settlements page still renders.</li></ul></details>
+<details><summary>4 · Nightly off-site backup</summary><ul>
+<li>DB only (photos already live on S3). 01:30 Manila, encrypted zip (AES-256), separate bucket at a different provider/region, write-only key; keep 7 days all, then daily ×16, weekly ×8, monthly ×6; daily health check 09:00; failure mail to one address.</li>
+<li>Off when no bucket is set; production refuses to start with backups on and no archive password.</li>
+<li>Restore drill written in <code>docs/ops.md</code> (unzip, load into a scratch DB, run <code>ledger:check</code>).</li></ul></details>
+<details><summary>5 · Horizon and Pulse behind admin auth</summary><ul>
+<li>Same chain as the console: staff session, active, password changed, 2FA confirmed, idle timeout; then <code>ops.view</code>.</li>
+<li>Horizon's retry / delete buttons: owner only, password re-entered within 15 minutes. Money jobs are already safe to re-run; a test proves it per job.</li>
+<li>Pulse shows users as "user 01J…" — no names, phones, emails or Gravatar images; slow queries stored without values.</li>
+<li>A "System" link in the console sidebar for owner and admin.</li></ul></details>
+<details><summary>6 · Sentry and scrubbing</summary><ul>
+<li>Errors only (no performance tracing — Pulse does that). Empty DSN = nothing sent.</li>
+<li>One scrub list used by Sentry, logs and Pulse: phone, legal name, birth date, OTP code, passwords, tokens, cookies, payout account number/name, ID/selfie paths, photos, exact lat/lng, webhook payload, 2FA secrets. Also PH mobile numbers inside messages and the values inside database error messages.</li>
+<li>Every queued job carrying personal data is encrypted in the queue, so Horizon can't show it.</li></ul></details>
+<details><summary>7 · Rate limits</summary><ul><li>See the table below. 429 answers carry <code>Retry-After</code>.</li></ul></details>
+<details><summary>8 · O8 — posting while under review</summary><ul>
+<li>Default (Q2): a dormant-review account, or a re-verifying ID-verified account, gets <code>409 ACCOUNT_REVIEW_PENDING</code> on a new post; tasks already running finish normally; the app reads <code>can_post</code> from <code>/me</code> to explain why.</li></ul></details>
+<details><summary>9 · API docs</summary><ul>
+<li>Every endpoint with a description, parameters and a fake-data example (Dumaguete names, ulids, points). OpenAPI + Postman files in <code>docs/api/</code>; HTML at <code>/docs</code> on staging behind staff sign-in. No docs in production.</li>
+<li>A test scans the generated file for phone numbers, legal names, birth dates, account numbers and exact coordinates.</li></ul></details>
+<details><summary>10 · Privacy audit</summary><ul>
+<li>A written checklist row per Resource (36), model hidden fields, broadcasts, pushes, console props.</li>
+<li>One sweep test seeds a fake world (e.g. poster "Maria Santos" in Barangay Piapi, worker "Jun Dela Cruz") and calls every API route as poster, worker and stranger, asserting none of the private values ever appears. New routes are swept automatically.</li></ul></details>
+<details><summary>11 · Money and policy audit</summary><ul>
+<li>Checklist per money/status method: transaction, wallet locks, lock order, idempotency key, zero-sum, version bump, admin log.</li>
+<li>Source-scan tests fail the build if anything outside <code>WalletService</code> writes wallets or ledger rows, or money code uses floats. Policy matrix test for all six policies.</li></ul></details>
+<details><summary>12 · Carried items and docs</summary><ul>
+<li>Settlement times keep full precision through the cache (9b LOW). Spec, database.md, BUILD_PLAN "as built", ops runbook. Concurrency flake watch (10 runs).</li></ul></details>
+</div>
+
+<h2>Your decisions (each has a recommended default)</h2>
+<div class="card q wrap">
+<table id="qs">
+<tr><th>#</th><th>Question</th><th>Recommended default</th><th>Your answer</th></tr>
+<tr><td>Q1</td><td>Split into 10a (ops) and 10b (API + audits)?</td><td>Yes</td><td data-q="Q1"></td></tr>
+<tr><td>Q2</td><td>O8: may an account under review post new tasks?</td><td>No while a dormant review is pending or an ID-verified account must re-verify; tier-1 accounts (no ID to re-check) keep posting within ₱1,000; running tasks finish. Wider option: also block picking a worker.</td><td data-q="Q2"></td></tr>
+<tr><td>Q3</td><td>Who sees Horizon and Pulse?</td><td>Owner + admin view; only the owner (password re-entered) can retry or delete jobs</td><td data-q="Q3"></td></tr>
+<tr><td>Q4</td><td>How are backups made?</td><td>Package <code>spatie/laravel-backup</code>, nightly, encrypted, separate bucket, 6-month history. Alternative: the hosting panel's backups</td><td data-q="Q4"></td></tr>
+<tr><td>Q5</td><td>How long are webhook rows kept?</td><td>Rejected (bad signature) rows deleted after 30 days; payloads of applied events blanked after 180 days, the row stays</td><td data-q="Q5"></td></tr>
+<tr><td>Q6</td><td>Where does the app developer read the API docs?</td><td>Files in <code>docs/api/</code> + HTML on staging behind staff sign-in; nothing public in production</td><td data-q="Q6"></td></tr>
+<tr><td>Q7</td><td>What goes to Sentry?</td><td>Errors only, production + staging, personal data scrubbed, people identified by id only</td><td data-q="Q7"></td></tr>
+<tr><td>Q8</td><td>Accept the rate-limit numbers below?</td><td>Yes</td><td data-q="Q8"></td></tr>
+<tr><td>Q9</td><td>When are ID photos deleted?</td><td>90 days after approve/reject (editable 30–365); pending never</td><td data-q="Q9"></td></tr>
+<tr><td>Q10</td><td>Pulse history and detail</td><td>7 days, everything sampled, no names or avatars</td><td data-q="Q10"></td></tr>
+<tr><td>Q11</td><td>Backups keep deleted personal data up to 6 months</td><td>Mention it in the privacy notice (for the lawyer); no code</td><td data-q="Q11"></td></tr>
+<tr><td>Q12</td><td>Closing an account that still has points (pushed here by Phase 9)</td><td>Not in Phase 10; add as a post-launch BUILD_PLAN item</td><td data-q="Q12"></td></tr>
+</table>
+</div>
+
+<h2>New packages (your OK needed for each)</h2>
+<div class="card wrap">
+<table>
+<tr><th>Package</th><th>Why</th><th>When unset / locally</th></tr>
+<tr><td><code>sentry/sentry-laravel</code> (current major)</td><td>Spec §8 names Sentry for errors: grouping, alerts, releases. Writing our own loses all that.</td><td>Empty <code>SENTRY_LARAVEL_DSN</code> = sends nothing. Tests use a recording stand-in.</td></tr>
+<tr><td><code>laravel/pulse</code> (1.x) <span class="muted">+ brings in Livewire for its dashboard</span></td><td>Spec §8 names Pulse for performance: slow pages, slow jobs, queue backlog — stored in our own DB, no outside service.</td><td>Works locally against the dev DB; keeps 7 days.</td></tr>
+<tr><td><code>spatie/laravel-backup</code> (current major)</td><td>Nightly dump, encryption, upload, history clean-up, health check and failure mail in one tested package (≈400 lines we'd otherwise write).</td><td>Empty bucket = backups off. Tests write to a fake bucket.</td></tr>
+</table>
+<p class="muted" style="margin-bottom:0">Each is installed only if a release supports Laravel 13; otherwise the build stops and reports.</p>
+</div>
+
+<h2>Rate limits — current vs proposed</h2>
+<div class="card wrap">
+<table>
+<tr><th>Group</th><th>Endpoints</th><th>Now</th><th>Proposed</th></tr>
+<tr><td>Health</td><td><code>GET /health</code></td><td class="neg">none</td><td class="new">60/min per IP</td></tr>
+<tr><td>Sign-out, revoke all</td><td><code>DELETE /auth/token</code>, <code>POST /auth/tokens/revoke-all</code></td><td class="neg">none</td><td class="new">10/min</td></tr>
+<tr><td>Own reads</td><td><code>/me</code>, <code>/me/verification|tasks|jobs|applications|notifications</code></td><td class="neg">none</td><td class="new">120/min</td></tr>
+<tr><td>Other people's profiles</td><td><code>/users/{id}</code>, <code>/users/{id}/ratings</code></td><td class="neg">none</td><td class="new">60/min</td></tr>
+<tr><td>Task, application, dispute reads</td><td><code>/tasks/{id}</code> (+ applications, messages), <code>/applications/{id}</code> (+ messages), <code>/disputes/{id}</code></td><td class="neg">none</td><td class="new">120/min</td></tr>
+<tr><td>Profile edits</td><td><code>PATCH /me</code>, <code>PUT /me/skills</code></td><td class="neg">none</td><td class="new">30/hour</td></tr>
+<tr><td>Device registration</td><td><code>POST /me/devices</code></td><td class="neg">none</td><td class="new">10/hour</td></tr>
+<tr><td>Live chat sign-in</td><td><code>POST /broadcasting/auth</code></td><td class="neg">none</td><td class="new">60/min</td></tr>
+<tr><td>OTP</td><td>request, verify</td><td>per phone, per IP and global caps (settings)</td><td class="same">unchanged</td></tr>
+<tr><td>Feed, price quote</td><td><code>GET /tasks</code>, <code>/tasks/quote</code></td><td>120/min, 60/min</td><td class="same">unchanged</td></tr>
+<tr><td>Post / cancel task</td><td></td><td>20/hour</td><td class="same">unchanged</td></tr>
+<tr><td>Apply · decide · pre-pick messages</td><td></td><td>20/h · 60/h · 30/h</td><td class="same">unchanged</td></tr>
+<tr><td>Start, proof, confirm, cancel requests</td><td></td><td>30/hour</td><td class="same">unchanged</td></tr>
+<tr><td>Chat</td><td>send · images · read</td><td>30/min · 20/h · 120/min</td><td class="same">unchanged</td></tr>
+<tr><td>Photos</td><td>profile · task · ID submission</td><td>10/h · 30/h · 3/day</td><td class="same">unchanged</td></tr>
+<tr><td>Ratings · disputes · reports</td><td></td><td>20/h · 20/h · 10/h + 30/day + 100/h per IP</td><td class="same">unchanged</td></tr>
+<tr><td>Wallet</td><td>reads · cash-in · cash-out · payout accounts</td><td>60/min · 10/h · 5/h · 10/day</td><td class="same">unchanged</td></tr>
+<tr><td>Signed photo links</td><td>application, work, chat, dispute</td><td>60/min per photo + IP</td><td class="same">unchanged</td></tr>
+<tr><td>Provider webhooks</td><td><code>POST /webhooks/{provider}</code></td><td>300/min per IP; 20 bad signatures/min</td><td class="same">unchanged</td></tr>
+<tr><td>Staff sign-in</td><td>login · 2FA · confirm password</td><td>5/min + 20/h · 5/min + 20/day · 5/min</td><td class="same">unchanged</td></tr>
+<tr><td>Console (backstop)</td><td>every console page and action</td><td>only ID images, photos, user pages, settlements</td><td class="new">300/min per staff member</td></tr>
+<tr><td>Horizon, Pulse</td><td><code>/horizon</code>, <code>/pulse</code></td><td>n/a</td><td class="new">120/min per staff member (they refresh every few seconds)</td></tr>
+</table>
+</div>
+
+<h2>Backup and retention flow</h2>
+<div class="svgwrap">
+<svg viewBox="0 0 1100 430" width="1100" height="430" role="img" aria-label="Nightly backup and retention flow">
+  <defs><marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a89c88"/></marker></defs>
+  <!-- column labels -->
+  <text x="20" y="24" fill="#d6b46a" font-size="13" font-weight="700">Scheduler (Manila time)</text>
+  <text x="330" y="24" fill="#d6b46a" font-size="13" font-weight="700">Database accounts</text>
+  <text x="640" y="24" fill="#d6b46a" font-size="13" font-weight="700">MySQL</text>
+  <text x="900" y="24" fill="#d6b46a" font-size="13" font-weight="700">Off-site</text>
+
+  <!-- scheduler boxes -->
+  <rect x="20" y="44" width="250" height="56" rx="8" fill="#1d1a16" stroke="#7fb98a"/>
+  <text x="32" y="66" fill="#ece4d6" font-size="13" font-weight="700">01:30 backup:run --only-db</text>
+  <text x="32" y="86" fill="#a89c88" font-size="12">off when no bucket is set</text>
+
+  <rect x="20" y="130" width="250" height="56" rx="8" fill="#1d1a16" stroke="#7fb98a"/>
+  <text x="32" y="152" fill="#ece4d6" font-size="13" font-weight="700">01:00 backup:clean · 09:00 monitor</text>
+  <text x="32" y="172" fill="#a89c88" font-size="12">7d all · 16 daily · 8 weekly · 6 monthly</text>
+
+  <rect x="20" y="230" width="250" height="56" rx="8" fill="#1d1a16" stroke="#e0a85a"/>
+  <text x="32" y="252" fill="#ece4d6" font-size="13" font-weight="700">03:00 PurgeIdImages</text>
+  <text x="32" y="272" fill="#a89c88" font-size="12">ID + selfie files, 90 days after decision</text>
+
+  <rect x="20" y="320" width="250" height="56" rx="8" fill="#1d1a16" stroke="#e0a85a"/>
+  <text x="32" y="342" fill="#ece4d6" font-size="13" font-weight="700">04:00 webhooks:prune</text>
+  <text x="32" y="362" fill="#a89c88" font-size="12">bad-signature rows 30d · payloads 180d</text>
+
+  <!-- accounts -->
+  <rect x="330" y="70" width="250" height="90" rx="8" fill="#1d1a16" stroke="#8fb3e0"/>
+  <text x="342" y="94" fill="#ece4d6" font-size="13" font-weight="700">maintenance user</text>
+  <text x="342" y="114" fill="#a89c88" font-size="12">read + lock all tables (dump)</text>
+  <text x="342" y="132" fill="#a89c88" font-size="12">DELETE payment_webhooks</text>
+  <text x="342" y="150" fill="#a89c88" font-size="12">UPDATE payment_webhooks.payload</text>
+
+  <rect x="330" y="230" width="250" height="78" rx="8" fill="#1d1a16" stroke="#8fb3e0"/>
+  <text x="342" y="254" fill="#ece4d6" font-size="13" font-weight="700">app user (unchanged)</text>
+  <text x="342" y="274" fill="#a89c88" font-size="12">no DELETE on money tables</text>
+  <text x="342" y="292" fill="#a89c88" font-size="12">updates verifications rows</text>
+
+  <!-- mysql -->
+  <rect x="640" y="60" width="210" height="300" rx="8" fill="#1d1a16" stroke="#3a332a"/>
+  <text x="652" y="84" fill="#ece4d6" font-size="13" font-weight="700">bayanihan DB</text>
+  <text x="652" y="108" fill="#a89c88" font-size="12">all tables → dump</text>
+  <text x="652" y="250" fill="#a89c88" font-size="12">verifications: paths cleared,</text>
+  <text x="652" y="266" fill="#a89c88" font-size="12">decision kept</text>
+  <text x="652" y="330" fill="#a89c88" font-size="12">payment_webhooks</text>
+  <text x="652" y="346" fill="#a89c88" font-size="12">ledger, wallets: never touched</text>
+
+  <!-- offsite -->
+  <rect x="900" y="44" width="180" height="90" rx="8" fill="#1d1a16" stroke="#7fb98a"/>
+  <text x="912" y="68" fill="#ece4d6" font-size="13" font-weight="700">backup bucket</text>
+  <text x="912" y="88" fill="#a89c88" font-size="12">other provider/region</text>
+  <text x="912" y="106" fill="#a89c88" font-size="12">AES-256 zip</text>
+  <text x="912" y="124" fill="#a89c88" font-size="12">write-only key</text>
+
+  <rect x="900" y="230" width="180" height="70" rx="8" fill="#1d1a16" stroke="#e0a85a"/>
+  <text x="912" y="254" fill="#ece4d6" font-size="13" font-weight="700">private image disk</text>
+  <text x="912" y="274" fill="#a89c88" font-size="12">ID + selfie files deleted</text>
+
+  <rect x="900" y="160" width="180" height="46" rx="8" fill="#1d1a16" stroke="#3a332a"/>
+  <text x="912" y="180" fill="#ece4d6" font-size="12" font-weight="700">failure mail</text>
+  <text x="912" y="196" fill="#a89c88" font-size="11">one owner address</text>
+
+  <!-- arrows -->
+  <line x1="270" y1="72" x2="328" y2="100" stroke="#a89c88" marker-end="url(#ar)"/>
+  <line x1="270" y1="348" x2="328" y2="140" stroke="#a89c88" marker-end="url(#ar)"/>
+  <line x1="580" y1="104" x2="638" y2="104" stroke="#a89c88" marker-end="url(#ar)"/>
+  <text x="588" y="96" fill="#a89c88" font-size="11">dump</text>
+  <line x1="580" y1="150" x2="638" y2="326" stroke="#a89c88" marker-end="url(#ar)"/>
+  <text x="590" y="230" fill="#a89c88" font-size="11">prune</text>
+  <line x1="270" y1="258" x2="328" y2="262" stroke="#a89c88" marker-end="url(#ar)"/>
+  <line x1="580" y1="262" x2="638" y2="256" stroke="#a89c88" marker-end="url(#ar)"/>
+  <line x1="850" y1="104" x2="898" y2="90" stroke="#7fb98a" marker-end="url(#ar)"/>
+  <text x="852" y="90" fill="#7fb98a" font-size="11">upload</text>
+  <line x1="850" y1="262" x2="898" y2="262" stroke="#e0a85a" marker-end="url(#ar)"/>
+  <text x="852" y="254" fill="#e0a85a" font-size="11">delete</text>
+  <line x1="270" y1="158" x2="898" y2="183" stroke="#a89c88" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+  <text x="560" y="194" fill="#a89c88" font-size="11">on failure</text>
+</svg>
+</div>
+
+<h2>Code and docs that disagree (flagged, not fixed silently)</h2>
+<div class="card wrap">
+<table>
+<tr><th>#</th><th>What</th><th>Proposed</th></tr>
+<tr><td>D1</td><td>BUILD_PLAN says run <code>/audit-money</code> and <code>/audit-privacy</code>; neither exists in this repo</td><td>Tasks 10 and 11: written checklists + tests that keep checking</td></tr>
+<tr><td>D2</td><td>Horizon's gate was meant to switch to staff sign-in in Phase 8; it never did (closed to everyone)</td><td>Task 5</td></tr>
+<tr><td>D3</td><td>Webhook <code>payload</code> can't be empty in the schema, but retention must drop it</td><td>Replace with <code>{"pruned": true}</code>, no schema change (Q5)</td></tr>
+<tr><td>D4</td><td>database.md: rejected webhooks "kept for audit" (no end date)</td><td>Kept 30 days (Q5)</td></tr>
+<tr><td>D5</td><td>API docs tool is dev-only and off in production; "published" isn't defined</td><td>Q6</td></tr>
+<tr><td>D6</td><td>Spec lists backups under hosting (Forge/Ploi)</td><td>Q4</td></tr>
+<tr><td>D7</td><td>Spec: <code>PurgeIdImages</code> "daily", no time or setting</td><td>03:00 Manila, editable 90 days</td></tr>
+<tr><td>D8</td><td>Phase 9 sent "closing accounts with points" to Phase 10; BUILD_PLAN doesn't list it</td><td>Q12</td></tr>
+<tr><td>D9</td><td>Privacy checklist wants a retention period; backups extend it</td><td>Q11</td></tr>
+</table>
+</div>
+
+<h2>Carried from Phase 9</h2>
+<div class="card">
+<ul>
+<li class="ok">Folded in: settlement time precision through the cache (task 12); O8 (task 8); <code>payment_webhooks</code> retention (task 3); concurrency flake watch (task 12).</li>
+<li class="muted">Deferred: real payment driver items (no real provider yet — golden rule 11); null legal name on an old approval (accepted earlier); "adjustment limit counts approved adjustments" (still your call, unchanged); other known flaky tests unless they show up.</li>
+</ul>
+</div>
+
+<p class="muted">Leave comments on any row. Buttons in "Your answer" only mark your choice on this page; reply in comments to change a default.</p>
+
+</main>
+<script>
+  document.querySelectorAll('#qs td[data-q]').forEach(function (td) {
+    var yes = document.createElement('button'); yes.className = 'btn'; yes.textContent = 'Default';
+    var no = document.createElement('button'); no.className = 'btn alt'; no.textContent = 'Change';
+    var note = document.createElement('span'); note.className = 'ans';
+    yes.addEventListener('click', function () { yes.classList.add('on'); no.classList.remove('on'); note.textContent = 'keep default'; });
+    no.addEventListener('click', function () { no.classList.add('on'); yes.classList.remove('on'); note.textContent = 'comment what to change'; });
+    td.append(yes, no, note);
+  });
+</script>
+</body>
+</html>
