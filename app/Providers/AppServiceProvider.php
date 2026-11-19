@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Console\Commands\BackupRunCommand;
 use App\Contracts\OtpSender;
 use App\Enums\AdminAbility;
 use App\Enums\PaymentProvider;
@@ -61,6 +62,7 @@ use LogicException;
 use MatanYadaev\EloquentSpatial\EloquentSpatial;
 use MatanYadaev\EloquentSpatial\Enums\Srid;
 use RuntimeException;
+use Spatie\Backup\Commands\BackupCommand;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -72,6 +74,7 @@ class AppServiceProvider extends ServiceProvider
         // One instance per request or job, so the platform user id is looked up once.
         $this->app->scoped(WalletService::class);
         $this->app->singleton(PaymentGatewayManager::class);
+        $this->app->bind(BackupCommand::class, BackupRunCommand::class);
 
         // Checked when resolved, not at boot: the log and fake drivers must never
         // run in production, where codes would end up in the logs (decision 0003).
@@ -166,6 +169,19 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Without a password the archive would hold every phone number and ledger
+     * row unencrypted in a bucket outside our control.
+     */
+    private function guardProductionBackups(): void
+    {
+        $password = config('backup.backup.password');
+
+        if (config('bayanihan.ops.backups.enabled') && (! is_string($password) || $password === '')) {
+            throw new RuntimeException('BACKUP_ARCHIVE_PASSWORD must be set in production when backups are enabled.');
+        }
+    }
+
+    /**
      * Bootstrap any application services.
      */
     public function boot(): void
@@ -178,6 +194,7 @@ class AppServiceProvider extends ServiceProvider
             $this->guardProductionPush();
             $this->guardProductionHosts();
             $this->guardProductionPayments();
+            $this->guardProductionBackups();
             // TLS ends at the proxy, so the request scheme can read http; links must still be https.
             URL::forceScheme('https');
         }

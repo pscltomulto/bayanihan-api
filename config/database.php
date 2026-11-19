@@ -82,6 +82,11 @@ return [
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
+            // The maintenance account has no PROCESS privilege, which mysqldump needs for tablespaces.
+            'dump' => [
+                'use_single_transaction' => true,
+                'add_extra_option' => '--no-tablespaces',
+            ],
         ],
 
         'mariadb' => [

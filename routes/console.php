@@ -37,6 +37,12 @@ Schedule::job(new PurgeApplicationPhotos)->dailyAt('03:00')->timezone((string) c
 Schedule::job(new PurgeChatImages)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new PurgeIdImages)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::command('webhooks:prune')->dailyAt('04:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
+
+if (config('bayanihan.ops.backups.enabled')) {
+    Schedule::command('backup:clean')->dailyAt('01:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
+    Schedule::command('backup:run --only-db')->dailyAt('01:30')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
+    Schedule::command('backup:monitor')->dailyAt('09:00')->timezone((string) config('app.display_timezone'))->onOneServer();
+}
 Schedule::job(new PruneNotifications)->dailyAt('03:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new CheckSettlements)->dailyAt('07:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
 Schedule::job(new DetectFraud)->dailyAt('02:00')->timezone((string) config('app.display_timezone'))->withoutOverlapping()->onOneServer();
