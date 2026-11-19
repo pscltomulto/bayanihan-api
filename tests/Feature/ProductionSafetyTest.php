@@ -188,3 +188,29 @@ it('registers no fake checkout route in production', function () {
     expect($names)->toContain('api.v1.webhooks.store')
         ->and(array_filter($names, fn (string $name) => str_starts_with($name, 'fake-gateway.')))->toBe([]);
 });
+
+/*
+| Phase 10 plan task 4 (Q4): production refuses to boot with backups enabled
+| (a backup bucket set) and no archive password, so a backup is never written
+| unencrypted. The check reads config('backup.backup.password').
+*/
+
+it('refuses to boot in production with backups enabled and :dataset archive password', function (?string $password) {
+    PushFixtures::configure();
+    $this->app['env'] = 'production';
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.ops.backups.enabled' => true, 'backup.backup.password' => $password]);
+
+    expect(fn () => (new AppServiceProvider($this->app))->boot())
+        ->toThrow(RuntimeException::class, 'BACKUP_ARCHIVE_PASSWORD must be set in production when backups are enabled.');
+})->with(['an empty' => [''], 'no' => [null]]);
+
+it('boots in production with backups enabled and an archive password, or with backups disabled', function (bool $enabled, ?string $password) {
+    PushFixtures::configure();
+    $this->app['env'] = 'production';
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.ops.backups.enabled' => $enabled, 'backup.backup.password' => $password]);
+
+    expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
+})->with([
+    'enabled with a password' => [true, 'a-long-archive-password'],
+    'disabled without a password' => [false, null],
+]);
