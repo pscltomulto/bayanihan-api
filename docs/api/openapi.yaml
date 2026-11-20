@@ -5,7 +5,7 @@ info:
   version: 1.0.0
 servers:
   -
-    url: 'https://bayanihan-api.test'
+    url: 'https://api.example.test'
 tags:
   -
     name: Applications
@@ -2155,8 +2155,8 @@ paths:
                         - bio
                       skills: []
                       reverify_required: false
-                      can_post: true
-                      post_blocked_reason: null
+                      can_post: false
+                      post_blocked_reason: tier_too_low
                       verification: null
                       stats:
                         rating_avg: '0.0'
@@ -2233,11 +2233,10 @@ paths:
                             example: false
                           can_post:
                             type: boolean
-                            example: true
+                            example: false
                           post_blocked_reason:
                             type: string
-                            example: null
-                            nullable: true
+                            example: tier_too_low
                           verification:
                             type: string
                             example: null

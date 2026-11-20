@@ -268,6 +268,15 @@ it('explains auth, headers, errors, idempotency, paging, limits and route keys i
         ->toMatch('/ulid/i');
 });
 
+it('documents a neutral base URL unless SCRIBE_BASE_URL names one', function () {
+    expect(docsConfigWith(['SCRIBE_BASE_URL' => null])['base_url'])->toBe('https://api.example.test')
+        ->and(docsConfigWith(['SCRIBE_BASE_URL' => 'https://staging-api.example.ph'])['base_url'])->toBe('https://staging-api.example.ph');
+});
+
+it('publishes the neutral base URL, not a developer host, in :dataset', function (string $file) {
+    expect(str_replace('\\/', '/', docsFile($file)))->toContain('https://api.example.test')->not->toContain('bayanihan-api.test');
+})->with(['openapi.yaml', 'collection.json']);
+
 // --- /docs access ----------------------------------------------------------------------------
 
 it('turns the docs routes on for :dataset', function (string $env) {

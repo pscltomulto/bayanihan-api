@@ -3,7 +3,7 @@
 
 
 <aside>
-    <strong>Base URL</strong>: <code>https://bayanihan-api.test</code>
+    <strong>Base URL</strong>: <code>https://api.example.test</code>
 </aside>
 
     The JSON API behind the Bayanihan app: neighbours in Dumaguete post everyday tasks with a points reward held in escrow, verified locals apply, and the worker is paid in points (1 point = ₱1) once the poster confirms.

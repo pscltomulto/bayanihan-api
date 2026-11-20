@@ -73,7 +73,8 @@ return [
 
     // The base URL displayed in the docs.
     // If you're using `laravel` type, you can set this to a dynamic string, like '{{ config("app.tenant_url") }}' to get a dynamic base URL.
-    'base_url' => config('app.url'),
+    // The committed docs/api/ files carry it, so the default is a reserved .test host, never a developer's machine.
+    'base_url' => env('SCRIBE_BASE_URL', 'https://api.example.test'),
 
     // Routes to include in the docs
     'routes' => [
