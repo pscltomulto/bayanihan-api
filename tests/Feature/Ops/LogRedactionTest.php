@@ -120,3 +120,16 @@ it('writes the emergency log scrubbed when a channel cannot be built', function 
         ->not->toContain('9171234567')
         ->not->toContain('9181234567');
 });
+
+it('keeps the SQL with its placeholders in the message of a logged QueryException', function () {
+    $exception = new QueryException('mysql', 'insert into `users` (`phone`, `display_name`) values (?, ?)', ['+639171234567', 'Rosa Dumaguete'],
+        new PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '+639171234567' for key 'users.users_phone_unique'"));
+    $record = new LogRecord(new DateTimeImmutable, 'testing', Level::Error, $exception->getMessage(), ['exception' => $exception]);
+
+    $redacted = (new RedactSensitiveContext)($record);
+
+    expect($redacted->message)->toContain('insert into `users` (`phone`, `display_name`) values (?, ?)')
+        ->toContain('Duplicate entry')
+        ->not->toContain('9171234567')
+        ->not->toContain('Rosa Dumaguete');
+});

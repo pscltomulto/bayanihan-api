@@ -2,6 +2,7 @@
 
 namespace App\Support\Observability;
 
+use Illuminate\Database\QueryException;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 
@@ -14,8 +15,12 @@ class RedactSensitiveContext implements ProcessorInterface
 {
     public function __invoke(LogRecord $record): LogRecord
     {
+        $exception = $record->context['exception'] ?? null;
+
         return $record->with(
-            message: Scrubber::scrubString($record->message),
+            message: $exception instanceof QueryException && $record->message === $exception->getMessage()
+                ? Scrubber::scrubQueryException($exception)
+                : Scrubber::scrubString($record->message),
             context: Scrubber::scrubArray($record->context),
             extra: Scrubber::scrubArray($record->extra),
         );
