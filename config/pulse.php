@@ -48,7 +48,8 @@ return [
     |
     */
 
-    'enabled' => env('PULSE_ENABLED', true),
+    // Left empty in the env files, which must still mean on.
+    'enabled' => ! in_array(env('PULSE_ENABLED'), [false, '0'], true),
 
     /*
     |--------------------------------------------------------------------------

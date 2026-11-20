@@ -23,9 +23,9 @@ const OPS_ENV_KEYS = [
 ];
 
 /**
- * Load a config file as it reads with the given environment, then restore the environment.
+ * Load a config file as it reads with the given environment (null unsets a key), then restore the environment.
  *
- * @param  array<string, string>  $env
+ * @param  array<string, string|null>  $env
  * @return array<string, mixed>
  */
 function opsConfigWith(string $file, array $env): array
@@ -34,6 +34,14 @@ function opsConfigWith(string $file, array $env): array
 
     foreach ($env as $key => $value) {
         $saved[$key] = [$_ENV[$key] ?? null, $_SERVER[$key] ?? null, getenv($key)];
+
+        if ($value === null) {
+            unset($_ENV[$key], $_SERVER[$key]);
+            putenv($key);
+
+            continue;
+        }
+
         $_ENV[$key] = $value;
         $_SERVER[$key] = $value;
         putenv("{$key}={$value}");
@@ -89,6 +97,16 @@ it('turns backups on only when the backup bucket is set', function () {
     expect(data_get(opsConfigWith('bayanihan.php', ['BACKUP_DISK_BUCKET' => '']), 'ops.backups.enabled'))->toBeFalse()
         ->and(data_get(opsConfigWith('bayanihan.php', ['BACKUP_DISK_BUCKET' => 'bayanihan-backups-test']), 'ops.backups.enabled'))->toBeTrue();
 });
+
+it('records Pulse unless PULSE_ENABLED is false', function (?string $value, bool $enabled) {
+    expect(opsConfigWith('pulse.php', ['PULSE_ENABLED' => $value])['enabled'])->toBe($enabled);
+})->with([
+    'missing' => [null, true],
+    'empty' => ['', true],
+    'true' => ['true', true],
+    'false' => ['false', false],
+    '0' => ['0', false],
+]);
 
 it('names the maintenance connection in the ops config', function () {
     expect(config('bayanihan.ops.maintenance_connection'))->toBe('mysql_maintenance')
