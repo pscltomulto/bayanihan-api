@@ -53,9 +53,9 @@ Words: **ops pages** are the Horizon dashboard (`/horizon`) and the Pulse dashbo
 
 One list, `App\Support\Observability\SensitiveKeys`, used by Sentry, the log processor and Pulse. Keys are matched case-insensitively at any depth, and as query-string parameters and headers:
 
-`phone`, `legal_name`, `birth_date`, `code`, `otp`, `password`, `password_confirmation`, `current_password`, `token`, `access_token`, `fcm_token`, `authorization`, `cookie`, `x-xsrf-token`, `idempotency-key`, `account_number`, `account_name`, `id_image_path`, `selfie_path`, `image`, `photo`, `photos`, `lat`, `lng`, `latitude`, `longitude`, `exact_location`, `location`, `address_note`, `payload`, `two_factor_secret`, `two_factor_recovery_codes`, `recovery_code`.
+`phone`, `legal_name`, `birth_date`, `code`, `otp`, `password`, `password_confirmation`, `current_password`, `token`, `access_token`, `fcm_token`, `authorization`, `cookie`, `x-xsrf-token`, `idempotency-key`, `account_number`, `account_name`, `id_image_path`, `selfie_path`, `image`, `photo`, `photos`, `lat`, `lng`, `latitude`, `longitude`, `exact_location`, `location`, `address_note`, `payload`, `two_factor_secret`, `two_factor_recovery_codes`, `recovery_code`, `coordinates`, `point`; also any key holding `phone` or `token` (`phone_number`, `refresh_token`) and any key ending in `_lat` or `_lng`.
 
-Value patterns: PH mobile numbers (`(\+?63|0)9\d{9}`), `Bearer …` tokens, and the bindings of a `QueryException` message (the SQL is kept with `?` placeholders). Request bodies are never attached (`send_default_pii` false, `max_request_body_size` `never`).
+Value patterns: PH mobile numbers, spaced or dashed too (`0917 123 4567`, `+63-917-123-4567`), `POINT(…)` coordinates, `Bearer …` tokens, and the bindings of a `QueryException` message (the SQL is kept with `?` placeholders). Request bodies are never attached (`send_default_pii` false, `max_request_body_size` `never`).
 
 ## Rate limits (Q8, task 7)
 

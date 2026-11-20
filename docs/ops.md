@@ -10,7 +10,7 @@ The backup dump and `webhooks:prune` run as a second MySQL user, never the app's
 2. Print and apply its grants (re-run after every migration, like the app's):
    `php artisan db:grants --user=bayanihan_maint --host=10.0.0.% --role=maintenance | mysql -u root -p`
    It gets `SELECT, LOCK TABLES, SHOW VIEW` on the schema for the dump (which skips triggers), and on `payment_webhooks` only `DELETE` and `UPDATE (payload)`.
-3. Set `DB_MAINT_USERNAME` and `DB_MAINT_PASSWORD` in the server's `.env`.
+3. Set `DB_MAINT_USERNAME` and `DB_MAINT_PASSWORD` (or `DB_MAINT_URL`, still with `DB_MAINT_USERNAME`, which turns the work on) in the server's `.env`. Every `DB_MAINT_*` key goes on the scheduler host only, never on the web or queue servers: the scheduler runs the backup and `webhooks:prune`, and a compromised web server holding the account could delete `payment_webhooks` rows.
 
 ## Off-site backups
 
@@ -39,3 +39,11 @@ Nothing is scheduled, and `backup:run` refuses ("backups are not configured"), u
 5. Drop the scratch database and delete the unpacked files.
 
 Backups keep deleted personal data (purged ID images' rows, pruned webhook payloads) for up to 6 months; the privacy notice should say so (decision 0010, Q11).
+
+## PHP settings in production
+
+Set `zend.exception_ignore_args = On` in the production `php.ini` (CLI and FPM). With it off, every stack trace carries the arguments of each call (phone numbers, OTP codes, payout accounts) into logs, Sentry and the failed-job stores; the scrubbers catch the known patterns, this setting removes the rest.
+
+## Horizon writes
+
+Retrying, forgetting or deleting a failed job and changing monitored tags are owner-only and need a password confirmed in the last 15 minutes. Horizon's own screens don't ask for it: they answer with a bare 423. Open `/admin/user/confirm-password` and confirm the password first, then go back to `/horizon` and retry within 15 minutes.

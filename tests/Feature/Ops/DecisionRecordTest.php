@@ -49,3 +49,13 @@ it('records the retention periods and the settings that hold them', function () 
 it('records the queued job and notification encryption audit', function () {
     expect(decision0010())->toContain('ShouldBeEncrypted')->toContain('SendOtpCode')->toContain('NewSignIn');
 });
+
+it('documents where the maintenance credentials live, the php.ini trace setting and the Horizon step-up in docs/ops.md', function () {
+    $file = base_path('docs/ops.md');
+    expect(is_file($file))->toBeTrue('docs/ops.md is missing');
+
+    expect((string) file_get_contents($file))
+        ->toMatch('/DB_MAINT_\*.{0,200}scheduler host/is')
+        ->toContain('zend.exception_ignore_args = On')
+        ->toContain('/admin/user/confirm-password');
+});
