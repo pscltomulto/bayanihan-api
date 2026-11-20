@@ -18,6 +18,7 @@ use App\Enums\TaskStatus;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountClosed;
+use App\Exceptions\Domain\AccountReviewPending;
 use App\Exceptions\Domain\AccountSuspended;
 use App\Exceptions\Domain\CancelNeedsAgreement;
 use App\Exceptions\Domain\CancelRequestCooldown;
@@ -1068,6 +1069,10 @@ class TaskService
 
         if ($poster->tier === Tier::PhoneVerified) {
             throw new TierTooLow('Complete your profile before posting a task.');
+        }
+
+        if (($reason = $poster->postBlockedReason()) !== null) {
+            throw new AccountReviewPending($reason);
         }
     }
 

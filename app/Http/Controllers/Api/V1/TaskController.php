@@ -119,6 +119,7 @@ class TaskController extends Controller
      * @response 422 scenario="Missing Idempotency-Key" {"message": "Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores.", "code": "VALIDATION_FAILED", "errors": {"idempotency_key": ["Send an Idempotency-Key header of 8 to 64 letters, digits, dashes or underscores."]}}
      * @response 403 {"message": "Complete your profile before posting a task.", "code": "TIER_TOO_LOW", "errors": {}}
      * @response 409 {"message": "You already have 5 open tasks.", "code": "LIMIT_REACHED", "errors": {"limit": "max_open_tasks_per_user", "max": 5}}
+     * @response 409 scenario="Account review pending" {"message": "Your account is being reviewed. You can post again once the review is done.", "code": "ACCOUNT_REVIEW_PENDING", "errors": {"reason": "dormant_review"}}
      * @response 409 {"message": "Not enough points for this operation.", "code": "INSUFFICIENT_POINTS", "errors": {}}
      * @response 422 {"message": "Your account tier can offer up to 1,000 points.", "code": "POINTS_OVER_TIER_LIMIT", "errors": {"points": ["Your account tier can offer up to 1,000 points."], "max": 1000}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["description"]}}

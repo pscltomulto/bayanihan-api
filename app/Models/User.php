@@ -108,6 +108,21 @@ class User extends Authenticatable
     }
 
     /**
+     * Why a new post would be refused for a pending review (decision 0010, O8),
+     * or null. A tier-1 stamp has no ID to re-check, so it does not block.
+     *
+     * @return 'dormant_review'|'reverify_required'|null
+     */
+    public function postBlockedReason(): ?string
+    {
+        return match (true) {
+            $this->dormant_review_required_at !== null => 'dormant_review',
+            $this->reverify_required_at !== null && $this->tier === Tier::IdVerified => 'reverify_required',
+            default => null,
+        };
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

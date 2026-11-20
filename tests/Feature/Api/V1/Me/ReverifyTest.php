@@ -129,13 +129,13 @@ it('refuses a cash-out while stamped with 403 REVERIFY_REQUIRED', function () {
     expect($user->fresh()->reverify_required_at)->not->toBeNull();
 });
 
-it('leaves cash-ins and tasks working while stamped', function () {
+it('leaves cash-ins working while stamped, but pauses new posts until the ID is checked again (O8)', function () {
     [$user] = PF::tierTwoWithAccount(2000);
     idleFor($user, 90);
     reverifyPing($user);
 
     PF::cashIn($user, 500)->assertCreated();
-    T::post($user, T::payload())->assertCreated();
+    assertErrorShape(T::post($user, T::payload()), 409, 'ACCOUNT_REVIEW_PENDING');
 });
 
 it('accepts an ID submission from a stamped tier 2 user', function () {
