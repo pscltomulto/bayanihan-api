@@ -4,6 +4,7 @@ namespace App\Support\Observability;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\LazyCollection;
 use JsonSerializable;
 use Sentry\Breadcrumb;
 use Sentry\Event;
@@ -29,12 +30,7 @@ final class Scrubber
     public static function scrubArray(array $data): array
     {
         foreach ($data as $key => $value) {
-            $value = match (true) {
-                $value instanceof Throwable => self::describe($value),
-                $value instanceof Arrayable => $value->toArray(),
-                $value instanceof JsonSerializable => $value->jsonSerialize(),
-                default => $value,
-            };
+            $value = $value instanceof Throwable ? self::describe($value) : self::toPlain($value);
 
             $data[$key] = match (true) {
                 is_string($key) && SensitiveKeys::matches($key) => self::REDACTED,
@@ -45,6 +41,26 @@ final class Scrubber
         }
 
         return $data;
+    }
+
+    /**
+     * Logging must never drain a lazy source or fail because an accessor throws.
+     */
+    private static function toPlain(mixed $value): mixed
+    {
+        if ($value instanceof LazyCollection) {
+            return '['.$value::class.']';
+        }
+
+        try {
+            return match (true) {
+                $value instanceof Arrayable => $value->toArray(),
+                $value instanceof JsonSerializable => $value->jsonSerialize(),
+                default => $value,
+            };
+        } catch (Throwable) {
+            return '['.$value::class.']';
+        }
     }
 
     public static function scrubString(string $value): string
@@ -85,15 +101,21 @@ final class Scrubber
      */
     public static function describe(Throwable $exception): string
     {
-        return sprintf(
-            "[object] (%s(code: %s): %s at %s:%d)\n[stacktrace]\n%s",
-            $exception::class,
-            $exception->getCode(),
-            self::scrubThrowable($exception),
-            $exception->getFile(),
-            $exception->getLine(),
-            self::scrubString($exception->getTraceAsString()),
-        );
+        $parts = [];
+
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            $parts[] = sprintf(
+                "[object] (%s(code: %s): %s at %s:%d)\n[stacktrace]\n%s",
+                $current::class,
+                $current->getCode(),
+                self::scrubThrowable($current),
+                $current->getFile(),
+                $current->getLine(),
+                self::scrubString($current->getTraceAsString()),
+            );
+        }
+
+        return implode("\n\n[previous exception] ", $parts);
     }
 
     public static function beforeSend(Event $event, ?EventHint $hint): Event

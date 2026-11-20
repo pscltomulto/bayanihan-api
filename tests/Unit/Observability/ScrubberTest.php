@@ -4,6 +4,7 @@ use App\Support\Observability\Scrubber;
 use App\Support\Observability\SensitiveKeys;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\LazyCollection;
 
 /*
 | Phase 10 plan task 6 (Q7): one scrub list for Sentry, logs and Pulse.
@@ -185,6 +186,38 @@ it('scrubs an Arrayable or JsonSerializable value as the array it turns into', f
         'user' => ['phone' => Scrubber::REDACTED, 'status' => 'verified', 'note' => 'call '.Scrubber::REDACTED],
         'deep' => ['wallet' => ['legal_name' => Scrubber::REDACTED, 'points' => 500]],
     ]);
+});
+
+it('keeps every previous exception in the scrubbed text, each one scrubbed', function () {
+    $root = new RuntimeException('Gateway refused 09171234567');
+    $text = Scrubber::describe(new LogicException('Cash-out failed', 0, $root));
+
+    expect($text)->toContain('LogicException')->toContain('Cash-out failed')
+        ->toContain('[previous exception]')->toContain('RuntimeException')->toContain('Gateway refused')
+        ->not->toContain('9171234567');
+});
+
+it('leaves a LazyCollection unread and names it instead', function () {
+    $read = false;
+    $lazy = LazyCollection::make(function () use (&$read) {
+        $read = true;
+        yield 'phone' => '09171234567';
+    });
+
+    expect(Scrubber::scrubArray(['rows' => $lazy]))->toBe(['rows' => '['.LazyCollection::class.']'])
+        ->and($read)->toBeFalse();
+});
+
+it('names an Arrayable whose toArray throws instead of losing the log line', function () {
+    $broken = new class implements Arrayable
+    {
+        public function toArray(): array
+        {
+            throw new RuntimeException('lazy load refused');
+        }
+    };
+
+    expect(Scrubber::scrubArray(['model' => $broken, 'kept' => 'yes']))->toBe(['model' => '['.$broken::class.']', 'kept' => 'yes']);
 });
 
 it('matches any key holding phone or token and any key ending in _lat or _lng: :dataset', function (string $key) {
