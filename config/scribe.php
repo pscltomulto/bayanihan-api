@@ -195,8 +195,9 @@ return [
     'postman' => [
         'enabled' => true,
 
+        // A fixed id keeps docs:publish deterministic and lets a re-import replace the collection in Postman.
         'overrides' => [
-            // 'info.version' => '2.0.0',
+            'info._postman_id' => '455bde89-3795-4ec2-9c8b-d5797c4d5399',
         ],
     ],
 

@@ -7,6 +7,10 @@ use App\Models\User;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
+use Knuckles\Camel\Camel;
+use Knuckles\Scribe\Tools\DocumentationConfig;
+use Knuckles\Scribe\Tools\PathConfig;
+use Knuckles\Scribe\Writing\Writer;
 use Symfony\Component\Yaml\Yaml;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\TrustFixtures as R;
@@ -276,6 +280,18 @@ it('documents a neutral base URL unless SCRIBE_BASE_URL names one', function () 
 it('publishes the neutral base URL, not a developer host, in :dataset', function (string $file) {
     expect(str_replace('\\/', '/', docsFile($file)))->toContain('https://api.example.test')->not->toContain('bayanihan-api.test');
 })->with(['openapi.yaml', 'collection.json']);
+
+it('generates the same Postman collection on every run', function () {
+    $writer = new Writer(new DocumentationConfig(config('scribe')), new PathConfig('scribe'));
+    $groups = Camel::prepareGroupedEndpointsForOutput(Camel::loadEndpointsIntoGroups(base_path('.scribe/endpoints')));
+
+    expect($writer->generatePostmanCollection($groups))->toBe($writer->generatePostmanCollection($groups));
+});
+
+it('publishes the pinned Postman collection id', function () {
+    expect(json_decode(docsFile('collection.json'), true)['info']['_postman_id'] ?? null)
+        ->toBe(config('scribe.postman.overrides')['info._postman_id'] ?? 'unpinned');
+});
 
 // --- /docs access ----------------------------------------------------------------------------
 
