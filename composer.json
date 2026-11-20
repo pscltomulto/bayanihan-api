@@ -19,6 +19,7 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
         "matanyadaev/laravel-eloquent-spatial": "^4.8",
+        "sentry/sentry-laravel": "^4.30",
         "spatie/laravel-backup": "^10.3"
     },
     "require-dev": {

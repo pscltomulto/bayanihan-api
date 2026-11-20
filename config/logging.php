@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\Observability\PushChannelProcessors;
+use App\Support\Observability\RedactSensitiveContext;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -63,6 +65,8 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':single'],
         ],
 
         'daily' => [
@@ -71,6 +75,8 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':daily'],
         ],
 
         'monthly' => [
@@ -79,6 +85,8 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => 3,
             'replace_placeholders' => true,
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':monthly'],
         ],
 
         'slack' => [
@@ -88,6 +96,8 @@ return [
             'emoji' => env('LOG_SLACK_EMOJI', ':boom:'),
             'level' => env('LOG_LEVEL', 'critical'),
             'replace_placeholders' => true,
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':slack'],
         ],
 
         'papertrail' => [
@@ -99,7 +109,7 @@ return [
                 'port' => env('PAPERTRAIL_PORT'),
                 'connectionString' => 'tls://'.env('PAPERTRAIL_URL').':'.env('PAPERTRAIL_PORT'),
             ],
-            'processors' => [PsrLogMessageProcessor::class],
+            'processors' => [PsrLogMessageProcessor::class, RedactSensitiveContext::class],
         ],
 
         'stderr' => [
@@ -110,7 +120,7 @@ return [
                 'stream' => 'php://stderr',
             ],
             'formatter' => env('LOG_STDERR_FORMATTER'),
-            'processors' => [PsrLogMessageProcessor::class],
+            'processors' => [PsrLogMessageProcessor::class, RedactSensitiveContext::class],
         ],
 
         'syslog' => [
@@ -118,17 +128,35 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'facility' => env('LOG_SYSLOG_FACILITY', LOG_USER),
             'replace_placeholders' => true,
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':syslog'],
         ],
 
         'errorlog' => [
             'driver' => 'errorlog',
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':errorlog'],
         ],
 
         'null' => [
             'driver' => 'monolog',
             'handler' => NullHandler::class,
+            'processors' => [RedactSensitiveContext::class],
+        ],
+
+        'sentry' => [
+            'driver' => 'sentry',
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':sentry'],
+        ],
+
+        'sentry_logs' => [
+            'driver' => 'sentry_logs',
+            'level' => env('SENTRY_LOGS_LEVEL', env('LOG_LEVEL', 'debug')),
+            'processors' => [RedactSensitiveContext::class],
+            'tap' => [PushChannelProcessors::class.':sentry_logs'],
         ],
 
         'emergency' => [

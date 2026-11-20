@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Support\Observability;
+
+use Illuminate\Database\QueryException;
+use Sentry\Breadcrumb;
+use Sentry\Event;
+use Sentry\EventHint;
+use Sentry\UserDataBag;
+use Throwable;
+
+/**
+ * Replaces personal data with [redacted] before it leaves the process
+ * (decision 0010, Q7). The before_* methods are Sentry's hooks, static so the
+ * config stays cacheable.
+ */
+final class Scrubber
+{
+    public const REDACTED = '[redacted]';
+
+    private const PH_MOBILE = '/(?<!\d)(\+?63|0)9\d{9}(?!\d)/';
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    public static function scrubArray(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            $data[$key] = match (true) {
+                is_string($key) && SensitiveKeys::matches($key) => self::REDACTED,
+                is_array($value) => self::scrubArray($value),
+                is_string($value) => self::scrubString($value),
+                default => $value,
+            };
+        }
+
+        return $data;
+    }
+
+    public static function scrubString(string $value): string
+    {
+        $keys = implode('|', array_map(fn (string $key) => preg_quote($key, '/'), SensitiveKeys::KEYS));
+
+        return (string) preg_replace(
+            [
+                '/(\(Connection: [^)]*?, SQL: ).*\)\s*$/s',
+                "/(Duplicate entry ')(.*?)(' for key)/s",
+                '/\b(Bearer\s+)[^\s"\',;]+/i',
+                '/(^|[?&;\s])('.$keys.')=[^&#\s]*/i',
+                self::PH_MOBILE,
+            ],
+            ['$1'.self::REDACTED.')', '$1'.self::REDACTED.'$3', '$1'.self::REDACTED, '$1$2='.self::REDACTED, self::REDACTED],
+            $value,
+        );
+    }
+
+    /**
+     * The driver's message with values masked, then the SQL with its ? placeholders.
+     */
+    public static function scrubQueryException(QueryException $exception): string
+    {
+        $driver = $exception->getPrevious()?->getMessage() ?? '';
+
+        return self::scrubString($driver).' (Connection: '.$exception->getConnectionName().', SQL: '.$exception->getSql().')';
+    }
+
+    public static function scrubThrowable(Throwable $exception): string
+    {
+        return $exception instanceof QueryException ? self::scrubQueryException($exception) : self::scrubString($exception->getMessage());
+    }
+
+    public static function beforeSend(Event $event, ?EventHint $hint): Event
+    {
+        $message = $event->getMessage();
+
+        if ($message !== null) {
+            $event->setMessage(self::scrubString($message), self::scrubArray($event->getMessageParams()), $event->getMessageFormatted() === null ? null : self::scrubString($event->getMessageFormatted()));
+        }
+
+        $thrown = [];
+
+        for ($exception = $hint?->exception; $exception !== null; $exception = $exception->getPrevious()) {
+            $thrown[$exception->getMessage()] = self::scrubThrowable($exception);
+        }
+
+        foreach ($event->getExceptions() as $bag) {
+            $bag->setValue($thrown[$bag->getValue()] ?? self::scrubString($bag->getValue()));
+        }
+
+        $request = $event->getRequest();
+        unset($request['data'], $request['cookies']);
+        $event->setRequest(self::scrubArray($request));
+        $event->setExtra(self::scrubArray($event->getExtra()));
+        $event->setTags(array_map('strval', self::scrubArray($event->getTags())));
+
+        foreach ($event->getContexts() as $name => $context) {
+            $event->setContext($name, self::scrubArray($context));
+        }
+
+        $user = $event->getUser();
+
+        if ($user !== null) {
+            $event->setUser(UserDataBag::createFromArray(array_filter(['id' => $user->getId()]) + self::scrubArray($user->getMetadata())));
+        }
+
+        $event->setBreadcrumb(array_map(self::beforeBreadcrumb(...), $event->getBreadcrumbs()));
+
+        return $event;
+    }
+
+    public static function beforeSendTransaction(Event $event, ?EventHint $hint): Event
+    {
+        return self::beforeSend($event, $hint);
+    }
+
+    public static function beforeBreadcrumb(Breadcrumb $breadcrumb): Breadcrumb
+    {
+        $metadata = $breadcrumb->getMetadata();
+        unset($metadata['bindings']);
+        $message = $breadcrumb->getMessage();
+
+        return new Breadcrumb(
+            $breadcrumb->getLevel(),
+            $breadcrumb->getType(),
+            $breadcrumb->getCategory(),
+            $message === null ? null : self::scrubString($message),
+            self::scrubArray($metadata),
+            $breadcrumb->getTimestamp(),
+        );
+    }
+}

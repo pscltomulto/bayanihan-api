@@ -7,6 +7,7 @@ use App\Notifications\Channels\FcmChannel;
 use App\Services\Push\Pushable;
 use App\Services\Push\PushMessage;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
@@ -14,7 +15,7 @@ use Illuminate\Notifications\Notification;
  * Tells an existing user their account was just signed in, so a recycled SIM
  * taking over the number gets noticed (decision 0003, A).
  */
-class NewSignIn extends Notification implements Pushable, ShouldQueue
+class NewSignIn extends Notification implements Pushable, ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

@@ -44,7 +44,7 @@ it('lists the redaction processor on every channel that is not a stack', functio
 
     foreach ($channels as $name => $channel) {
         $processors = collect($channel['processors'] ?? [])->map(fn (mixed $processor) => is_array($processor) ? ($processor['processor'] ?? null) : $processor);
-        expect($processors->all())->toContain(RedactSensitiveContext::class, "logging.channels.{$name}");
+        expect(in_array(RedactSensitiveContext::class, $processors->all(), true))->toBeTrue("logging.channels.{$name} does not list the redaction processor");
     }
 });
 

@@ -44,8 +44,10 @@ use App\Services\Push\FcmPushSender;
 use App\Services\Push\LogPushSender;
 use App\Services\Push\PushSender;
 use App\Services\WalletService;
+use App\Support\Observability\IdentifySentryUser;
 use App\Support\Observability\PulseUsers;
 use App\Support\Settings;
+use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -54,6 +56,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
@@ -63,6 +66,7 @@ use Laravel\Pulse\Contracts\ResolvesUsers;
 use Laravel\Pulse\Entry;
 use Laravel\Pulse\Facades\Pulse;
 use Laravel\Pulse\Value;
+use Laravel\Sanctum\Events\TokenAuthenticated;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use LogicException;
@@ -217,6 +221,11 @@ class AppServiceProvider extends ServiceProvider
             $this->guardProductionHosts();
             $this->guardProductionPayments();
             $this->guardProductionBackups();
+
+            if (! filled(config('sentry.dsn'))) {
+                Log::warning('SENTRY_LARAVEL_DSN is not set: errors are written to the logs only.');
+            }
+
             // TLS ends at the proxy, so the request scheme can read http; links must still be https.
             URL::forceScheme('https');
         }
@@ -300,6 +309,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Long-lived queue workers re-check the settings version stamp once per job.
         Event::listen(JobProcessing::class, fn () => Settings::revalidate());
+
+        Event::listen([Authenticated::class, TokenAuthenticated::class], IdentifySentryUser::class);
 
         // Every geometry column is POINT SRID 4326; a Point built without an SRID gets it too.
         EloquentSpatial::setDefaultSrid(Srid::WGS84);
