@@ -2,8 +2,8 @@
 
 namespace App\Support\Observability;
 
-use Illuminate\Log\LogManager;
 use Illuminate\Log\Logger;
+use Illuminate\Log\LogManager;
 use Monolog\Logger as Monolog;
 
 /**
