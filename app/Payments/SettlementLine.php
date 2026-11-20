@@ -36,7 +36,7 @@ final readonly class SettlementLine
             'gross_centavos' => $this->grossCentavos,
             'fee_centavos' => $this->feeCentavos,
             'net_centavos' => $this->netCentavos,
-            'settled_at' => $this->settledAt->toIso8601String(),
+            'settled_at' => $this->settledAt->toIso8601ZuluString('microsecond'),
         ];
     }
 
@@ -45,6 +45,6 @@ final readonly class SettlementLine
      */
     public static function fromArray(array $line): self
     {
-        return new self($line['ref'], $line['kind'], $line['gross_centavos'], $line['fee_centavos'], $line['net_centavos'], CarbonImmutable::parse($line['settled_at']));
+        return new self($line['ref'], $line['kind'], $line['gross_centavos'], $line['fee_centavos'], $line['net_centavos'], CarbonImmutable::parse($line['settled_at'])->utc());
     }
 }
