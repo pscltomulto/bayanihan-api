@@ -7,7 +7,6 @@ use App\Http\Requests\Api\V1\WalletHistoryRequest;
 use App\Http\Resources\V1\WalletHistoryResource;
 use App\Http\Resources\V1\WalletResource;
 use App\Models\User;
-use App\Models\Wallet;
 use App\Queries\WalletHistoryQuery;
 use App\Services\CashInEligibility;
 use App\Services\CashOutEligibility;
@@ -39,7 +38,7 @@ class WalletController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $wallet = Wallet::query()->findOrFail($user->id);
+        $wallet = $user->wallet()->firstOrFail();
 
         return new WalletResource($wallet, $cashIn->summary($user), $cashOut->summary($user, $wallet));
     }

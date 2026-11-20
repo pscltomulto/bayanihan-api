@@ -169,6 +169,42 @@ Also `Device` (`fcm_token`) and `AdminUser` (password, remember token, 2FA secre
 
 Finding outside the runtime: the Scribe examples used a real-looking mobile number and five-decimal pins; task 9 replaced them and `ApiDocsTest` scans the published files.
 
+## Money audit (task 11)
+
+The `/audit-money` command named in BUILD_PLAN does not exist (D1). This checklist, `tests/Feature/Audit/MoneySourceScanTest.php` (source scans and an `arch()` rule), `PolicyMatrixTest` (hand-written who-may-do-what table) and `LifecycleLedgerPropertyTest` (random lifecycles, then `ledger:check` balanced and every group summing to zero) replace it. Golden rules checked: 1–6 and 8–11 (rule 7 is the privacy audit above).
+
+How the rules are met, once, in `WalletService::post()`: one `DB::transaction()` (3 attempts); the record row (task, dispute, cash-in or cash-out) is locked first with `lockForUpdate`, then every wallet in the group in ascending `user_id` (the lock order of 0009), then the replay check by idempotency key; each leg's `idempotency_key` is `{key}:{n}` under a unique index, and a duplicate-key race resolves to the group already written. Groups sum to zero except the boundary legs (`cash_in` credits and the net of a paid cash-out), which `LedgerAuditor` takes out before checking. Each wallet row is written once per group with `version + 1`; ledger rows are only inserted.
+
+| Service | Money / status methods | Transaction + `lockForUpdate` | Lock order | Idempotency | Zero-sum | `version` bump | `admin_logs` in the same transaction | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| `WalletService` | `lockForTask`, `releaseToWorker`, `refundPoster`, `splitDispute`, `creditCashIn`, `debitCashOut`, `completeCashOut`, `reverseCashOut`, `adjust`, `setCashOutFrozen` | yes, every one via `post()` (freeze: its own transaction on the wallet) | record, then wallets ascending | `lock:task:{id}`, `settle:task:{id}`, `cashin:{id}`, `cashout:{id}:request`, `settle:cashout:{id}`, `adjust:{key}` (the staff request's idempotency key) | yes (boundary legs excepted) | wallet `version` on every write | `adjust` and the freeze are called by staff services that log in the same transaction | OK |
+| `TaskService` | create, cancel, start, proof, confirm, auto-release, expiry, cancel requests, settle dispute | yes, poster row then task row | user, task, wallets | `create_key` per poster; money keys above | via `WalletService` | `guardedUpdate`: `UPDATE … WHERE status = ? AND version = ?`, else `InvalidTransition` (409) | console removal logs inside its transaction | OK |
+| `ApplicationService` | apply, withdraw, shortlist, accept, close | yes, task row locked (accept: poster row first) | poster, task, application | unique `(task_id, worker_id)` on applications | no money | accept bumps `version` with the same guarded update | — | OK |
+| `DisputeService` | `open`, `resolve` | yes | task, dispute, wallets | settles under `settle:task:{id}`, shared with release and refund, so only one settlement can exist | via `WalletService` | through `TaskService::guardedUpdate` / `settleDispute` | `resolve` writes `dispute_resolve` inside | OK |
+| `CashInService` | create | yes | user, then cash-in | `Idempotency-Key` header per user | credit only from a verified webhook (rule 9) | — | — | OK |
+| `CashOutService` | request, process, complete, refund, hold checks | yes | user, cash-out, wallets | `Idempotency-Key` per user; `PaymentGateway::sendPayout` takes an idempotency key | via `WalletService` | — | — | OK |
+| `PaymentWebhookService` | `receive`, `process` | stored in `payment_webhooks` first, then processed under a row lock | webhook, then cash-in / cash-out | unique `(provider, event_id)`; a replay is a no-op | via `WalletService` | — | — | OK |
+| `PayoutAdminService` | retry, refund, release, reprocess events | yes | cash-out, wallets | the cash-out's settle key | via `WalletService` | — | yes, each action | OK |
+| `AdjustmentService` | request, approve, reject, expire | yes | request row, wallets | the request's `idempotency_key` | user leg and platform counter-leg | — | yes, each action | OK |
+| `FraudService` | flag, clear, act, freeze / unfreeze | yes | flag, wallet | `open_key` unique while a flag is open | no points move | — | yes, each action | OK |
+
+Other rules: points are integers and the fee is `max(intdiv(points * rate, 100), min)` from the `fees` setting (rule 5; the float scan covers every money path); points, fees, status, tier and distance are always derived on the server (rule 8); every console action goes through these services (rule 10); payments run only on `FakeGateway` behind the `PaymentGateway` interface (rule 11).
+
+Finding: three controllers read money tables directly (`Api\V1\WalletController` loaded the `Wallet` model, `Admin\LedgerController` and `Admin\TaskController` queried `LedgerEntry`). Reads only, no golden-rule breach, but they moved to `App\Queries\Admin\LedgerGroupsQuery` and `App\Queries\Admin\TaskLedgerQuery` (the wallet through the user's relation) so the `arch()` rule can forbid both models in every controller.
+
+### Policies
+
+| Policy | Methods | Who may | Verdict |
+|---|---|---|---|
+| `TaskPolicy` | view, viewExactLocation, cancel, addPhoto, apply, viewApplications, closeApplications, withdraw, chat, start, submitProof, confirm, rate, dispute, cancelRequest | open clean tasks are visible to all; otherwise poster and accepted worker, others get 404; the pin to the poster and the accepted worker until `hidden_at`; poster-only and worker-only actions are 403 for the other party | OK |
+| `ApplicationPolicy` | view, withdraw, shortlist, accept, message | the applicant and the task's poster; strangers 404 | OK |
+| `DisputePolicy` | view, statement, evidence | the two parties; strangers 404 | OK |
+| `CashInPolicy` | view | the owner; others 404 | OK |
+| `CashOutPolicy` | view | the owner; others 404 | OK |
+| `PayoutAccountPolicy` | update, delete | the owner; others 404 | OK |
+
+Suspended and closed accounts never gain access at the policy layer (they read as strangers); middleware and services stop them. Console abilities are the `AdminRole::can` matrix, with `ops.view` (owner, admin) and `ops.manage` (owner) added in 10a.
+
 ## Doc updates (task 12)
 
 spec §5 (ID image purge, O8), spec §8 (monitoring, backups, ops pages), database.md (`payment_webhooks` retention and the stub payload, `verifications` purge, `pulse_*` tables, maintenance grants), `docs/ops.md` (backup runbook and restore drill), BUILD_PLAN "As built, 10a / 10b".

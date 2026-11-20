@@ -11,11 +11,11 @@ use App\Http\Resources\Admin\TaskLocationResource;
 use App\Models\AdminUser;
 use App\Models\Application;
 use App\Models\Dispute;
-use App\Models\LedgerEntry;
 use App\Models\Report;
 use App\Models\Task;
 use App\Models\TaskPhoto;
 use App\Models\User;
+use App\Queries\Admin\TaskLedgerQuery;
 use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
 use App\Services\TaskService;
@@ -81,7 +81,7 @@ class TaskController extends Controller
         }
 
         if ($gate->allows($staff, AdminAbility::MoneyView)) {
-            $props['ledger'] = $this->ledger($model);
+            $props['ledger'] = (new TaskLedgerQuery)->groups($model);
         }
 
         return Inertia::render('Admin/Tasks/Show', $props);
@@ -215,45 +215,5 @@ class TaskController extends Controller
             ])
             ->values()
             ->all();
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function ledger(Task $task): array
-    {
-        $entries = LedgerEntry::query()
-            ->whereIn('group_ulid', LedgerEntry::query()->select('group_ulid')->where('task_id', $task->id))
-            ->orderBy('id')
-            ->get();
-        $users = User::withTrashed()->whereKey($entries->pluck('wallet_user_id')->unique())->get(['id', 'ulid', 'display_name', 'phone'])->keyBy('id');
-        $platformPhone = config('bayanihan.platform_user_phone');
-
-        return $entries->groupBy('group_ulid')->map(function ($legs, string $group) use ($users, $platformPhone, $task) {
-            /** @var LedgerEntry $first */
-            $first = $legs->first();
-
-            return [
-                'group_ulid' => $group,
-                'type' => $first->type->value,
-                'created_at' => $first->created_at->toIso8601ZuluString(),
-                'legs' => $legs->map(function (LedgerEntry $leg) use ($users, $platformPhone, $task) {
-                    $user = $users->get($leg->wallet_user_id);
-
-                    return [
-                        'party' => match (true) {
-                            $user?->phone === $platformPhone => 'platform',
-                            $leg->wallet_user_id === $task->poster_id => 'poster',
-                            $leg->wallet_user_id === $task->worker_id => 'worker',
-                            default => 'other',
-                        },
-                        'user' => $user === null || $user->phone === $platformPhone ? null : ['ulid' => $user->ulid, 'display_name' => $user->display_name],
-                        'type' => $leg->type->value,
-                        'bucket' => $leg->bucket->value,
-                        'amount' => $leg->amount,
-                    ];
-                })->values()->all(),
-            ];
-        })->values()->all();
     }
 }
