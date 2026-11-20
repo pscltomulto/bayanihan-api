@@ -2,6 +2,7 @@
 
 use App\Support\Observability\Scrubber;
 use App\Support\Observability\SensitiveKeys;
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\QueryException;
 
 /*
@@ -149,4 +150,38 @@ it('drops the bindings from a QueryException message given as a string', functio
     expect($message)->toContain('Connection: mysql')
         ->not->toContain('9171234567')
         ->not->toContain('Rosa');
+});
+
+it('turns a Throwable at any depth into its scrubbed text', function () {
+    $scrubbed = Scrubber::scrubArray([
+        'error' => new RuntimeException('SMS to 09171234567 failed'),
+        'job' => ['attempts' => 3, 'last' => ['cause' => new LogicException('Payout to +639181234567 refused')]],
+    ]);
+
+    expect($scrubbed['error'])->toBeString()->toContain('RuntimeException')->toContain('SMS to')
+        ->and($scrubbed['job']['last']['cause'])->toBeString()->toContain('LogicException')->toContain('refused')
+        ->and($scrubbed['job']['attempts'])->toBe(3)
+        ->and((string) json_encode($scrubbed))->not->toContain('9171234567')->not->toContain('9181234567');
+});
+
+it('scrubs an Arrayable or JsonSerializable value as the array it turns into', function () {
+    $arrayable = new class implements Arrayable
+    {
+        public function toArray(): array
+        {
+            return ['phone' => '09171234567', 'status' => 'verified', 'note' => 'call 09181234567'];
+        }
+    };
+    $json = new class implements JsonSerializable
+    {
+        public function jsonSerialize(): array
+        {
+            return ['legal_name' => 'Rosa Maria Dumaguete', 'points' => 500];
+        }
+    };
+
+    expect(Scrubber::scrubArray(['user' => $arrayable, 'deep' => ['wallet' => $json]]))->toBe([
+        'user' => ['phone' => Scrubber::REDACTED, 'status' => 'verified', 'note' => 'call '.Scrubber::REDACTED],
+        'deep' => ['wallet' => ['legal_name' => Scrubber::REDACTED, 'points' => 500]],
+    ]);
 });

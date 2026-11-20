@@ -46,6 +46,7 @@ use App\Services\Push\PushSender;
 use App\Services\WalletService;
 use App\Support\Observability\IdentifySentryUser;
 use App\Support\Observability\PulseUsers;
+use App\Support\Observability\RedactingLogManager;
 use App\Support\Observability\ScrubbedFailedJobProvider;
 use App\Support\Observability\ScrubbedJobRepository;
 use App\Support\Settings;
@@ -55,6 +56,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Log\LogManager;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Failed\DatabaseUuidFailedJobProvider;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
@@ -92,6 +94,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(PaymentGatewayManager::class);
         $this->app->bind(BackupCommand::class, BackupRunCommand::class);
         $this->app->singleton(ResolvesUsers::class, PulseUsers::class);
+        $this->app->extend('log', fn (LogManager $manager) => RedactingLogManager::from($manager));
+        Log::clearResolvedInstance('log');
         $this->app->singleton(JobRepository::class, ScrubbedJobRepository::class);
         $this->app->extend('queue.failer', fn (FailedJobProviderInterface $failer) => $failer instanceof DatabaseUuidFailedJobProvider
             ? new ScrubbedFailedJobProvider($this->app['db'], config('queue.failed.database'), config('queue.failed.table'))

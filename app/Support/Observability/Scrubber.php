@@ -2,7 +2,9 @@
 
 namespace App\Support\Observability;
 
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\QueryException;
+use JsonSerializable;
 use Sentry\Breadcrumb;
 use Sentry\Event;
 use Sentry\EventHint;
@@ -27,6 +29,13 @@ final class Scrubber
     public static function scrubArray(array $data): array
     {
         foreach ($data as $key => $value) {
+            $value = match (true) {
+                $value instanceof Throwable => self::describe($value),
+                $value instanceof Arrayable => $value->toArray(),
+                $value instanceof JsonSerializable => $value->jsonSerialize(),
+                default => $value,
+            };
+
             $data[$key] = match (true) {
                 is_string($key) && SensitiveKeys::matches($key) => self::REDACTED,
                 is_array($value) => self::scrubArray($value),

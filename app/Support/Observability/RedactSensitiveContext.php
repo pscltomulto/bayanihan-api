@@ -4,7 +4,6 @@ namespace App\Support\Observability;
 
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
-use Throwable;
 
 /**
  * Scrubs every log line before a handler writes it (decision 0010, Q7). An
@@ -15,11 +14,9 @@ class RedactSensitiveContext implements ProcessorInterface
 {
     public function __invoke(LogRecord $record): LogRecord
     {
-        $context = array_map(fn (mixed $value) => $value instanceof Throwable ? Scrubber::describe($value) : $value, $record->context);
-
         return $record->with(
             message: Scrubber::scrubString($record->message),
-            context: Scrubber::scrubArray($context),
+            context: Scrubber::scrubArray($record->context),
             extra: Scrubber::scrubArray($record->extra),
         );
     }

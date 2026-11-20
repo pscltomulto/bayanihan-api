@@ -97,3 +97,26 @@ it('scrubs the extra array too', function () {
         ->and($redacted->extra['url'])->not->toContain('9171234567')->toContain('page=2')
         ->and($redacted->context)->toBe(['ok' => true]);
 });
+
+it('writes the emergency log scrubbed when a channel cannot be built', function () {
+    $path = storage_path('framework/testing/log-redaction-'.getmypid().'-emergency.log');
+    @unlink($path);
+    config([
+        'logging.channels.emergency.path' => $path,
+        'logging.channels.broken' => ['driver' => 'custom', 'via' => 'App\\Logging\\DoesNotExist'],
+    ]);
+    Log::forgetChannel('broken');
+
+    try {
+        Log::channel('broken')->warning('OTP for 09171234567 failed', ['phone' => '09171234567', 'nested' => ['error' => new RuntimeException('to +639181234567')]]);
+        $logged = (string) file_get_contents($path);
+    } finally {
+        @unlink($path);
+        Log::forgetChannel('broken');
+    }
+
+    expect($logged)->toContain('OTP for')
+        ->toContain('[redacted]')
+        ->not->toContain('9171234567')
+        ->not->toContain('9181234567');
+});
