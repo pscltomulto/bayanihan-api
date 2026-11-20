@@ -15,25 +15,12 @@ class RedactSensitiveContext implements ProcessorInterface
 {
     public function __invoke(LogRecord $record): LogRecord
     {
-        $context = array_map(fn (mixed $value) => $value instanceof Throwable ? $this->describe($value) : $value, $record->context);
+        $context = array_map(fn (mixed $value) => $value instanceof Throwable ? Scrubber::describe($value) : $value, $record->context);
 
         return $record->with(
             message: Scrubber::scrubString($record->message),
             context: Scrubber::scrubArray($context),
             extra: Scrubber::scrubArray($record->extra),
-        );
-    }
-
-    private function describe(Throwable $exception): string
-    {
-        return sprintf(
-            "[object] (%s(code: %s): %s at %s:%d)\n[stacktrace]\n%s",
-            $exception::class,
-            $exception->getCode(),
-            Scrubber::scrubThrowable($exception),
-            $exception->getFile(),
-            $exception->getLine(),
-            Scrubber::scrubString($exception->getTraceAsString()),
         );
     }
 }

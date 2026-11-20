@@ -46,6 +46,8 @@ use App\Services\Push\PushSender;
 use App\Services\WalletService;
 use App\Support\Observability\IdentifySentryUser;
 use App\Support\Observability\PulseUsers;
+use App\Support\Observability\ScrubbedFailedJobProvider;
+use App\Support\Observability\ScrubbedJobRepository;
 use App\Support\Settings;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -54,6 +56,8 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Failed\DatabaseUuidFailedJobProvider;
+use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -62,6 +66,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use Laravel\Horizon\Contracts\JobRepository;
 use Laravel\Pulse\Contracts\ResolvesUsers;
 use Laravel\Pulse\Entry;
 use Laravel\Pulse\Facades\Pulse;
@@ -87,6 +92,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(PaymentGatewayManager::class);
         $this->app->bind(BackupCommand::class, BackupRunCommand::class);
         $this->app->singleton(ResolvesUsers::class, PulseUsers::class);
+        $this->app->singleton(JobRepository::class, ScrubbedJobRepository::class);
+        $this->app->extend('queue.failer', fn (FailedJobProviderInterface $failer) => $failer instanceof DatabaseUuidFailedJobProvider
+            ? new ScrubbedFailedJobProvider($this->app['db'], config('queue.failed.database'), config('queue.failed.table'))
+            : $failer);
 
         // Checked when resolved, not at boot: the log and fake drivers must never
         // run in production, where codes would end up in the logs (decision 0003).

@@ -70,6 +70,22 @@ final class Scrubber
         return $exception instanceof QueryException ? self::scrubQueryException($exception) : self::scrubString($exception->getMessage());
     }
 
+    /**
+     * Its message and trace could carry query bindings or call arguments.
+     */
+    public static function describe(Throwable $exception): string
+    {
+        return sprintf(
+            "[object] (%s(code: %s): %s at %s:%d)\n[stacktrace]\n%s",
+            $exception::class,
+            $exception->getCode(),
+            self::scrubThrowable($exception),
+            $exception->getFile(),
+            $exception->getLine(),
+            self::scrubString($exception->getTraceAsString()),
+        );
+    }
+
     public static function beforeSend(Event $event, ?EventHint $hint): Event
     {
         $message = $event->getMessage();
