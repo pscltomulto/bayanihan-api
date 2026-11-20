@@ -236,7 +236,9 @@ it('documents the backup runbook and the restore drill in docs/ops.md', function
     expect(is_file($file))->toBeTrue('docs/ops.md is missing');
 
     expect((string) file_get_contents($file))
-        ->toContain('unzip -P')
+        ->toContain('7z x -p"$BACKUP_ARCHIVE_PASSWORD"')
+        ->not->toContain('unzip -P')
+        ->toContain('restore/db-dumps/mysql-<DB_DATABASE>.sql')
         ->toContain('php artisan ledger:check')
         ->toMatch('/versioning/i')
         ->toMatch('/object lock/i')

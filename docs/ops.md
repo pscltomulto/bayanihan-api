@@ -29,11 +29,12 @@ Nothing is scheduled, and `backup:run` refuses ("backups are not configured"), u
 
 ### Restore drill (do it once after setup, then every quarter)
 
-1. Download the newest archive from the bucket.
-2. Unpack it: `unzip -P "$BACKUP_ARCHIVE_PASSWORD" bayanihan-backup.zip -d restore/`
-3. Load the dump into a scratch database, never the live one:
+1. Download the newest archive from the bucket: `<APP_NAME>/<Y-m-d-H-i-s>.zip`.
+2. Unpack it with 7-Zip (Homebrew's `sevenzip` installs it as `7zz`); the archive is AES-256, which `unzip` can't open:
+   `7z x -p"$BACKUP_ARCHIVE_PASSWORD" 2026-01-01-01-30-00.zip -orestore/`
+3. Load the dump into a scratch database, never the live one. The dump is named after the database, not the connection:
    `mysql -u root -p -e 'CREATE DATABASE bayanihan_restore'` then
-   `mysql -u root -p bayanihan_restore < restore/db-dumps/mysql_maintenance-*.sql`
+   `mysql -u root -p bayanihan_restore < restore/db-dumps/mysql-<DB_DATABASE>.sql`
 4. Point a local copy of the app at `bayanihan_restore` and run `php artisan ledger:check`; it must report the ledger balanced.
 5. Drop the scratch database and delete the unpacked files.
 
