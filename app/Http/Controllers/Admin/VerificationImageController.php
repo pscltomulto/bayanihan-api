@@ -30,7 +30,7 @@ class VerificationImageController extends Controller
         $path = $kind === 'id' ? $verification->id_image_path : $verification->selfie_path;
 
         if ($verification->images_purged_at !== null || $path === null) {
-            abort(410, 'Image deleted after 90 days.');
+            abort(410, 'Image deleted.');
         }
 
         // Opened before the view is logged and before streaming, so a purge
@@ -42,7 +42,7 @@ class VerificationImageController extends Controller
         }
 
         if (! is_resource($stream)) {
-            abort(410, 'Image deleted after 90 days.');
+            abort(410, 'Image deleted.');
         }
 
         $logger->view($staff, $verification, "Opened an ID image ({$kind})");

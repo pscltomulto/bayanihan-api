@@ -302,8 +302,10 @@ it('shows the review page with the images removed and answers 410 to the image r
         ->and($props['verification']['status'])->toBe('approved');
     $views = AF::sensitiveViews();
 
-    AF::get($staff, "/admin/verifications/{$user->ulid}/images/id")->assertStatus(410);
-    AF::get($staff, "/admin/verifications/{$user->ulid}/images/selfie")->assertStatus(410);
+    $id = AF::get($staff, "/admin/verifications/{$user->ulid}/images/id")->assertStatus(410);
+    $selfie = AF::get($staff, "/admin/verifications/{$user->ulid}/images/selfie")->assertStatus(410);
+    expect($id->exception?->getMessage())->toBe('Image deleted.')
+        ->and($selfie->exception?->getMessage())->toBe('Image deleted.');
 
     expect(AF::sensitiveViews())->toBe($views);
 });
@@ -312,9 +314,10 @@ it('answers 410, not 500, for an image whose file is missing on disk and writes 
     $verification = reviewedIdCheck(VerificationStatus::Approved, now()->subDays(10));
     Storage::disk(VerificationService::DISK)->delete($kind === 'id' ? $verification->id_image_path : $verification->selfie_path);
 
-    AF::get(AF::staff('admin'), "/admin/verifications/{$verification->user->ulid}/images/{$kind}")->assertStatus(410);
+    $response = AF::get(AF::staff('admin'), "/admin/verifications/{$verification->user->ulid}/images/{$kind}")->assertStatus(410);
 
-    expect(AF::sensitiveViews())->toBe(0);
+    expect($response->exception?->getMessage())->toBe('Image deleted.')
+        ->and(AF::sensitiveViews())->toBe(0);
 })->with(['id', 'selfie']);
 
 // --- schedule ---------------------------------------------------------------------------
