@@ -47,7 +47,7 @@ it('retries a device registration that lost a race on the same token', function 
         ->and(Device::query()->where('fcm_token', 'raced-token:APA91x')->sole()->user_id)->toBe($user->id);
 });
 
-it('turns off the Scribe docs routes in production unless asked', function (string $env, ?string $flag, bool $expected) {
+it('turns off the Scribe docs routes in production, even when asked (decision 0010, Q6)', function (string $env, ?string $flag, bool $expected) {
     $saved = [$_SERVER['APP_ENV'] ?? null, $_ENV['APP_ENV'] ?? null, getenv('APP_ENV')];
     $set = function (string $name, ?string $value): void {
         $value === null ? putenv($name) : putenv("{$name}={$value}");
@@ -70,6 +70,6 @@ it('turns off the Scribe docs routes in production unless asked', function (stri
     expect($config['laravel']['add_routes'])->toBe($expected);
 })->with([
     'production' => ['production', null, false],
-    'production, opted in' => ['production', 'true', true],
+    'production, opted in' => ['production', 'true', false],
     'local' => ['local', null, true],
 ]);
