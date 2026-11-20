@@ -91,6 +91,84 @@ A queued payload sits in Redis and on Horizon's failed-jobs page, so every queue
 
 A new queued class with a text or array parameter fails `JobEncryptionTest` until it is encrypted or added to its reviewed list.
 
+## Privacy audit (task 10)
+
+The `/audit-privacy` command named in BUILD_PLAN does not exist (D1). This checklist and `tests/Feature/Audit/PrivacySweepTest.php` replace it. The sweep seeds a poster, a worker and a stranger with phones, legal names and birth dates, a task with a known exact pin, a completed task whose pin is hidden, a dispute, an approved ID check with image paths, a payout account, cash-ins, a cash-out and a verified webhook; then it calls every `GET api/v1/*` route (signed image streams excepted) as each of the three, every console page as a moderator, and scans the chat broadcast, every push and every stored notification of a short lifecycle. A new route is swept automatically; a route parameter without a fixture fails the test. Result at the audit: no finding.
+
+Verdict key: **OK** = only the fields listed leave the server, to the viewers listed.
+
+### API resources (`app/Http/Resources/V1`)
+
+| Resource | Fields out (private ones) | Who sees it | Verdict |
+|---|---|---|---|
+| `MeResource` | own phone, tier, status, suspension reason, verification status, `can_post`, `post_blocked_reason`, standing; never legal name, birth date or image paths | the user themselves | OK |
+| `PublicUserResource` | allowlist: display name, photo, bio, barangay, verified flag, rating, counters, member since | any signed-in user | OK |
+| `PublicRatingResource` | stars, comment, rater's public block; never the task | any signed-in user | OK |
+| `RatingResource` | the caller's own rating, or the other side's once visible | the two parties | OK |
+| `TaskCardResource` | allowlist: approx point (5 decimals, circle grows by the 50 m reuse radius), barangay, poster block; `status` / `moderation` only in the poster's own lists; never pin, landmark, address, `create_key` | feed, my tasks, my jobs | OK |
+| `TaskResource` | approx point for all; `location` (pin, landmark, address) only when `TaskPolicy::viewExactLocation` allows: poster, accepted worker until `hidden_at`; moderation, cancel fields, check-in distances only to the poster; worker block, work report, dispute, rating, cancel request, chat channel only to the two parties | any signed-in viewer, gated per block | OK |
+| `TaskPhotoResource` | public task photo URL on the public disk | anyone who can see the task | OK |
+| `ApplicantResource` | distance band (never metres or the match score), note, photos (signed), worker public block | the task's poster | OK |
+| `MyApplicationResource` | own application and the task's title, points and deadline | the applicant | OK |
+| `ApplicationMessageResource` | side (poster/worker) and masked body | the two sides of the application | OK |
+| `ApplicationPhotoResource` | 30-minute signed URL | poster and applicant | OK |
+| `ChatMessageResource` | side, type, masked body, 30-minute signed image URL; also the broadcast payload | the pairing | OK |
+| `DisputeResource` | both masked statements, evidence behind 30-minute signed URLs, outcome, admin note; sides named poster/worker, never user ids | the two parties | OK |
+| `NotificationResource` | kind, title, body, task ulid; reason and standing only on `standing_lowered` | the recipient | OK |
+| `DeviceResource` | platform, app version, last seen; never `fcm_token` | the owner | OK |
+| `VerificationResource` | status, dates, reject reason; never image paths | the owner | OK |
+| `PayoutAccountResource` | channel, `account_number_masked` (last 4), default flag, `usable_from`; never the number or account name | the owner | OK |
+| `CashInResource` | points, channel, amount, status, checkout URL; never provider ref or request key | the owner | OK |
+| `CashOutResource` | masked number, amounts, status (held shown as processing); never the number, account name, request key or provider ref | the owner | OK |
+| `WalletResource` | own balances and what may be done now | the owner | OK |
+| `WalletHistoryResource` | own groups; adjustments carry no staff member or reason | the owner | OK |
+| `ReportResource` | the reporter's echo: type, target ulid, reason, status; never details or the reported user | the reporter | OK |
+| `SkillResource` | category key and label | anyone | OK |
+
+`Concerns/TaskBlocks` (shared by the task resources) emits only the approx point and the public user block.
+
+### Console resources (`app/Http/Resources/Admin`)
+
+| Resource | Fields out (private ones) | Who sees it | Verdict |
+|---|---|---|---|
+| `UserListItemResource` | phone (allowed on the list), tier, status, standing; never legal name or birth date | `users.view` | OK |
+| `UserProfileResource` | phone, legal name, birth date, last active; each open writes a `sensitive_view` log | `users.view` | OK |
+| `VerificationQueueItemResource` | display name, barangay, ID type, dates; no identity data | `verifications.review` | OK |
+| `VerificationReviewResource` | image links only through the console stream route (logged, throttled), none once purged or for staff linked to the user | `verifications.review` | OK |
+| `TaskLocationResource` | exact pin and landmark; never the typed address | the console task page only | OK |
+| `ChatLineResource` | side, masked body, image flag (no image URL) | `users.view` | OK |
+| `DisputeQueueItemResource` | task title, points, dates | `disputes.view` | OK |
+| `DisputeReviewResource` | statements and evidence via the console stream route; withheld from staff linked to a party | `disputes.view` | OK |
+| `ReportResource` | reporter tier and raw details as text; details withheld from staff linked to the target | `reports.moderate` | OK |
+| `FraudFlagResource` | display names, status, freeze, masked account number, ulids; never phone or legal name | `fraud.manage` | OK |
+| `AdjustmentRequestResource` | user display name and balance, staff by name | `adjustments.request` | OK |
+| `StaffMemberResource` | name, email, role, 2FA set-up flag; never password hash, 2FA secret or recovery codes | owner (`staff.manage`) | OK |
+
+### Models with hidden PII columns (`$hidden`)
+
+| Model | `$hidden` | Verdict |
+|---|---|---|
+| `User` | `phone`, `legal_name`, `birth_date`, `suspended_reason`, `last_active_at`, `deleted_at` | OK |
+| `TaskLocation` | `location`, `start_location`, `proof_location`, `landmark`, `address_text` | OK |
+| `PayoutAccount` | `account_number` | OK |
+| `CashOut` | `account_number`, `account_name` | OK |
+| `PaymentWebhook` | `payload` | OK |
+| `Verification` | `id_image_path`, `selfie_path` | OK |
+
+Also `Device` (`fcm_token`) and `AdminUser` (password, remember token, 2FA secret and recovery codes). `$hidden` is a second line only: every resource above is an allowlist, so a model never reaches a response through `toArray()`.
+
+### Other channels
+
+| Channel | What leaves | Verdict |
+|---|---|---|
+| Signed URLs | application photos, work photos, chat images and dispute evidence: 30 minutes, per-object + IP limiter; the fake gateway checkout link expires with the cash-in. ID images have no signed URL (console stream route only) | OK |
+| Broadcast on `task.{ulid}` (private channel `task.{ulid}.{worker ulid}`) | `ChatMessageSent::broadcastWith` = the `ChatMessageResource` payload: side, type, masked body, signed image URL | OK |
+| Push bodies (`TaskNotice`, `AccountNotice`, `NewChatMessage`, `StandingLowered`, `NewSignIn`) | fixed texts, task title and ulid, points; `NewSignIn` carries the device name the user typed and is encrypted on the queue | OK |
+| `HandleAdminInertiaRequests` shared props | staff name, role and abilities, timezone, queue counts, flash; the temporary password only on the one page that shows it | OK |
+| Error messages | domain exceptions carry fixed texts (limits and points only); 5xx answers a generic message unless `APP_DEBUG`, refused in production; validation messages name fields, not values | OK |
+
+Finding outside the runtime: the Scribe examples used a real-looking mobile number and five-decimal pins; task 9 replaced them and `ApiDocsTest` scans the published files.
+
 ## Doc updates (task 12)
 
 spec §5 (ID image purge, O8), spec §8 (monitoring, backups, ops pages), database.md (`payment_webhooks` retention and the stub payload, `verifications` purge, `pulse_*` tables, maintenance grants), `docs/ops.md` (backup runbook and restore drill), BUILD_PLAN "As built, 10a / 10b".
