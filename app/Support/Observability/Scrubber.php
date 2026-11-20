@@ -20,7 +20,7 @@ final class Scrubber
 {
     public const REDACTED = '[redacted]';
 
-    public const PH_MOBILE = '/(?<!\d)(\+?63|0)9\d{9}(?!\d)/';
+    public const PH_MOBILE = '/(?<!\d)(\+?63|0)[\s-]?9\d{2}[\s-]?\d{3}[\s-]?\d{4}(?!\d)/';
 
     /**
      * @param  array<array-key, mixed>  $data
@@ -56,10 +56,11 @@ final class Scrubber
                 '/(\(Connection: [^)]*?, SQL: ).*\)\s*$/s',
                 "/(Duplicate entry ')(.*?)(' for key)/s",
                 '/\b(Bearer\s+)[^\s"\',;]+/i',
-                '/(^|[?&;\s])('.$keys.')=[^&#\s]*/i',
+                '/(^|[?&;\s])('.SensitiveKeys::PATTERN.'|'.$keys.')=[^&#\s]*/i',
+                '/\bPOINT\s*\(\s*-?\d[\d.,\s-]*\)/i',
                 self::PH_MOBILE,
             ],
-            ['$1'.self::REDACTED.')', '$1'.self::REDACTED.'$3', '$1'.self::REDACTED, '$1$2='.self::REDACTED, self::REDACTED],
+            ['$1'.self::REDACTED.')', '$1'.self::REDACTED.'$3', '$1'.self::REDACTED, '$1$2='.self::REDACTED, 'POINT('.self::REDACTED.')', self::REDACTED],
             $value,
         );
     }

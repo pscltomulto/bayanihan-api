@@ -27,6 +27,7 @@ const SCRUB_KEYS = [
     'access_token', 'fcm_token', 'authorization', 'cookie', 'x-xsrf-token', 'idempotency-key', 'account_number', 'account_name',
     'id_image_path', 'selfie_path', 'image', 'photo', 'photos', 'lat', 'lng', 'latitude', 'longitude', 'exact_location',
     'location', 'address_note', 'payload', 'two_factor_secret', 'two_factor_recovery_codes', 'recovery_code',
+    'coordinates', 'point',
 ];
 
 const SCRUB_SECRET = 's3cr3t-Value-77';
@@ -184,4 +185,39 @@ it('scrubs an Arrayable or JsonSerializable value as the array it turns into', f
         'user' => ['phone' => Scrubber::REDACTED, 'status' => 'verified', 'note' => 'call '.Scrubber::REDACTED],
         'deep' => ['wallet' => ['legal_name' => Scrubber::REDACTED, 'points' => 500]],
     ]);
+});
+
+it('matches any key holding phone or token and any key ending in _lat or _lng: :dataset', function (string $key) {
+    expect(SensitiveKeys::matches($key))->toBeTrue()
+        ->and(Scrubber::scrubArray([$key => SCRUB_SECRET]))->toBe([$key => Scrubber::REDACTED])
+        ->and(Scrubber::scrubString('https://api.bayanihan.test/x?'.$key.'='.SCRUB_SECRET.'&page=2'))
+        ->toBe('https://api.bayanihan.test/x?'.$key.'='.Scrubber::REDACTED.'&page=2');
+})->with(['phone_number', 'user_phone', 'Mobile_Phone', 'refresh_token', 'device_token', 'tokenable_type', 'pin_lat', 'pin_lng', 'TASK_LAT']);
+
+it('does not match keys that only look like the sensitive ones: :dataset', function (string $key) {
+    expect(SensitiveKeys::matches($key))->toBeFalse();
+})->with(['points', 'translated', 'calculated_fee', 'plateau', 'relation', 'appoint']);
+
+it('masks spaced and dashed Philippine mobile numbers', function (string $number) {
+    $scrubbed = Scrubber::scrubString("Call {$number} po");
+
+    expect($scrubbed)->toBe('Call '.Scrubber::REDACTED.' po');
+})->with(['0917 123 4567', '+63 917 123 4567', '0917-123-4567', '+63-917-123-4567', '63 917 1234567']);
+
+it('masks the coordinates of a POINT in any string', function (string $value) {
+    $scrubbed = Scrubber::scrubString($value);
+
+    expect($scrubbed)->toContain('POINT('.Scrubber::REDACTED.')')
+        ->not->toContain('9.3068')
+        ->not->toContain('123.3054');
+})->with([
+    'POINT(9.3068 123.3054)',
+    "insert into `task_locations` (`pin`) values (ST_GeomFromText('POINT(123.3054 9.3068)', 4326))",
+    'point( -9.3068   123.3054 )',
+]);
+
+it('keeps a POINT whose coordinates are placeholders', function () {
+    $sql = 'select * from `tasks` where ST_Distance_Sphere(`approx_location`, POINT(?, ?)) <= ?';
+
+    expect(Scrubber::scrubString($sql))->toBe($sql);
 });
