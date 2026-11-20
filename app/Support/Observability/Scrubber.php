@@ -20,7 +20,7 @@ final class Scrubber
 {
     public const REDACTED = '[redacted]';
 
-    private const PH_MOBILE = '/(?<!\d)(\+?63|0)9\d{9}(?!\d)/';
+    public const PH_MOBILE = '/(?<!\d)(\+?63|0)9\d{9}(?!\d)/';
 
     /**
      * @param  array<array-key, mixed>  $data

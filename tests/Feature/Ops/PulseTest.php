@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use GuzzleHttp\Psr7\Request as PsrRequest;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -128,4 +129,31 @@ it('stores no entry carrying a PH mobile number', function () {
     $pulse->ingest();
 
     expect(pulseStored())->not->toContain('9171234567');
+});
+
+it('stores no entry whose key the Scrubber would change', function () {
+    $pulse = app(PULSE);
+    $pulse->startRecording();
+
+    $pulse->record('slow_request', (string) json_encode(['GET', '/api/v1/fcm?token=fcm-secret-token', 'via']), 1500)->max()->count();
+    $pulse->record('exception', (string) json_encode(['RuntimeException', 'app/Services/PushService.php:40 Bearer 12|AbCdEfGh123']), null)->count();
+    $pulse->record('slow_request', (string) json_encode(['GET', '/api/v1/tasks', 'via']), 1500)->max()->count();
+    $pulse->ingest();
+
+    expect(pulseStored())->toContain('tasks')
+        ->not->toContain('fcm-secret-token')
+        ->not->toContain('AbCdEfGh123');
+});
+
+it('stores a slow outgoing request without its query string', function () {
+    $pulse = app(PULSE);
+    $pulse->startRecording();
+
+    app('Laravel\Pulse\Recorders\SlowOutgoingRequests')->record(new PsrRequest('POST', 'https://fcm.example.test/v1/send?sig=outgoing-secret&to=device'), now()->subSeconds(5)->getTimestampMs());
+    $pulse->ingest();
+
+    expect(pulseStored())->toContain('fcm.example.test')
+        ->toContain('v1')
+        ->not->toContain('outgoing-secret')
+        ->not->toContain('device');
 });

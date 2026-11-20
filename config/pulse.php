@@ -202,6 +202,8 @@ return [
                 // '#^http://127\.0\.0\.1:13714#', // Inertia SSR...
             ],
             'groups' => [
+                // Query strings can carry tokens and phone numbers.
+                '#^([^?\#]*)[?\#].*$#s' => '\1',
                 // '#^https://api\.github\.com/repos/.*$#' => 'api.github.com/repos/*',
                 // '#^https?://([^/]*).*$#' => '\1',
                 // '#/\d+#' => '/*',

@@ -49,6 +49,7 @@ use App\Support\Observability\PulseUsers;
 use App\Support\Observability\RedactingLogManager;
 use App\Support\Observability\ScrubbedFailedJobProvider;
 use App\Support\Observability\ScrubbedJobRepository;
+use App\Support\Observability\Scrubber;
 use App\Support\Settings;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -209,15 +210,15 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Horizon and Pulse (decision 0010, Q3, Q10). The dashboards poll every
      * few seconds, hence their own budget. Pulse's Livewire update route gets
-     * the same stack as the dashboard, and Pulse stores nothing carrying a
-     * phone number.
+     * the same stack as the dashboard, and Pulse stores no entry the Scrubber
+     * would change.
      */
     private function bootOpsPages(): void
     {
         RateLimiter::for('ops-pages', fn (Request $request) => Limit::perMinute(120)->by('ops-pages:'.$request->user('admin')?->getAuthIdentifier()));
         Gate::define('viewPulse', fn ($staff = null) => $staff instanceof AdminUser && $this->app->make(AdminGate::class)->allows($staff, AdminAbility::OpsView));
         Livewire::setUpdateRoute(fn ($handle, string $path) => Route::post($path, $handle)->middleware((array) config('pulse.middleware')));
-        Pulse::filter(fn (Entry|Value $entry): bool => preg_match('/(\+?63|0)9\d{9}/', $entry->key) !== 1);
+        Pulse::filter(fn (Entry|Value $entry): bool => Scrubber::scrubString($entry->key) === $entry->key);
     }
 
     /**
