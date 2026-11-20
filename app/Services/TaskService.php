@@ -1059,21 +1059,13 @@ class TaskService
 
     private function ensureMayPost(User $poster): void
     {
-        if ($poster->status === UserStatus::Suspended) {
-            throw new AccountSuspended;
-        }
-
-        if ($poster->status !== UserStatus::Active) {
-            throw new AccountClosed;
-        }
-
-        if ($poster->tier === Tier::PhoneVerified) {
-            throw new TierTooLow('Complete your profile before posting a task.');
-        }
-
-        if (($reason = $poster->postBlockedReason()) !== null) {
-            throw new AccountReviewPending($reason);
-        }
+        match ($reason = $poster->postBlockedReason()) {
+            null => null,
+            'suspended' => throw new AccountSuspended,
+            'closed' => throw new AccountClosed,
+            'tier_too_low' => throw new TierTooLow('Complete your profile before posting a task.'),
+            default => throw new AccountReviewPending($reason),
+        };
     }
 
     private function ensurePointsAllowed(User $poster, int $points): void

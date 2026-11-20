@@ -93,7 +93,7 @@ A new queued class with a text or array parameter fails `JobEncryptionTest` unti
 
 ## Posting during a review (O8, task 8)
 
-`TaskService::create` checks the poster under its row lock, after the idempotency lookup (a retried post made before the stamp still returns the stored task): a pending dormant review (`dormant_review_required_at`) or a tier-2 account stamped for re-verification (`reverify_required_at`) is refused with 409 `ACCOUNT_REVIEW_PENDING`, `errors.reason` `dormant_review` (checked first) or `reverify_required`. A refused post leaves no task, pin, escrow or ledger row. Tier-1 stamped accounts keep posting within the tier-1 cap. `GET /me` adds `can_post` and `post_blocked_reason` from the same rule (`User::postBlockedReason()`).
+`TaskService::create` checks the poster under its row lock, after the idempotency lookup (a retried post made before the stamp still returns the stored task): a pending dormant review (`dormant_review_required_at`) or a tier-2 account stamped for re-verification (`reverify_required_at`) is refused with 409 `ACCOUNT_REVIEW_PENDING`, `errors.reason` `dormant_review` (checked first) or `reverify_required`. A refused post leaves no task, pin, escrow or ledger row. Tier-1 stamped accounts keep posting within the tier-1 cap. `GET /me` adds `can_post` and `post_blocked_reason` from the same method the gate calls (`User::postBlockedReason()`), which covers every posting rule in the gate's order: `suspended`, `closed`, `tier_too_low`, `dormant_review`, `reverify_required` (owner decision, fix round 1).
 
 ## API docs (Q6, task 9)
 

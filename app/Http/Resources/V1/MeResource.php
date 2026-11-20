@@ -24,6 +24,7 @@ class MeResource extends JsonResource
     {
         $user = $this->resource->loadMissing(['barangay', 'skills', 'latestVerification', 'stats']);
         $missing = $user->missingProfileFields();
+        $postBlockedReason = $user->postBlockedReason();
 
         return [
             'ulid' => $user->ulid,
@@ -44,8 +45,8 @@ class MeResource extends JsonResource
                 ->values()
                 ->all(),
             'reverify_required' => $user->reverify_required_at !== null,
-            'can_post' => $user->postBlockedReason() === null,
-            'post_blocked_reason' => $user->postBlockedReason(),
+            'can_post' => $postBlockedReason === null,
+            'post_blocked_reason' => $postBlockedReason,
             'verification' => $user->latestVerification === null ? null : ['status' => $user->latestVerification->status->value],
             'stats' => [
                 'rating_avg' => $user->stats->rating_avg ?? '0.0',

@@ -30,9 +30,10 @@ use Tests\Support\WorkFixtures as W;
 | - A refused post leaves no task, no task_locations row, no ledger entry,
 |   no change to the wallet and no tasks_posted bump.
 | - MeResource adds can_post (bool) and post_blocked_reason
-|   (null | "dormant_review" | "reverify_required"), the same two reasons as
-|   the gate; can_post is false exactly when a reason is given. Other
-|   refusals (tier 0, suspended) are not asserted here.
+|   (null | "suspended" | "closed" | "tier_too_low" | "dormant_review" |
+|   "reverify_required"), every rule the post gate enforces in the gate's
+|   order (owner, fix round 1); can_post is false exactly when a reason is
+|   given, and a post is refused exactly then.
 | - TaskController::store documents the 409 with `@response 409` carrying
 |   ACCOUNT_REVIEW_PENDING.
 */
@@ -206,6 +207,77 @@ it('tells a tier-2 stamped account it cannot post, and why', function () {
     expect($me->json('data.can_post'))->toBeFalse()
         ->and($me->json('data.post_blocked_reason'))->toBe('reverify_required');
 });
+
+it('tells a suspended account it cannot post, and why', function () {
+    $user = o8Poster(2);
+    $user->forceFill(['status' => 'suspended', 'suspended_reason' => 'Spam'])->save();
+
+    $me = o8Me($user);
+
+    expect($me->json('data.can_post'))->toBeFalse()
+        ->and($me->json('data.post_blocked_reason'))->toBe('suspended');
+});
+
+it('tells a tier-0 account it cannot post, and why', function () {
+    $me = o8Me(o8Poster(0));
+
+    expect($me->json('data.can_post'))->toBeFalse()
+        ->and($me->json('data.post_blocked_reason'))->toBe('tier_too_low');
+});
+
+it('gives suspension precedence over a pending dormant review on /me', function () {
+    $user = o8Poster(2, 'dormant_review_required_at');
+    $user->forceFill(['status' => 'suspended', 'suspended_reason' => 'Spam'])->save();
+
+    expect(o8Me($user)->json('data.post_blocked_reason'))->toBe('suspended');
+});
+
+it('gives the tier rule precedence over a pending dormant review on /me', function () {
+    expect(o8Me(o8Poster(0, 'dormant_review_required_at'))->json('data.post_blocked_reason'))->toBe('tier_too_low');
+});
+
+it('names a closed account closed', function () {
+    $user = o8Poster(2);
+    $user->forceFill(['status' => 'closed'])->save();
+
+    expect($user->fresh()->postBlockedReason())->toBe('closed');
+});
+
+it('refuses a post exactly when /me says it cannot post, with the matching code', function (int $tier, ?string $mark, ?string $status) {
+    $user = o8Poster($tier, $mark);
+
+    if ($status !== null) {
+        $user->forceFill(['status' => $status, 'suspended_reason' => 'Spam'])->save();
+    }
+
+    $reason = o8Me($user)->json('data.post_blocked_reason');
+    $response = T::post($user, T::payload());
+
+    if ($reason === null) {
+        $response->assertCreated();
+
+        return;
+    }
+
+    $code = match ($reason) {
+        'suspended' => 'ACCOUNT_SUSPENDED',
+        'tier_too_low' => 'TIER_TOO_LOW',
+        default => 'ACCOUNT_REVIEW_PENDING',
+    };
+
+    expect($response->status())->toBeGreaterThanOrEqual(400)
+        ->and($response->json('code'))->toBe($code);
+})->with([
+    'tier 0' => [0, null, null],
+    'tier 1' => [1, null, null],
+    'tier 1 stamped' => [1, 'reverify_required_at', null],
+    'tier 2' => [2, null, null],
+    'tier 2 stamped' => [2, 'reverify_required_at', null],
+    'tier 2 dormant' => [2, 'dormant_review_required_at', null],
+    'tier 0 dormant' => [0, 'dormant_review_required_at', null],
+    'tier 2 suspended' => [2, null, 'suspended'],
+    'tier 2 suspended dormant' => [2, 'dormant_review_required_at', 'suspended'],
+]);
 
 it('documents the 409 ACCOUNT_REVIEW_PENDING on the post endpoint', function () {
     $doc = (string) (new ReflectionMethod(TaskController::class, 'store'))->getDocComment();
