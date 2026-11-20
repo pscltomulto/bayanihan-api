@@ -5,6 +5,9 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Console\Exception\CommandNotFoundException;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Regenerates the API docs and copies the OpenAPI file and the Postman
@@ -19,20 +22,60 @@ class DocsPublishCommand extends Command
 
     public function handle(): int
     {
-        if ($this->call('scribe:generate', ['--force' => true]) !== self::SUCCESS) {
-            $this->error('scribe:generate failed; docs/api/ was not changed.');
+        try {
+            $generated = $this->call('scribe:generate', ['--force' => true]);
+        } catch (CommandNotFoundException) {
+            return $this->refuse('scribe:generate is not installed (Scribe is a dev dependency).');
+        }
 
-            return self::FAILURE;
+        if ($generated !== self::SUCCESS) {
+            return $this->refuse('scribe:generate failed.');
+        }
+
+        $outputs = [];
+
+        foreach (['openapi.yaml', 'collection.json'] as $file) {
+            $contents = Storage::disk('local')->get("scribe/{$file}");
+
+            if ($contents === null || trim($contents) === '') {
+                return $this->refuse("Scribe wrote no {$file}.");
+            }
+
+            if (! $this->parses($file, $contents)) {
+                return $this->refuse("Scribe's {$file} does not parse.");
+            }
+
+            $outputs[$file] = $contents;
         }
 
         $target = base_path('docs/api');
         File::ensureDirectoryExists($target);
 
-        foreach (['openapi.yaml', 'collection.json'] as $file) {
-            File::put("{$target}/{$file}", (string) Storage::disk('local')->get("scribe/{$file}"));
+        foreach ($outputs as $file => $contents) {
+            File::put("{$target}/{$file}", $contents);
             $this->info("Wrote docs/api/{$file}");
         }
 
         return self::SUCCESS;
+    }
+
+    private function parses(string $file, string $contents): bool
+    {
+        if ($file === 'collection.json') {
+            return is_array(json_decode($contents, true));
+        }
+
+        try {
+            return is_array(Yaml::parse($contents));
+        } catch (ParseException) {
+            return false;
+        }
+    }
+
+    private function refuse(string $reason): int
+    {
+        $this->error("{$reason} docs/api/ was not changed.");
+
+        return self::FAILURE;
     }
 }
