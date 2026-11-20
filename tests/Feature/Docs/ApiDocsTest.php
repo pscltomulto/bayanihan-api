@@ -299,6 +299,18 @@ it('turns the docs routes on for :dataset', function (string $env) {
     expect(docsConfigWith(['APP_ENV' => $env, 'SCRIBE_ADD_ROUTES' => null])['laravel']['add_routes'])->toBeTrue();
 })->with(['local', 'staging']);
 
+it('turns the docs routes on for the test environment', function () {
+    expect(docsConfigWith(['APP_ENV' => 'testing', 'SCRIBE_ADD_ROUTES' => null])['laravel']['add_routes'])->toBeTrue();
+});
+
+it('keeps the docs routes off for an APP_ENV outside local, staging and testing: :dataset', function (?string $env) {
+    expect(docsConfigWith(['APP_ENV' => $env, 'SCRIBE_ADD_ROUTES' => 'true'])['laravel']['add_routes'])->toBeFalse();
+})->with(['Production', 'prod', 'live', 'PRODUCTION', 'demo', null]);
+
+it('keeps the docs routes off on local when SCRIBE_ADD_ROUTES is false', function () {
+    expect(docsConfigWith(['APP_ENV' => 'local', 'SCRIBE_ADD_ROUTES' => 'false'])['laravel']['add_routes'])->toBeFalse();
+});
+
 it('keeps the docs routes off in production', function () {
     expect(docsConfigWith(['APP_ENV' => 'production', 'SCRIBE_ADD_ROUTES' => null])['laravel']['add_routes'])->toBeFalse();
 });

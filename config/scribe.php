@@ -116,8 +116,8 @@ return [
 
     'laravel' => [
         // Whether to automatically create a docs route for you to view your generated docs. You can still set up routing manually.
-        // Never in production, whatever SCRIBE_ADD_ROUTES says (decision 0010, Q6).
-        'add_routes' => env('APP_ENV') !== 'production' && (bool) env('SCRIBE_ADD_ROUTES', true),
+        // Only on local, staging and testing, whatever SCRIBE_ADD_ROUTES says (decision 0010, Q6).
+        'add_routes' => in_array(env('APP_ENV'), ['local', 'staging', 'testing'], true) && (bool) env('SCRIBE_ADD_ROUTES', true),
 
         // URL path to use for the docs endpoint (if `add_routes` is true).
         // By default, `/docs` opens the HTML page, `/docs.postman` opens the Postman collection, and `/docs.openapi` the OpenAPI spec.
