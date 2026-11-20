@@ -91,6 +91,14 @@ A queued payload sits in Redis and on Horizon's failed-jobs page, so every queue
 
 A new queued class with a text or array parameter fails `JobEncryptionTest` until it is encrypted or added to its reviewed list.
 
+## Posting during a review (O8, task 8)
+
+`TaskService::create` checks the poster under its row lock, after the idempotency lookup (a retried post made before the stamp still returns the stored task): a pending dormant review (`dormant_review_required_at`) or a tier-2 account stamped for re-verification (`reverify_required_at`) is refused with 409 `ACCOUNT_REVIEW_PENDING`, `errors.reason` `dormant_review` (checked first) or `reverify_required`. A refused post leaves no task, pin, escrow or ledger row. Tier-1 stamped accounts keep posting within the tier-1 cap. `GET /me` adds `can_post` and `post_blocked_reason` from the same rule (`User::postBlockedReason()`).
+
+## API docs (Q6, task 9)
+
+`php artisan docs:publish` runs `scribe:generate --force` and copies `openapi.yaml` and `collection.json` to `docs/api/` (committed). `/docs`, `/docs.openapi` and `/docs.postman` exist off production only, behind `web`, the console's idle, active, `auth:admin`, password-change and 2FA middleware and `admin-requests`; an app user is a guest to the console and is sent to its sign-in, as on the ops pages. Responses come from the hand-written `@response` examples only (Scribe's response calls are off, so the docs never read the database). Examples use masked mobile numbers (`+639XXXXXXXXX`) and 4-decimal points.
+
 ## Privacy audit (task 10)
 
 The `/audit-privacy` command named in BUILD_PLAN does not exist (D1). This checklist and `tests/Feature/Audit/PrivacySweepTest.php` replace it. The sweep seeds a poster, a worker and a stranger with phones, legal names and birth dates, a task with a known exact pin, a completed task whose pin is hidden, a dispute, an approved ID check with image paths, a payout account, cash-ins, a cash-out and a verified webhook; then it calls every `GET api/v1/*` route (signed image streams excepted) as each of the three, every console page as a moderator, and scans the chat broadcast, every push and every stored notification of a short lifecycle. A new route is swept automatically; a route parameter without a fixture fails the test. Result at the audit: no finding.

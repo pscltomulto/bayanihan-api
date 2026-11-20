@@ -124,11 +124,13 @@ Only needed if the API sends its own SMS codes instead of using Firebase Auth fo
 | `reject_reason` | VARCHAR(32) | Yes | `blurry`, `name_mismatch`, `expired`, `underage`, `other` |
 | `reviewed_by` | FK → admin_users | Yes | |
 | `reviewed_at` | TIMESTAMP | Yes | |
-| `images_purged_at` | TIMESTAMP | Yes | Reviewed + 90 days |
+| `images_purged_at` | TIMESTAMP | Yes | Set by `PurgeIdImages` `timers.id_image_purge_days` (90) days after `reviewed_at` |
 | `revoked_at` | TIMESTAMP | Yes | Set on the approved row when staff reset the user's tier (2 → 1); the row stays `approved` for history but no longer counts, so the user can submit a new ID |
 | `created_at` / `updated_at` | TIMESTAMP | | |
 
 Indexes: (`status`, `created_at`) for the admin queue; `user_id`.
+
+`PurgeIdImages` (daily 03:00 Manila) deletes both files of approved and rejected rows whose `reviewed_at` is `timers.id_image_purge_days` or more ago, then sets both paths to null and `images_purged_at` in one update guarded by `images_purged_at IS NULL`. Pending rows are never purged; a failed file delete leaves the row for the next day. The console answers 410 "Image deleted." for a purged image.
 
 ## Money
 
@@ -232,7 +234,7 @@ Every provider callback is stored before it is processed, so a retried webhook i
 | `provider` | VARCHAR(16) | | |
 | `event_id` | VARCHAR(100) | | UNIQUE with `provider`; an event with an invalid signature is stored as `invalid:{ulid}` with the claimed id kept in `payload`, so it can't take a real id |
 | `event_type` | VARCHAR(64) | | |
-| `signature_valid` | BOOLEAN | | Rejected events are kept for audit |
+| `signature_valid` | BOOLEAN | | Rejected events are kept for audit for `retention.invalid_webhook_days` (30 days) |
 | `payload` | JSON | | Never sent to any client or console page. An invalid signature or a signed but unparseable body keeps only `{claimed_id, bytes, truncated_base64}` (the body's first 1,536 bytes, 2 KB of base64) |
 | `processed_at` | TIMESTAMP | Yes | Also set when the row is closed without being applied: an invalid signature at once (`error` = `invalid_signature`), a signed but unparseable body at once (`error` = `invalid_payload`), a verified event after 10 attempts |
 | `error` | TEXT | Yes | |
@@ -241,6 +243,8 @@ Every provider callback is stored before it is processed, so a retried webhook i
 | `created_at` | TIMESTAMP | | |
 
 Indexes: (`processed_at`, `created_at`) for the sweeper; (`provider`, `event_ref`) to find the payout events that arrived before their cash-out stored the ref.
+
+Retention (decision 0010, Q5): `webhooks:prune` runs daily at 04:00 Manila on the `mysql_maintenance` connection, in batches of 1,000 by id. It deletes closed invalid-signature rows (`signature_valid` = 0, `event_id` `invalid:%`, `processed_at` set) older than `retention.invalid_webhook_days` (30 days), and replaces the payload of applied verified events (`processed_at` set, `error` null) older than `retention.webhook_payload_days` (180 days) with `{"pruned": true}`, keeping every other column. Unprocessed and errored rows are never touched. Without a maintenance user it logs `webhooks.prune_skipped` and does nothing. The app's account has no `DELETE` on `payment_webhooks`; only the maintenance account does.
 
 ## Reference data
 
@@ -290,10 +294,13 @@ Starting values:
 | --- | --- |
 | `fees` | `{"rate_percent":5,"min":10,"cash_out_fee":15,"cash_out_min":100,"cash_in_min":50,"cash_outs_per_day":1}` |
 | `limits` | `{"tier1_max_task":1000,"tier2_max_task":5000,"task_min":50,"max_applicants":15,"max_shortlist":5,"max_questions":3,"max_reopens":2,"max_open_tasks_per_user":5,"max_application_photos":3,"max_proof_photos":4,"max_dispute_photos":4,"report_hide_count":3,"adjustment_approval_over":1000,"cash_in_max":10000,"cash_in_daily_max":20000,"max_pending_cash_ins":3,"cash_out_max":10000,"max_payout_accounts":3,"payout_max_retries":3}` |
-| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12,"adjustment_request_hours":72,"cash_in_expiry_minutes":60,"payout_account_cooldown_hours":24,"failed_payout_refund_hours":24}` |
+| `timers` | `{"auto_release_hours":24,"dispute_hours":72,"pick_reminder_hours":24,"chat_lock_days":7,"pin_hide_days":7,"deadline_reminder_hours":6,"auto_release_warning_hours":2,"chat_image_purge_days":30,"id_image_purge_days":90,"rating_window_days":14,"rating_reveal_days":7,"dispute_response_hours":24,"no_start_hours":48,"no_start_min_hours":2,"cancel_request_cooldown_hours":12,"adjustment_request_hours":72,"cash_in_expiry_minutes":60,"payout_account_cooldown_hours":24,"failed_payout_refund_hours":24}` |
 | `location` | `{"approx_offset_min_m":100,"approx_offset_max_m":300,"checkin_flag_m":500}` |
 | `app` | `{"min_app_version":"1.0.0","maintenance_mode":false}` |
 | `fraud` | `{"pair_tasks":3,"pair_days":30,"fast_cash_out_hours":24}` |
+| `retention` | `{"invalid_webhook_days":30,"webhook_payload_days":180}` |
+
+Phase 10 (decision 0010): `timers.id_image_purge_days` 30–365; `retention.invalid_webhook_days` 7–365; `retention.webhook_payload_days` 90–730. The owner edits `retention` with the other groups; the upgrade migration adds the keys without overwriting stored values.
 
 The owner edits `fees`, `limits`, `timers`, `fraud` and `app` on the console settings page (`PUT /admin/settings/{group}`, one `setting_change` log per save); `location` is read-only there. Rules: every number a whole number from 0 to 1,000,000; `fees.rate_percent` 0–20; `timers.*` and `fraud.pair_days` at least 1; `fraud.pair_tasks` at least 2; `app.min_app_version` `MAJOR.MINOR.PATCH`; `app.maintenance_mode` true or false. Phase 9 (decision 0009): `limits.cash_in_max`, `cash_in_daily_max`, `max_pending_cash_ins`, `cash_out_max` and `max_payout_accounts` at least 1, `limits.payout_max_retries` may be 0; `limits.cash_in_max` ≤ `limits.cash_in_daily_max`; across groups `fees.cash_in_min` ≤ `limits.cash_in_max` and `fees.cash_out_min` ≤ `limits.cash_out_max` (saving `fees` or `limits` locks both rows in ascending key order and checks the stored values merged with the names sent). The `*_add_phase_9_settings` migration adds missing keys to stored rows and never overwrites a stored value.
 
@@ -682,7 +689,11 @@ Indexes: (`status`, `created_at`), (`dedupe_key`).
 
 ### Laravel system tables
 
-Created by Laravel's own migrations: `personal_access_tokens` (Sanctum API tokens for the app), `jobs`, `job_batches`, `failed_jobs` (queue), `cache`, `cache_locks`, `sessions` (admin console) and `password_reset_tokens` (admins only).
+Created by Laravel's own migrations: `personal_access_tokens` (Sanctum API tokens for the app), `jobs`, `job_batches`, `failed_jobs` (queue), `cache`, `cache_locks`, `sessions` (admin console) and `password_reset_tokens` (admins only). Laravel Pulse adds `pulse_entries`, `pulse_aggregates` and `pulse_values` (7 days kept by `pulse:trim`; keys matching the scrub list are never stored).
+
+### Database accounts
+
+`php artisan db:grants` prints the grants for the app's MySQL user, which has no `DELETE` on `payment_webhooks` (DbGrantsTest). `db:grants --role=maintenance` prints them for the maintenance user behind the `mysql_maintenance` connection (`DB_MAINT_USERNAME`, scheduler host only): `SELECT, LOCK TABLES, SHOW VIEW` on the schema for the backup dump, and on `payment_webhooks` only `DELETE` and `UPDATE (payload)` for `webhooks:prune`. Nothing else.
 
 ## Access rules and key queries
 

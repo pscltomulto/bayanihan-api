@@ -39,6 +39,8 @@ Every account can both post and take tasks; what an account may do depends on it
 
 **Admin** (web console, internal only): approves IDs, reviews reports and disputes, suspends accounts, issues manual refunds, and reviews flagged tasks. Every admin action is written to an audit log.
 
+**Posting while a review is pending (owner note O8, decision 0010).** While a dormant review is pending (`dormant_review_required_at`, set when a dormant first check is approved), or while a tier-2 account is stamped for re-verification, posting a new task is refused with 409 `ACCOUNT_REVIEW_PENDING` and `errors.reason` = `dormant_review` or `reverify_required` (a dormant review wins when both apply). A tier-1 account stamped for re-verification has no ID to re-check, so it can still post within the tier-1 cap. Tasks already open or assigned finish and pay out normally, and a retried post sent before the stamp returns the stored task. `GET /me` shows `can_post` and `post_blocked_reason` so the app can explain it before the user fills in the form.
+
 Buying points (cash-in) needs tier 1: a tier 0 account can't post a task, so points are of no use to it (decision 0009 Q5). Cashing out stays tier 2.
 
 **Re-verification after 90 days idle.** When an account comes back after 90 days or more without activity and it is ID verified (tier 2) or holds points, it must re-verify its ID before its next cash-out (decision 0003 #4). Its tier is unchanged and a tier 2 account may submit a new ID check; the cash-out is refused with `REVERIFY_REQUIRED` until a check sent after the return is approved. A rejected check leaves the requirement in place. A re-verification is approved only when the legal name and birth date read from the new ID match the ones approved before (name compared trimmed, spaces collapsed, any case); otherwise the approval is refused with `IDENTITY_MISMATCH` and the requirement stays, so a recycled number can't take over the account's points (owner decision O5). No payout account can be added while the requirement is set (`REVERIFY_REQUIRED`). `GET /me` shows `reverify_required`, and the console's ID queue marks such checks "Re-verification". A returning account with no ID ever approved (a tier 1 account holding points) has nothing to compare, so its first ID check is a **dormant first check**: the queue labels it "Dormant · first ID check", the review page and the logs say "dormant account, first ID check" (the review page also shows the points the account holds to owners and admins, never to moderators, and no log names the amount — owner decision O7), and once it is approved the account's cash-outs are held for staff review (`dormant_review`) instead of being sent — every cash-out requested before staff act, not only the first; the user sees them as processing — until staff release or refund them, which acts on all of them at once and ends the review (owner decisions O6, O9).
@@ -129,6 +131,7 @@ Eleven features make up V1; anything not listed here waits for V2.
 - Minimum offer ₱50. Maximum depends on tier (section 2).
 - Before posting, show a summary: offer locked, fee the worker pays, deadline.
 - Text passes the keyword filter (section 6) before it goes live.
+- Refused with `ACCOUNT_REVIEW_PENDING` while the account's dormant review is pending, or while a tier-2 account waits to re-verify its ID after 90 idle days (section 2); a tier-1 account stamped for re-verification still posts.
 
 ### 5.3 Browse and search
 
@@ -240,7 +243,7 @@ A web console where the team approves IDs, settles disputes, handles reports and
 - Hiding a task takes it out of the feed and leaves the escrow alone; restoring it clears its open reports, so it hides again only on new reports. The reports on a hidden task can't be dismissed on their own: staff restore the task or leave it hidden. Removing an open task (owner and admin) cancels it with a full refund (`admin_removed`) and tells its applicants.
 - Warning a user sends them a push and in-app notice of kind `account_warning` with the staff message (up to 300 characters). Suspending a user cancels and refunds their open tasks (`admin_removed`) and withdraws their pending applications (an application sent while the suspension runs is refused); their tasks already assigned or later are listed for staff to handle. Resetting a tier takes an ID-verified user back to tier 1 and marks their approved ID check revoked (kept for history) so they submit a new ID.
 - Times are shown in Philippine time (Asia/Manila). Cash-in and cash-out cards and pages show zero with "Payments not live" until payments go live.
-- ID images are viewable only inside the review screen (at most 30 image loads a minute per staff member) and are deleted 90 days after a decision; only the decision is kept. An approve or reject acts on the submission the reviewer's screen showed: if it was decided meanwhile, the decision is refused.
+- ID images are viewable only inside the review screen (at most 30 image loads a minute per staff member) and are deleted 90 days after a decision (`timers.id_image_purge_days`, owner-editable 30–365; `PurgeIdImages` at 03:00 Manila, approved and rejected checks only, never pending ones); only the decision is kept. A purged image answers 410 "Image deleted." and the review page says the images were deleted. An approve or reject acts on the submission the reviewer's screen showed: if it was decided meanwhile, the decision is refused.
 
 ### 5.11 Location and maps
 
@@ -339,8 +342,10 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | Push | Firebase Cloud Messaging, sent from Laravel | |
 | Files | S3-compatible object storage | ID images private, served by signed URLs |
 | Payments | PayMongo or Xendit | Every webhook stored in `payment_webhooks` first |
-| Hosting | One VPS to start, set up with Laravel Forge or Ploi | Daily off-site database backups |
-| Monitoring | Sentry for errors; Laravel Pulse for performance | |
+| Hosting | One VPS to start, set up with Laravel Forge or Ploi | Daily off-site database backups from the app (below) |
+| Monitoring | Sentry for errors; Laravel Pulse for performance; Horizon for queues | Sentry: errors only, off while `SENTRY_LARAVEL_DSN` is empty, every event scrubbed of the PII list in decision 0010 (users and staff by id only). Pulse at `/pulse` and Horizon at `/horizon` sit behind the console sign-in with 2FA (owner and admin; Horizon retries owner-only with a fresh password); Pulse is on unless `PULSE_ENABLED` is false |
+
+**Backups (decision 0010, Q4):** `spatie/laravel-backup` dumps the database daily at 01:30 Manila through the maintenance database account, encrypts the zip with AES-256 under `BACKUP_ARCHIVE_PASSWORD` and uploads it to a bucket at another provider or region; kept 7 days, then daily for 16 days, weekly for 8 weeks, monthly for 6 months. Nothing runs until both `BACKUP_DISK_BUCKET` and `DB_MAINT_USERNAME` are set. Runbook and restore drill: `docs/ops.md`.
 
 **Maps and location:** `google_maps_flutter` (Maps SDK for Android) for the map and `geolocator` for GPS in the app. On the server, MySQL spatial columns (`POINT SRID 4326`) with a spatial index and `ST_Distance_Sphere()` handle radius search and distances. The nearest barangay comes from the `barangays.center` points, so no paid geocoding call is needed. Check current Google Maps Platform pricing before launch; `flutter_map` with a hosted OpenStreetMap tile provider is the fallback.
 
@@ -366,7 +371,8 @@ Both share the MySQL database, the services listed below, the queue and the sche
 | `DispatchRequestedCashOuts` | Scheduler, every 5 min | Queues the payout of cash-outs still `requested` 5 minutes after the request (a lost queue dispatch) |
 | `RefundFailedPayouts` | Scheduler, hourly | Refunds payouts failed for `timers.failed_payout_refund_hours` with no staff action |
 | `PurgeChatImages` | Scheduler, daily 03:00 Manila | Deletes chat photos 30 days after the task ended; the message stays |
-| `PurgeIdImages` | Scheduler, daily | Deletes ID and selfie images 90 days after review |
+| `PurgeIdImages` | Scheduler, daily 03:00 Manila | Deletes ID and selfie images `timers.id_image_purge_days` (90) days after an approved or rejected review; the decision row stays |
+| `webhooks:prune` | Scheduler, daily 04:00 Manila, maintenance account | Deletes closed invalid-signature rows after `retention.invalid_webhook_days` (30) and stubs applied payloads to `{"pruned": true}` after `retention.webhook_payload_days` (180); never touches unprocessed or errored rows |
 
 **Running cost** at pilot scale is mainly one small VPS, object storage, SMS per OTP and payment provider fees; check current prices when choosing providers.
 

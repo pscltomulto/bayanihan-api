@@ -47,3 +47,16 @@ Set `zend.exception_ignore_args = On` in the production `php.ini` (CLI and FPM).
 ## Horizon writes
 
 Retrying, forgetting or deleting a failed job and changing monitored tags are owner-only and need a password confirmed in the last 15 minutes. Horizon's own screens don't ask for it: they answer with a bare 423. Open `/admin/user/confirm-password` and confirm the password first, then go back to `/horizon` and retry within 15 minutes.
+
+## Ops pages
+
+Horizon (`/horizon`) and Pulse (`/pulse`) sit behind the console sign-in with 2FA, on their own `ops-pages` limiter (120 a minute per staff member). Viewing needs `ops.view` (owner and admin, not moderators); Horizon's write actions need `ops.manage` (owner only) and a fresh password (above).
+
+## Error tracking and performance
+
+- Sentry reports errors only while `SENTRY_LARAVEL_DSN` is set; empty, nothing leaves the server and production logs a warning at boot. Every event, breadcrumb and log line passes the scrub list of decision 0010; users are sent by ulid, staff as `staff:{id}`.
+- Pulse is on unless `PULSE_ENABLED` is false; set `PULSE_ENABLED=false` to switch it off (the tests do). It keeps 7 days. With `PULSE_INGEST_DRIVER=redis`, run `php artisan pulse:work` under the supervisor.
+
+## Publishing the API docs
+
+After any API change run `php artisan docs:publish`: it regenerates the docs (`scribe:generate --force`) and copies `openapi.yaml` and `collection.json` to `docs/api/`, which are committed for the app developer. The HTML docs are at `/docs` on local and staging only, behind the console sign-in (any staff role); production has no docs route. `ApiDocsTest` fails when `docs/api/` misses a route or an example carries a mobile number, an account number or an exact pin.
