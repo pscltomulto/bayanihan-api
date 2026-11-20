@@ -208,6 +208,24 @@ it('refuses backup:run with a clear message when backups are not configured', fu
         ->and(Storage::disk('backups')->allFiles())->toBe([]);
 });
 
+it('reads an empty BACKUP_ARCHIVE_PASSWORD as no password', function () {
+    expect(data_get(backupConfigWith(['BACKUP_ARCHIVE_PASSWORD' => '']), 'backup.password'))->toBeNull()
+        ->and(data_get(backupConfigWith(['BACKUP_ARCHIVE_PASSWORD' => BACKUP_TEST_PASSWORD]), 'backup.password'))->toBe(BACKUP_TEST_PASSWORD);
+});
+
+it('refuses backup:run in any environment without :dataset', function (array $config, string $message) {
+    backupsOn();
+    config($config);
+
+    expect(Artisan::call('backup:run', ['--only-db' => true, '--disable-notifications' => true]))->not->toBe(0)
+        ->and(Artisan::output())->toContain($message)
+        ->and(Storage::disk('backups')->allFiles())->toBe([]);
+})->with([
+    'a maintenance user' => [['database.connections.mysql_maintenance.username' => ''], 'DB_MAINT_USERNAME'],
+    'an archive password' => [['backup.backup.password' => ''], 'BACKUP_ARCHIVE_PASSWORD'],
+    'an archive password (null)' => [['backup.backup.password' => null], 'BACKUP_ARCHIVE_PASSWORD'],
+]);
+
 it('schedules no backup command when backups are disabled', function () {
     $events = scheduleWithBackups(false);
 

@@ -132,7 +132,8 @@ return [
     | Ops
     |--------------------------------------------------------------------------
     |
-    | Backups run only when their off-site bucket is configured. The
+    | Backups run only when their off-site bucket and the maintenance account
+    | are configured. The
     | maintenance connection is the second MySQL account used by the backup
     | dump and the retention commands; the app's own account never deletes
     | payment_webhooks rows (db:grants).
@@ -141,7 +142,7 @@ return [
 
     'ops' => [
         'backups' => [
-            'enabled' => (string) env('BACKUP_DISK_BUCKET', '') !== '',
+            'enabled' => (string) env('BACKUP_DISK_BUCKET', '') !== '' && (string) env('DB_MAINT_USERNAME', '') !== '',
         ],
         'maintenance_connection' => 'mysql_maintenance',
     ],

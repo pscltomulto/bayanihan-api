@@ -16,7 +16,7 @@ The backup dump and `webhooks:prune` run as a second MySQL user, never the app's
 
 `spatie/laravel-backup` dumps the database (no files: images are already on S3) through the maintenance account with `mysqldump --single-transaction`, zips it with AES-256 under `BACKUP_ARCHIVE_PASSWORD` and uploads it to the `backups` disk. Schedule (Manila time): `backup:clean` 01:00, `backup:run --only-db` 01:30, `backup:monitor` 09:00. Kept: every backup for 7 days, then one a day for 16 days, one a week for 8 weeks, one a month for 6 months. Failures and an unhealthy monitor mail `BACKUP_NOTIFY_MAIL`.
 
-Nothing is scheduled, and `backup:run` refuses ("backups are not configured"), until `BACKUP_DISK_BUCKET` is set. Production refuses to boot with a bucket and no archive password.
+Nothing is scheduled, and `backup:run` refuses ("backups are not configured"), until both `BACKUP_DISK_BUCKET` and `DB_MAINT_USERNAME` are set. In every environment `backup:run` also refuses while `DB_MAINT_USERNAME` or `BACKUP_ARCHIVE_PASSWORD` is empty, and production refuses to boot with backups on and no archive password.
 
 ### Setting up the bucket
 

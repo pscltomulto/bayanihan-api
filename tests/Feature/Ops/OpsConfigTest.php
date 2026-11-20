@@ -93,10 +93,14 @@ it('lists every new ops key in :dataset with an empty placeholder', function (st
     }
 })->with(['.env.example', '.env.production.example']);
 
-it('turns backups on only when the backup bucket is set', function () {
-    expect(data_get(opsConfigWith('bayanihan.php', ['BACKUP_DISK_BUCKET' => '']), 'ops.backups.enabled'))->toBeFalse()
-        ->and(data_get(opsConfigWith('bayanihan.php', ['BACKUP_DISK_BUCKET' => 'bayanihan-backups-test']), 'ops.backups.enabled'))->toBeTrue();
-});
+it('turns backups on only when the backup bucket and the maintenance user are set', function (string $bucket, string $user, bool $enabled) {
+    expect(data_get(opsConfigWith('bayanihan.php', ['BACKUP_DISK_BUCKET' => $bucket, 'DB_MAINT_USERNAME' => $user]), 'ops.backups.enabled'))->toBe($enabled);
+})->with([
+    'neither' => ['', '', false],
+    'bucket only' => ['bayanihan-backups-test', '', false],
+    'maintenance user only' => ['', 'bayanihan_maint', false],
+    'both' => ['bayanihan-backups-test', 'bayanihan_maint', true],
+]);
 
 it('records Pulse unless PULSE_ENABLED is false', function (?string $value, bool $enabled) {
     expect(opsConfigWith('pulse.php', ['PULSE_ENABLED' => $value])['enabled'])->toBe($enabled);
