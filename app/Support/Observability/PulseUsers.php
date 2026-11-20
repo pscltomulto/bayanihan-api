@@ -19,6 +19,11 @@ class PulseUsers extends Users
     /** @var EloquentCollection<int, User> */
     private EloquentCollection $users;
 
+    public function __construct()
+    {
+        $this->users = new EloquentCollection;
+    }
+
     public function key(Authenticatable $user): int|string|null
     {
         return $user instanceof User ? $user->getAuthIdentifier() : null;

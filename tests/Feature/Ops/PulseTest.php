@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Support\Observability\PulseUsers;
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -156,4 +157,11 @@ it('stores a slow outgoing request without its query string', function () {
         ->toContain('v1')
         ->not->toContain('outgoing-secret')
         ->not->toContain('device');
+});
+
+it('names an unloaded user by id instead of failing', function () {
+    $found = (new PulseUsers)->find(42);
+
+    expect($found->name)->toBe('user #42')
+        ->and($found->extra)->toBe('');
 });
