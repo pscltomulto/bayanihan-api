@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddAdminSecurityHeaders;
 use App\Http\Middleware\EndIdleAdminSession;
 use App\Http\Middleware\EnsureAdminActive;
 use App\Http\Middleware\RequirePasswordChange;
@@ -127,7 +128,7 @@ return [
         'assets_directory' => null,
 
         // Middleware to attach to the docs endpoint (if `add_routes` is true).
-        'middleware' => ['web', EndIdleAdminSession::class, EnsureAdminActive::class, 'auth:admin', RequirePasswordChange::class, RequireTwoFactor::class, 'throttle:admin-requests'],
+        'middleware' => [AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, EnsureAdminActive::class, 'auth:admin', RequirePasswordChange::class, RequireTwoFactor::class, 'throttle:admin-requests'],
     ],
 
     'external' => [
@@ -137,7 +138,8 @@ return [
     'try_it_out' => [
         // Add a Try It Out button to your endpoints so consumers can test endpoints right from their browser.
         // Don't forget to enable CORS headers for your endpoints.
-        'enabled' => true,
+        // Off: it needs an inline script and lodash from a CDN, which the console CSP on /docs refuses (decision 0010, K3).
+        'enabled' => false,
 
         // The base URL to use in the API tester. Leave as null to be the same as the displayed URL (`scribe.base_url`).
         'base_url' => null,
