@@ -437,7 +437,7 @@ it('keeps payout_accounts in the default tier and cash_ins, cash_outs and paymen
 //
 // `db:grants --role=maintenance` prints, for the maintenance user, the same
 // leading REVOKE and role revokes as the app role, then exactly: SELECT, LOCK
-// TABLES, SHOW VIEW, TRIGGER on the schema (for the dump), DELETE on
+// TABLES, SHOW VIEW on the schema (for the dump, which skips triggers), DELETE on
 // payment_webhooks and a column grant UPDATE (`payload`) on payment_webhooks.
 // --role=app (the default) is unchanged; any other role is refused.
 
@@ -515,7 +515,7 @@ it('prints exactly the maintenance grants for --role=maintenance', function () {
     expect(grantsStatements(Artisan::output()))->toBe([
         "REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'maint_user'@'10.0.0.%';",
         "SET DEFAULT ROLE NONE TO 'maint_user'@'10.0.0.%';",
-        "GRANT SELECT, LOCK TABLES, SHOW VIEW, TRIGGER ON `{$database}`.* TO 'maint_user'@'10.0.0.%';",
+        "GRANT SELECT, LOCK TABLES, SHOW VIEW ON `{$database}`.* TO 'maint_user'@'10.0.0.%';",
         "GRANT DELETE ON `{$database}`.`payment_webhooks` TO 'maint_user'@'10.0.0.%';",
         "GRANT UPDATE (`payload`) ON `{$database}`.`payment_webhooks` TO 'maint_user'@'10.0.0.%';",
     ]);

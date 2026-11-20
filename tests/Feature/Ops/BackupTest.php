@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schedule as ScheduleFacade;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Backup\Tasks\Backup\DbDumperFactory;
 use Symfony\Component\Process\ExecutableFinder;
 
 /*
@@ -198,6 +199,14 @@ it('keeps all backups for 7 days, then daily for 16 days, weekly for 8 weeks and
         'keep_yearly_backups_for_years' => 0,
     ])
         ->and(collect(config('backup.monitor_backups'))->pluck('disks')->flatten()->all())->toBe(['backups']);
+});
+
+it('dumps through the maintenance account without tablespaces or triggers, which it has no grant for', function () {
+    config(['database.connections.mysql_maintenance.username' => 'bayanihan_maint']);
+
+    $command = DbDumperFactory::createFromConnection('mysql_maintenance')->getDumpCommand('dump.sql', 'credentials.cnf');
+
+    expect($command)->toContain('--no-tablespaces')->toContain('--skip-triggers');
 });
 
 it('refuses backup:run with a clear message when backups are not configured', function () {

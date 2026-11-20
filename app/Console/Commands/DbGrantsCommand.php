@@ -139,7 +139,7 @@ class DbGrantsCommand extends Command
         $schema = $this->quoteIdentifier($database);
         $webhooks = $this->quoteIdentifier('payment_webhooks');
 
-        $this->line("GRANT SELECT, LOCK TABLES, SHOW VIEW, TRIGGER ON {$schema}.* TO '{$user}'@'{$host}';");
+        $this->line("GRANT SELECT, LOCK TABLES, SHOW VIEW ON {$schema}.* TO '{$user}'@'{$host}';");
         $this->line("GRANT DELETE ON {$schema}.{$webhooks} TO '{$user}'@'{$host}';");
         $this->line("GRANT UPDATE (`payload`) ON {$schema}.{$webhooks} TO '{$user}'@'{$host}';");
     }

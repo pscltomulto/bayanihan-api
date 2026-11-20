@@ -9,7 +9,7 @@ The backup dump and `webhooks:prune` run as a second MySQL user, never the app's
 1. Create the user: `CREATE USER 'bayanihan_maint'@'10.0.0.%' IDENTIFIED BY '…';`
 2. Print and apply its grants (re-run after every migration, like the app's):
    `php artisan db:grants --user=bayanihan_maint --host=10.0.0.% --role=maintenance | mysql -u root -p`
-   It gets `SELECT, LOCK TABLES, SHOW VIEW, TRIGGER` on the schema for the dump, and on `payment_webhooks` only `DELETE` and `UPDATE (payload)`.
+   It gets `SELECT, LOCK TABLES, SHOW VIEW` on the schema for the dump (which skips triggers), and on `payment_webhooks` only `DELETE` and `UPDATE (payload)`.
 3. Set `DB_MAINT_USERNAME` and `DB_MAINT_PASSWORD` in the server's `.env`.
 
 ## Off-site backups
