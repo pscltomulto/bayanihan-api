@@ -175,6 +175,7 @@ class TaskController extends Controller
      *
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.30889, "lng": 123.30702, "radius_m": 350}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "applicant_count": 0, "applications_open": true, "photos": [{"url": "http://localhost:8000/storage/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "sort": 0}], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": null, "created_at": "2026-10-26T03:14:00Z"}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function show(ShowTaskRequest $request, Task $task): TaskResource
     {

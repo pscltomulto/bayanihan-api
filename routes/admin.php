@@ -52,7 +52,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
     ->prefix('admin')
     ->group(function () {
         Route::middleware('guest:admin')->group(function () {
-            Route::get('login', [AuthPageController::class, 'login'])->name('admin.login');
+            Route::get('login', [AuthPageController::class, 'login'])->middleware('throttle:admin-requests')->name('admin.login');
             Route::get('two-factor-challenge', [AuthPageController::class, 'challenge'])->name('two-factor.login');
         });
 
@@ -61,7 +61,7 @@ Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::c
         Route::post('user/confirm-password', [ConfirmablePasswordController::class, 'store'])->middleware(['auth:admin', 'throttle:admin-confirm-password'])->name('password.confirm.store');
     });
 
-Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'auth:admin'])
+Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'auth:admin', 'throttle:admin-requests'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () use ($stepUp) {

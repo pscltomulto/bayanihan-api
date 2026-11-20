@@ -18,16 +18,16 @@ use Tests\Support\ApplicationFixtures as A;
 
 dataset('application routes', [
     'tasks.applications.store' => ['tasks.applications.store', 'POST', 'api/v1/tasks/{task}/applications', 'throttle:applications', true],
-    'tasks.applications.index' => ['tasks.applications.index', 'GET', 'api/v1/tasks/{task}/applications', null, false],
+    'tasks.applications.index' => ['tasks.applications.index', 'GET', 'api/v1/tasks/{task}/applications', 'throttle:api-reads', false],
     'tasks.applications.close' => ['tasks.applications.close', 'POST', 'api/v1/tasks/{task}/applications/close', 'throttle:application-decisions', true],
     'tasks.withdraw' => ['tasks.withdraw', 'POST', 'api/v1/tasks/{task}/withdraw', 'throttle:application-decisions', true],
-    'applications.show' => ['applications.show', 'GET', 'api/v1/applications/{application}', null, false],
+    'applications.show' => ['applications.show', 'GET', 'api/v1/applications/{application}', 'throttle:api-reads', false],
     'applications.destroy' => ['applications.destroy', 'DELETE', 'api/v1/applications/{application}', 'throttle:applications', true],
     'applications.shortlist' => ['applications.shortlist', 'POST', 'api/v1/applications/{application}/shortlist', 'throttle:application-decisions', true],
     'applications.accept' => ['applications.accept', 'POST', 'api/v1/applications/{application}/accept', 'throttle:application-decisions', true],
-    'applications.messages.index' => ['applications.messages.index', 'GET', 'api/v1/applications/{application}/messages', null, false],
+    'applications.messages.index' => ['applications.messages.index', 'GET', 'api/v1/applications/{application}/messages', 'throttle:api-reads', false],
     'applications.messages.store' => ['applications.messages.store', 'POST', 'api/v1/applications/{application}/messages', 'throttle:application-messages', true],
-    'me.applications.index' => ['me.applications.index', 'GET', 'api/v1/me/applications', null, false],
+    'me.applications.index' => ['me.applications.index', 'GET', 'api/v1/me/applications', 'throttle:api-reads', false],
 ]);
 
 function applicationRoute(string $name): LaravelRoute

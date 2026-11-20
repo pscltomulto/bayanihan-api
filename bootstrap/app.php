@@ -23,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withBroadcasting(
         __DIR__.'/../routes/channels.php',
-        ['prefix' => 'api', 'middleware' => ['api', 'auth:sanctum', RejectClosedAccount::class]],
+        ['prefix' => 'api', 'middleware' => ['api', 'auth:sanctum', RejectClosedAccount::class, 'throttle:broadcast-auth']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustHosts(at: fn () => ['^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST)).'$'], subdomains: false);

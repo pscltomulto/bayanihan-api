@@ -33,6 +33,7 @@ class MeNotificationController extends Controller
      *
      * @response 200 {"data": [{"id": "9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e", "kind": "proof_submitted", "title": "Work reported done", "body": "Ben says the work is done. Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner.", "task_ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": null, "standing": null, "read_at": null, "created_at": "2026-11-04T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20, "unread_count": 1}}
      * @response 422 scenario="Bad cursor" {"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function index(NotificationListRequest $request): JsonResponse
     {

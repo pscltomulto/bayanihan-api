@@ -37,6 +37,7 @@ class ApplicationController extends Controller
      * @response 200 scenario="As the applicant" {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}
      * @response 200 scenario="As the poster" {"data": {"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "distance_band": "under_1_km", "category_done": 3, "shortlisted": false, "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 21}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function show(Request $request, Application $application): MyApplicationResource|ApplicantResource
     {
@@ -123,6 +124,7 @@ class ApplicationController extends Controller
      *
      * @response 200 {"data": [{"from": "worker", "body": "Pwede po ba 7am?", "created_at": "2026-10-28T05:20:00Z"}, {"from": "poster", "body": "Oo naman.", "created_at": "2026-10-28T05:31:00Z"}], "meta": {"poster_questions": 1, "worker_questions": 1, "max_questions": 3}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function messages(Request $request, Application $application): JsonResponse
     {

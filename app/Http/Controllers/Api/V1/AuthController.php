@@ -90,6 +90,7 @@ class AuthController extends Controller
      *
      * @response 204 scenario="Signed out"
      * @response 401 {"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function destroyToken(Request $request, AuthService $auth): Response
     {
@@ -110,6 +111,7 @@ class AuthController extends Controller
      *
      * @response 204 scenario="Signed out on every device"
      * @response 401 {"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function revokeAllTokens(Request $request, AuthService $auth): Response
     {

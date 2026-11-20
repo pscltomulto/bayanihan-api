@@ -36,6 +36,7 @@ class UserRatingController extends Controller
      * @response 200 {"data": [{"ulid": "01jbh2k4m6n8p0q2r4s6t8v0w2", "stars": 5, "comment": "Salamat, ang limpyo!", "role_of_rated": "worker", "from": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana", "photo_url": null, "verified": false, "rating_avg": "4.0", "rating_count": 1}, "created_at": "2026-11-05T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 422 {"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function index(UserRatingListRequest $request, string $ulid): JsonResponse
     {

@@ -60,6 +60,7 @@ class VerificationController extends Controller
      *
      * @response 200 {"data": {"status": "rejected", "submitted_at": "2026-10-22T05:12:00Z", "reject_reason": "blurry", "reviewed_at": "2026-10-23T01:30:00Z"}}
      * @response 200 scenario="Never submitted" {"data": null}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function show(Request $request): JsonResponse|VerificationResource
     {

@@ -35,7 +35,7 @@ use App\Http\Middleware\TouchLastActive;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
-    Route::get('health', HealthController::class)->name('health');
+    Route::get('health', HealthController::class)->middleware('throttle:health')->name('health');
 
     Route::post('auth/otp/request', [AuthController::class, 'requestOtp'])->name('auth.otp.request');
     Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp'])->name('auth.otp.verify');
@@ -55,24 +55,24 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->whereIn('provider', array_column(PaymentProvider::cases(), 'value'))->middleware('throttle:payment-webhooks')->name('webhooks.store');
 
     Route::middleware(['auth:sanctum', RejectClosedAccount::class, TouchLastActive::class])->group(function () {
-        Route::delete('auth/token', [AuthController::class, 'destroyToken'])->name('auth.token.destroy');
-        Route::post('auth/tokens/revoke-all', [AuthController::class, 'revokeAllTokens'])->name('auth.tokens.revoke-all');
+        Route::delete('auth/token', [AuthController::class, 'destroyToken'])->middleware('throttle:auth-tokens')->name('auth.token.destroy');
+        Route::post('auth/tokens/revoke-all', [AuthController::class, 'revokeAllTokens'])->middleware('throttle:auth-tokens')->name('auth.tokens.revoke-all');
 
-        Route::get('me', [MeController::class, 'show'])->name('me.show');
-        Route::post('me/devices', [DeviceController::class, 'store'])->name('me.devices.store');
-        Route::get('me/verification', [VerificationController::class, 'show'])->name('me.verification.show');
-        Route::get('me/tasks', [MeTaskController::class, 'tasks'])->name('me.tasks.index');
-        Route::get('me/jobs', [MeTaskController::class, 'jobs'])->name('me.jobs.index');
-        Route::get('users/{ulid}', [UserController::class, 'show'])->whereUlid('ulid')->name('users.show');
-        Route::get('users/{ulid}/ratings', [UserRatingController::class, 'index'])->whereUlid('ulid')->name('users.ratings.index');
+        Route::get('me', [MeController::class, 'show'])->middleware('throttle:api-reads')->name('me.show');
+        Route::post('me/devices', [DeviceController::class, 'store'])->middleware('throttle:devices')->name('me.devices.store');
+        Route::get('me/verification', [VerificationController::class, 'show'])->middleware('throttle:api-reads')->name('me.verification.show');
+        Route::get('me/tasks', [MeTaskController::class, 'tasks'])->middleware('throttle:api-reads')->name('me.tasks.index');
+        Route::get('me/jobs', [MeTaskController::class, 'jobs'])->middleware('throttle:api-reads')->name('me.jobs.index');
+        Route::get('users/{ulid}', [UserController::class, 'show'])->whereUlid('ulid')->middleware('throttle:profile-reads')->name('users.show');
+        Route::get('users/{ulid}/ratings', [UserRatingController::class, 'index'])->whereUlid('ulid')->middleware('throttle:profile-reads')->name('users.ratings.index');
         Route::get('tasks/quote', [TaskController::class, 'quote'])->middleware('throttle:task-quotes')->name('tasks.quote');
         Route::get('tasks', [TaskController::class, 'index'])->middleware('throttle:feed')->name('tasks.index');
-        Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->name('tasks.show');
-        Route::get('tasks/{task}/applications', [TaskApplicationController::class, 'index'])->whereUlid('task')->name('tasks.applications.index');
-        Route::get('applications/{application}', [ApplicationController::class, 'show'])->whereUlid('application')->name('applications.show');
-        Route::get('applications/{application}/messages', [ApplicationController::class, 'messages'])->whereUlid('application')->name('applications.messages.index');
-        Route::get('me/applications', [MeApplicationController::class, 'index'])->name('me.applications.index');
-        Route::get('me/notifications', [MeNotificationController::class, 'index'])->name('me.notifications.index');
+        Route::get('tasks/{task}', [TaskController::class, 'show'])->whereUlid('task')->middleware('throttle:api-reads')->name('tasks.show');
+        Route::get('tasks/{task}/applications', [TaskApplicationController::class, 'index'])->whereUlid('task')->middleware('throttle:api-reads')->name('tasks.applications.index');
+        Route::get('applications/{application}', [ApplicationController::class, 'show'])->whereUlid('application')->middleware('throttle:api-reads')->name('applications.show');
+        Route::get('applications/{application}/messages', [ApplicationController::class, 'messages'])->whereUlid('application')->middleware('throttle:api-reads')->name('applications.messages.index');
+        Route::get('me/applications', [MeApplicationController::class, 'index'])->middleware('throttle:api-reads')->name('me.applications.index');
+        Route::get('me/notifications', [MeNotificationController::class, 'index'])->middleware('throttle:api-reads')->name('me.notifications.index');
         Route::get('wallet', [WalletController::class, 'show'])->middleware('throttle:wallet-reads')->name('wallet.show');
         Route::get('wallet/history', [WalletController::class, 'history'])->middleware('throttle:wallet-reads')->name('wallet.history');
         Route::get('wallet/payout-accounts', [PayoutAccountController::class, 'index'])->middleware('throttle:wallet-reads')->name('wallet.payout-accounts.index');
@@ -82,18 +82,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->whereUlid('cashOut')->middleware('throttle:wallet-reads')->name('wallet.cash-outs.show');
         Route::post('me/notifications/read', [MeNotificationController::class, 'read'])
             ->middleware('throttle:notification-reads')->name('me.notifications.read');
-        Route::get('disputes/{dispute}', [DisputeController::class, 'show'])->whereUlid('dispute')->name('disputes.show');
-        Route::get('tasks/{task}/messages', [TaskMessageController::class, 'index'])->whereUlid('task')->name('tasks.messages.index');
+        Route::get('disputes/{dispute}', [DisputeController::class, 'show'])->whereUlid('dispute')->middleware('throttle:api-reads')->name('disputes.show');
+        Route::get('tasks/{task}/messages', [TaskMessageController::class, 'index'])->whereUlid('task')->middleware('throttle:api-reads')->name('tasks.messages.index');
         Route::post('tasks/{task}/messages/read', [TaskMessageController::class, 'read'])
             ->whereUlid('task')->middleware('throttle:chat-reads')->name('tasks.messages.read');
 
         // Suspended users are read-only (decision 0003 #2).
         Route::middleware(EnsureUserIsActive::class)->group(function () {
-            Route::patch('me', [MeController::class, 'update'])->name('me.update');
+            Route::patch('me', [MeController::class, 'update'])->middleware('throttle:profile-writes')->name('me.update');
             Route::post('me/photo', [MeController::class, 'updatePhoto'])
                 ->middleware('throttle:photo-uploads')
                 ->name('me.photo.store');
-            Route::put('me/skills', [MeController::class, 'updateSkills'])->name('me.skills.update');
+            Route::put('me/skills', [MeController::class, 'updateSkills'])->middleware('throttle:profile-writes')->name('me.skills.update');
             Route::post('me/verification', [VerificationController::class, 'store'])
                 ->middleware('throttle:verification-submissions')
                 ->name('me.verification.store');

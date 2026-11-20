@@ -304,6 +304,18 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('admin-user-pages', fn (Request $request) => Limit::perMinute(60)->by('admin-user-pages:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('admin-settlements', fn (Request $request) => Limit::perMinute(30)->by('admin-settlements:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('health', fn (Request $request) => Limit::perMinute(60)->by('health:'.$request->ip()));
+        RateLimiter::for('auth-tokens', fn (Request $request) => Limit::perMinute(10)->by('auth-tokens:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('api-reads', fn (Request $request) => Limit::perMinute(120)->by('api-reads:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('profile-reads', fn (Request $request) => Limit::perMinute(60)->by('profile-reads:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('profile-writes', fn (Request $request) => Limit::perHour(30)->by('profile-writes:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('devices', fn (Request $request) => Limit::perHour(10)->by('devices:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('broadcast-auth', fn (Request $request) => Limit::perMinute(60)->by('broadcast-auth:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('admin-requests', function (Request $request) {
+            $staffId = $request->user('admin')?->getAuthIdentifier();
+
+            return Limit::perMinute(300)->by($staffId !== null ? 'admin-requests:staff:'.$staffId : 'admin-requests:ip:'.$request->ip());
+        });
 
         foreach (AdminAbility::cases() as $ability) {
             Gate::define("admin.{$ability->value}", fn (mixed $staff) => $staff instanceof AdminUser && $this->app->make(AdminGate::class)->allows($staff, $ability));

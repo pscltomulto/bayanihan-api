@@ -43,6 +43,7 @@ class TaskMessageController extends Controller
      * @response 200 {"data": [{"ulid": "01JBH0V3S1T5W7X9Y1Z3A5B7C9", "from": "worker", "type": "text", "body": "Andito na po ako sa gate.", "image_url": null, "created_at": "2026-11-04T01:02:00Z"}, {"ulid": "01JBH0T9P7Q3R5S7T9V1W3X5Y7", "from": "system", "type": "system", "body": "Ben started the task.", "image_url": null, "created_at": "2026-11-04T01:00:00Z"}], "meta": {"next_cursor": null, "per_page": 30, "unread_count": 1, "locked_at": null}}
      * @response 403 scenario="Open task" {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function index(ChatMessageListRequest $request, Task $task, ChatService $chat): JsonResponse
     {
