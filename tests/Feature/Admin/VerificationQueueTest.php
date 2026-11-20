@@ -180,7 +180,7 @@ it('sends a guest and an app user to the admin login instead of the image', func
     AF::assertRedirectsToLogin($this->get(reviewUrl($this->user, '/images/id')));
 });
 
-it('answers 410 for an image deleted after 90 days', function () {
+it('answers 410 for an image deleted by the purge', function () {
     $this->verification->forceFill(['images_purged_at' => now(), 'id_image_path' => null, 'selfie_path' => null])->save();
 
     AF::get(AF::staff('admin'), reviewUrl($this->user, '/images/id'))->assertStatus(410);

@@ -47,7 +47,7 @@ const statusTone = { pending: 'amber', approved: 'green', rejected: 'red' };
             <figure v-for="image in [{ url: verification.id_image_url, label: `ID photo (${idTypeLabel(verification.id_type)})` }, { url: verification.selfie_url, label: 'Selfie' }]" :key="image.label">
                 <img v-if="image.url" :src="image.url" :alt="image.label" class="max-h-96 w-full rounded-lg border border-line bg-white object-contain" />
                 <div v-else class="flex h-48 items-center justify-center rounded-lg border border-dashed border-line bg-white px-4 text-center text-sm text-muted">
-                    {{ verification.images_purged ? 'Image deleted after 90 days.' : 'Not shown for your own account.' }}
+                    {{ verification.images_purged ? 'Image deleted.' : 'Not shown for your own account.' }}
                 </div>
                 <figcaption class="mt-1 text-xs text-muted">{{ image.label }}</figcaption>
             </figure>
