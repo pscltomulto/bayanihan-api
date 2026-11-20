@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\Task;
 use App\Models\User;
 use App\Models\Verification;
+use App\Services\LedgerAuditor;
 use App\Services\VerificationService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -10,7 +12,9 @@ use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Tests\Support\AdminFixtures as AF;
 use Tests\Support\AuthFixtures;
+use Tests\Support\TaskFixtures;
 use Tests\Support\TaskRace;
+use Tests\Support\WalletFixtures;
 
 /*
 | Phase 10 plan task 2: PurgeIdImages racing a staff member opening an ID
@@ -74,3 +78,42 @@ it('answers every image load during a purge with the image or 410, never 500', f
         ->and($after)->toBe(410)
         ->and($target->fresh()->images_purged_at)->not->toBeNull();
 });
+
+/*
+| Phase 10 plan task 8 (O8): a dormant mark landing while a post is in
+| flight. The stamped tier-1 poster's first ID check is approved (which sets
+| dormant_review_required_at) in one process while the poster posts in
+| another; both lock the poster's row first. Whoever holds the lock first
+| wins: the post completes (201, escrow locked) and the approval follows, or
+| the approval commits first and the post is refused with
+| ACCOUNT_REVIEW_PENDING. Never half: no task without escrow, no escrow
+| without a task, and the ledger stays balanced.
+*/
+
+it('lets a post racing a dormant mark either complete first or be refused, never half', function () {
+    TaskFixtures::boot();
+
+    [$context, $results] = TaskRace::overlapping(function () {
+        $poster = TaskFixtures::poster(2000, 1);
+        $poster->forceFill(['reverify_required_at' => now()->subDay(), 'last_active_at' => now()])->save();
+        $verification = Verification::factory()->for($poster)->create(['created_at' => now()]);
+        $body = base64_encode((string) json_encode(TaskFixtures::payload(['points' => 300])));
+
+        return [$poster, [
+            ['post', AuthFixtures::token($poster), $body, 'o8-race-key'],
+            ['admin-approve-verification', (string) AF::staff('admin')->id, (string) $verification->id],
+        ]];
+    }, fn () => $this->truncateTablesForAllConnections());
+
+    [$post, $approve] = $results;
+    $poster = $context->fresh();
+    $tasks = Task::query()->where('poster_id', $poster->id)->count();
+    $approvalFirst = $approve['locked_at'] < $post['locked_at'];
+
+    expect($approve['ok'])->toBeTrue('approval failed: '.json_encode($approve))
+        ->and($poster->dormant_review_required_at)->not->toBeNull()
+        ->and($post['ok'] ? $post['status'] : $post['code'])->toBe($approvalFirst ? 'ACCOUNT_REVIEW_PENDING' : 201)
+        ->and($tasks)->toBe($post['ok'] ? 1 : 0)
+        ->and(WalletFixtures::wallet($poster)->locked)->toBe($post['ok'] ? 300 : 0)
+        ->and(app(LedgerAuditor::class)->check())->toBe([]);
+})->repeat(3);
