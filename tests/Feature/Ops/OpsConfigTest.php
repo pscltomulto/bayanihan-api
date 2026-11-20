@@ -137,6 +137,15 @@ it('never falls back to the app account when DB_MAINT_USERNAME is empty', functi
         ->and($connections['mysql_maintenance']['password'] ?? null)->not->toBe('app-secret');
 });
 
+it('reads the maintenance connection URL from DB_MAINT_URL only, never DB_URL', function () {
+    $withUrl = opsConfigWith('database.php', ['DB_MAINT_URL' => 'mysql://bayanihan_maint:maint-secret@db.internal:3306/bayanihan', 'DB_URL' => 'mysql://bayanihan_app:app-secret@db.internal/bayanihan']);
+    $withoutUrl = opsConfigWith('database.php', ['DB_MAINT_URL' => null, 'DB_URL' => 'mysql://bayanihan_app:app-secret@db.internal/bayanihan']);
+
+    expect($withUrl['connections']['mysql_maintenance']['url'] ?? null)->toBe('mysql://bayanihan_maint:maint-secret@db.internal:3306/bayanihan')
+        ->and($withoutUrl['connections']['mysql_maintenance'])->toHaveKey('url')
+        ->and($withoutUrl['connections']['mysql_maintenance']['url'])->toBeNull();
+});
+
 it('defines the backups disk on its own S3-compatible keys, throwing on failure', function () {
     $disk = opsConfigWith('filesystems.php', [
         'BACKUP_DISK_KEY' => 'backup-key', 'BACKUP_DISK_SECRET' => 'backup-secret', 'BACKUP_DISK_BUCKET' => 'bayanihan-backups-test',

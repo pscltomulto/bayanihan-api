@@ -67,6 +67,7 @@ return [
         // No fallback to DB_USERNAME: without its own account the maintenance work refuses to run.
         'mysql_maintenance' => [
             'driver' => 'mysql',
+            'url' => env('DB_MAINT_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
             'database' => env('DB_DATABASE', 'laravel'),
