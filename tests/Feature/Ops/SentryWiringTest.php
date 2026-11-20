@@ -2,6 +2,7 @@
 
 use App\Exceptions\Domain\InvalidTransition;
 use App\Models\User;
+use App\Services\OtpService;
 use App\Support\Observability\Scrubber;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -13,7 +14,9 @@ use Sentry\Breadcrumb;
 use Sentry\Event;
 use Sentry\EventHint;
 use Sentry\ExceptionDataBag;
+use Sentry\Frame;
 use Sentry\SentrySdk;
+use Sentry\Stacktrace;
 use Sentry\State\HubInterface;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
@@ -99,6 +102,64 @@ it('configures Sentry for errors only, without default PII, bindings or request 
         ->and(config('sentry.environment'))->toBe(config('app.env'))
         ->and(config('sentry.dsn'))->toBeEmpty();
 });
+
+it('collects no stack frame variables, query data, queue arguments, request bodies or user info', function () {
+    expect(config('sentry.data_collection.stack_frame_variables'))->toBeFalse()
+        ->and(config('sentry.data_collection.database_query_data'))->toBeFalse()
+        ->and(config('sentry.data_collection.queues'))->toBeFalse()
+        ->and(config('sentry.data_collection.http_bodies'))->toBe([])
+        ->and(config('sentry.data_collection.user_info'))->toBeFalse()
+        ->and(config('sentry.data_collection.cookies'))->toBe(['mode' => 'off'])
+        ->and(config('sentry.data_collection.gen_ai'))->toBe(['inputs' => false, 'outputs' => false]);
+});
+
+it('sends no frame variables for an exception thrown inside a method taking a phone', function () {
+    $recorder = sentryRecorder();
+    $sender = new class
+    {
+        public function send(string $phone, string $code): void
+        {
+            throw new RuntimeException('SMS gateway refused the message');
+        }
+    };
+
+    try {
+        $sender->send('+639171234567', '482913');
+    } catch (RuntimeException $e) {
+        report($e);
+    }
+
+    expect($recorder->events)->toHaveCount(1);
+    $frames = collect($recorder->events[0]->getExceptions())->flatMap(fn (ExceptionDataBag $bag) => $bag->getStacktrace()?->getFrames() ?? []);
+    expect($frames)->not->toBeEmpty()
+        ->and($frames->filter(fn (Frame $frame) => $frame->getVars() !== [])->all())->toBe([])
+        ->and((string) json_encode($frames->map(fn (Frame $frame) => [$frame->getFunctionName(), $frame->getVars()])))->not->toContain('9171234567')->not->toContain('482913');
+});
+
+it('clears the variables of every exception and event stack frame in beforeSend', function () {
+    $frame = fn () => new Frame('send', 'app/Services/OtpService.php', 61, null, null, ['phone' => '+639171234567', 'code' => '482913']);
+    $event = Event::createEvent();
+    $event->setExceptions([new ExceptionDataBag(new RuntimeException('failed'), new Stacktrace([$frame(), $frame()]))]);
+    $event->setStacktrace(new Stacktrace([$frame()]));
+
+    $scrubbed = Scrubber::beforeSend($event, null);
+
+    $frames = [...$scrubbed->getExceptions()[0]->getStacktrace()->getFrames(), ...$scrubbed->getStacktrace()->getFrames()];
+    expect($frames)->toHaveCount(3)
+        ->and(array_map(fn (Frame $frame) => $frame->getVars(), $frames))->toBe([[], [], []]);
+});
+
+it('marks the OTP phone and code parameters sensitive so traces hide them', function (string $method, string $parameter) {
+    $found = collect((new ReflectionMethod(OtpService::class, $method))->getParameters())->firstWhere('name', $parameter);
+
+    expect($found)->not->toBeNull()
+        ->and($found->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+})->with([
+    ['request', 'phone'],
+    ['verify', 'phone'],
+    ['verify', 'code'],
+    ['maySignIn', 'phone'],
+]);
 
 it('points the before-send hooks at the Scrubber as static callables', function () {
     expect(config('sentry.before_send'))->toBe([Scrubber::class, 'beforeSend'])

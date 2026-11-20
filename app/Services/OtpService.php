@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use SensitiveParameter;
 
 /**
  * Issues and checks the six-digit sign-in codes (decision 0003).
@@ -43,7 +44,7 @@ class OtpService
      *
      * @throws ThrottleRequestsException
      */
-    public function request(string $phone, string $deviceId, string $ip): void
+    public function request(#[SensitiveParameter] string $phone, string $deviceId, string $ip): void
     {
         $ipKey = self::ipBucket($ip);
 
@@ -84,7 +85,7 @@ class OtpService
      *
      * @throws ThrottleRequestsException|OtpInvalid|OtpExpired|OtpLocked
      */
-    public function verify(string $phone, string $code, string $ip): void
+    public function verify(#[SensitiveParameter] string $phone, #[SensitiveParameter] string $code, string $ip): void
     {
         $phoneLimits = [
             ["otp:verify-fail:phone:{$phone}", $this->limit('otp_verify_per_phone_hour', 10), self::HOUR],
@@ -142,7 +143,7 @@ class OtpService
     /**
      * False for the platform phone and for closed or deleted accounts.
      */
-    public static function maySignIn(string $phone): bool
+    public static function maySignIn(#[SensitiveParameter] string $phone): bool
     {
         if ($phone === config('bayanihan.platform_user_phone')) {
             return false;

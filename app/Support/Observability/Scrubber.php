@@ -84,8 +84,17 @@ final class Scrubber
             $thrown[$exception->getMessage()] = self::scrubThrowable($exception);
         }
 
+        $stacktraces = [$event->getStacktrace()];
+
         foreach ($event->getExceptions() as $bag) {
             $bag->setValue($thrown[$bag->getValue()] ?? self::scrubString($bag->getValue()));
+            $stacktraces[] = $bag->getStacktrace();
+        }
+
+        foreach (array_filter($stacktraces) as $stacktrace) {
+            foreach ($stacktrace->getFrames() as $frame) {
+                $frame->setVars([]);
+            }
         }
 
         $request = $event->getRequest();
