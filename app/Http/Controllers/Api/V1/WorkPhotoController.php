@@ -24,6 +24,10 @@ class WorkPhotoController extends Controller
      *
      * @unauthenticated
      *
+     * @urlParam task_ulid string required The task's ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam kind string required before or after. Example: after
+     * @urlParam sort integer required The photo's position, from 1. Example: 1
+     *
      * @response 200 scenario="The JPEG" <binary>
      * @response 403 {"message": "Invalid signature.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}

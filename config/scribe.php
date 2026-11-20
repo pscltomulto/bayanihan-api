@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Middleware\EndIdleAdminSession;
+use App\Http\Middleware\EnsureAdminActive;
+use App\Http\Middleware\RequirePasswordChange;
+use App\Http\Middleware\RequireTwoFactor;
 use Knuckles\Scribe\Config\AuthIn;
 use Knuckles\Scribe\Config\Defaults;
 use Knuckles\Scribe\Extracting\Strategies;
 
-use function Knuckles\Scribe\Config\configureStrategy;
 use function Knuckles\Scribe\Config\removeStrategies;
 
 // Scribe is a dev dependency; skip this file when it is not installed (composer install --no-dev).
@@ -23,10 +26,48 @@ return [
 
     // Text to place in the "Introduction" section, right after the `description`. Markdown and HTML are supported.
     'intro_text' => <<<'INTRO'
-            This documentation aims to provide all the information you need to work with our API.
+            The JSON API behind the Bayanihan app: neighbours in Dumaguete post everyday tasks with a points reward held in escrow, verified locals apply, and the worker is paid in points (1 point = ₱1) once the poster confirms.
 
-            <aside>As you scroll, you'll see code examples for working with the API in different programming languages in the dark area to the right (or as part of the content on mobile).
-            You can switch the language used with the tabs at the top right (or from the nav menu at the top left on mobile).</aside>
+            <h3>Signing in</h3>
+            Request a code with <code>POST /api/v1/auth/otp/request</code>, then exchange it with <code>POST /api/v1/auth/otp/verify</code>. Send the returned token on every other call as <code>Authorization: Bearer {token}</code>. Tokens expire after a stretch without use.
+
+            <h3>Headers</h3>
+            Send <code>Accept: application/json</code> on every request, and <code>Content-Type: application/json</code> with a JSON body (multipart for photo uploads).
+
+            <h3>Errors</h3>
+            Every error has the same shape: <code>{"message": "...", "code": "SNAKE_CASE_CODE", "errors": {...}}</code>. Branch on <code>"code"</code>, show <code>message</code>. Validation fails with 422, a missing or expired token with 401, a forbidden action with 403, an unknown ulid with 404, an action the task's current state doesn't allow with 409.
+
+            <h3>Idempotency-Key</h3>
+            Posting a task, cash-ins and cash-outs need an <code>Idempotency-Key</code> header (8 to 64 letters, digits, dashes or underscores). Retrying with the same key and the same body returns the first result instead of acting twice; the same key with a different body is a 409 <code>IDEMPOTENCY_CONFLICT</code>.
+
+            <h3>Paging</h3>
+            Lists use cursor pagination: follow <code>links.next</code> (or send <code>cursor</code> from <code>meta.next_cursor</code>) until it is null.
+
+            <h3>Route keys</h3>
+            Users, tasks, applications, disputes, cash-ins and cash-outs are addressed by their 26-character ulid, never a numeric id.
+
+            <h3>Rate limits</h3>
+            Every route is rate limited, per signed-in user (per address before sign-in). Over the limit the answer is 429 with code <code>TOO_MANY_REQUESTS</code> and a <code>Retry-After</code> header in seconds.
+
+            | Routes | Limit |
+            | --- | --- |
+            | Health check | 60 a minute per address |
+            | Sign-in code request and check | per phone, per address and overall, set by the operator |
+            | Sign out, sign out everywhere | 10 a minute |
+            | My profile, tasks, jobs, applications, notifications; task, application, chat and dispute reads | 120 a minute together |
+            | Other users' profiles and ratings | 60 a minute |
+            | Profile and skills changes | 30 an hour |
+            | Device registration | 10 an hour |
+            | Chat channel authorisation | 60 a minute |
+            | Task feed / fee quote | 120 / 60 a minute |
+            | Posting and cancelling tasks | 20 an hour |
+            | Applying / application decisions / application messages | 20 / 60 / 30 an hour |
+            | Start, proof, confirm, cancel requests | 30 an hour |
+            | Chat messages / chat images / read marker | 30 a minute / 20 an hour / 120 a minute |
+            | Profile / task / ID photos | 10 an hour / 30 an hour / 3 a day |
+            | Ratings / disputes / reports | 20 an hour / 20 an hour / 10 an hour and 30 a day |
+            | Wallet reads / cash-ins / cash-outs / payout accounts | 60 a minute / 10 an hour / 5 an hour / 10 a day |
+            | Signed photo links | 60 a minute per photo and address |
         INTRO,
 
     // The base URL displayed in the docs.
@@ -73,7 +114,8 @@ return [
 
     'laravel' => [
         // Whether to automatically create a docs route for you to view your generated docs. You can still set up routing manually.
-        'add_routes' => (bool) env('SCRIBE_ADD_ROUTES', env('APP_ENV') !== 'production'),
+        // Never in production, whatever SCRIBE_ADD_ROUTES says (decision 0010, Q6).
+        'add_routes' => env('APP_ENV') !== 'production' && (bool) env('SCRIBE_ADD_ROUTES', true),
 
         // URL path to use for the docs endpoint (if `add_routes` is true).
         // By default, `/docs` opens the HTML page, `/docs.postman` opens the Postman collection, and `/docs.openapi` the OpenAPI spec.
@@ -85,7 +127,7 @@ return [
         'assets_directory' => null,
 
         // Middleware to attach to the docs endpoint (if `add_routes` is true).
-        'middleware' => [],
+        'middleware' => ['web', EndIdleAdminSession::class, EnsureAdminActive::class, 'auth:admin', RequirePasswordChange::class, RequireTwoFactor::class, 'throttle:admin-requests'],
     ],
 
     'external' => [
@@ -237,16 +279,8 @@ return [
         'bodyParameters' => [
             ...Defaults::BODY_PARAMETERS_STRATEGIES,
         ],
-        'responses' => configureStrategy(
-            Defaults::RESPONSES_STRATEGIES,
-            Strategies\Responses\ResponseCalls::withSettings(
-                only: ['GET *'],
-                // Recommended: disable debug mode in response calls to avoid error stack traces in responses
-                config: [
-                    'app.debug' => false,
-                ]
-            )
-        ),
+        // Every endpoint carries hand-written @response examples; the docs never call the app.
+        'responses' => removeStrategies(Defaults::RESPONSES_STRATEGIES, [Strategies\Responses\ResponseCalls::class]),
         'responseFields' => [
             ...Defaults::RESPONSE_FIELDS_STRATEGIES,
         ],

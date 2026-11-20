@@ -28,40 +28,40 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
+        description: "The task's ulid."
         required: true
-        example: architecto
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
         type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
       kind:
         custom: []
         name: kind
-        description: ''
+        description: 'before or after.'
         required: true
-        example: before|after
+        example: after
         type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
       sort:
         custom: []
         name: sort
-        description: ''
+        description: "The photo's position, from 1."
         required: true
-        example: '564'
-        type: string
+        example: 1
+        type: integer
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      kind: before|after
-      sort: '564'
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      kind: after
+      sort: 1
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -140,7 +140,7 @@ endpoints:
         name: lat
         description: 'Your latitude, sent together with lng.'
         required: false
-        example: 9.30722
+        example: 9.3072
         type: number
         enumValues: []
         exampleWasSpecified: true
@@ -151,7 +151,7 @@ endpoints:
         name: lng
         description: 'Your longitude, sent together with lat.'
         required: false
-        example: 123.30902
+        example: 123.309
         type: number
         enumValues: []
         exampleWasSpecified: true
@@ -170,8 +170,8 @@ endpoints:
         nullable: false
         deprecated: false
     cleanBodyParameters:
-      lat: 9.30722
-      lng: 123.30902
+      lat: 9.3072
+      lng: 123.309
     fileParameters:
       before_photos:
         - null
@@ -279,7 +279,7 @@ endpoints:
         name: lat
         description: 'Your latitude, sent together with lng.'
         required: false
-        example: 9.30695
+        example: 9.3069
         type: number
         enumValues: []
         exampleWasSpecified: true
@@ -290,7 +290,7 @@ endpoints:
         name: lng
         description: 'Your longitude, sent together with lat.'
         required: false
-        example: 123.30874
+        example: 123.3087
         type: number
         enumValues: []
         exampleWasSpecified: true
@@ -310,8 +310,8 @@ endpoints:
         deprecated: false
     cleanBodyParameters:
       note: 'Tapos na po, malinis na ang kotse.'
-      lat: 9.30695
-      lng: 123.30874
+      lat: 9.3069
+      lng: 123.3087
     fileParameters:
       photos:
         - null
@@ -484,17 +484,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -504,8 +493,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -586,17 +574,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -606,8 +583,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -677,17 +653,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -697,8 +662,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []

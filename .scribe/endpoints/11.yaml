@@ -77,6 +77,12 @@ endpoints:
         content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
         headers: []
         description: 'Bad cursor'
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth:
       - headers

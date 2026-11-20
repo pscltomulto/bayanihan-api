@@ -22,6 +22,9 @@ class ApplicationPhotoController extends Controller
      *
      * @unauthenticated
      *
+     * @urlParam application_ulid string required The application's ulid. Example: 01JBG2K4M6P8R0T2V4X6Z8B0D2
+     * @urlParam sort integer required The photo's position, from 1. Example: 1
+     *
      * @response 200 scenario="The JPEG" <binary>
      * @response 403 {"message": "Invalid signature.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}

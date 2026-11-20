@@ -35,9 +35,9 @@ endpoints:
       phone:
         custom: []
         name: phone
-        description: 'A Philippine mobile number: 09171234567, 9171234567, 639171234567 or +639171234567.'
+        description: 'A Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX.'
         required: true
-        example: '09171234567'
+        example: 09XXXXXXXXX
         type: string
         enumValues: []
         exampleWasSpecified: true
@@ -55,7 +55,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanBodyParameters:
-      phone: '09171234567'
+      phone: 09XXXXXXXXX
       device_id: h
     fileParameters: []
     responses:
@@ -68,7 +68,7 @@ endpoints:
       -
         custom: []
         status: 422
-        content: '{"message": "Enter a Philippine mobile number, e.g. 09171234567.", "code": "VALIDATION_FAILED", "errors": {"phone": ["Enter a Philippine mobile number, e.g. 09171234567."]}}'
+        content: '{"message": "Enter a Philippine mobile number, e.g. 09XXXXXXXXX.", "code": "VALIDATION_FAILED", "errors": {"phone": ["Enter a Philippine mobile number, e.g. 09XXXXXXXXX."]}}'
         headers: []
         description: ''
       -
@@ -117,7 +117,7 @@ endpoints:
         name: phone
         description: 'The same phone the code was sent to, in any supported format.'
         required: true
-        example: '09171234567'
+        example: 09XXXXXXXXX
         type: string
         enumValues: []
         exampleWasSpecified: true
@@ -146,7 +146,7 @@ endpoints:
         nullable: true
         deprecated: false
     cleanBodyParameters:
-      phone: '09171234567'
+      phone: 09XXXXXXXXX
       code: '482913'
       device_name: 'Redmi Note 12'
     fileParameters: []
@@ -154,7 +154,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}'
+        content: '{"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}'
         headers: []
         description: ''
       -
@@ -229,6 +229,12 @@ endpoints:
         content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth:
       - headers
@@ -278,6 +284,12 @@ endpoints:
         custom: []
         status: 401
         content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []

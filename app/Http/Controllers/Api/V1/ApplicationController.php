@@ -88,7 +88,7 @@ class ApplicationController extends Controller
      *
      * @authenticated
      *
-     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     * @urlParam application_ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
      *
      * @bodyParam shortlisted boolean required true to star, false to remove the star. Example: true
      *
@@ -120,7 +120,7 @@ class ApplicationController extends Controller
      *
      * @authenticated
      *
-     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     * @urlParam application_ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
      *
      * @response 200 {"data": [{"from": "worker", "body": "Pwede po ba 7am?", "created_at": "2026-10-28T05:20:00Z"}, {"from": "poster", "body": "Oo naman.", "created_at": "2026-10-28T05:31:00Z"}], "meta": {"poster_questions": 1, "worker_questions": 1, "max_questions": 3}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
@@ -148,7 +148,7 @@ class ApplicationController extends Controller
      *
      * @authenticated
      *
-     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     * @urlParam application_ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
      *
      * @bodyParam body string required At most 300 characters. Example: Pwede po ba 7am?
      *
@@ -195,7 +195,7 @@ class ApplicationController extends Controller
      *
      * @authenticated
      *
-     * @urlParam ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+     * @urlParam application_ulid string required The application ulid. Example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
      *
      * @response 200 scenario="The task, as on GET /tasks/{ulid}, now assigned with the worker block" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "status": "assigned", "applicant_count": 0, "applications_open": false, "applications_closed_reason": "accepted", "my_role": "poster", "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12}}}
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}

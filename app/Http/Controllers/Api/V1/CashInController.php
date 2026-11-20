@@ -67,7 +67,7 @@ class CashInController extends Controller
      *
      * @authenticated
      *
-     * @urlParam cashIn string required The cash-in ulid. Example: 01jcb2h6n8q0s2u4w6y8a0c2e4
+     * @urlParam cashIn_ulid string required The cash-in ulid. Example: 01jcb2h6n8q0s2u4w6y8a0c2e4
      *
      * @response 200 {"data": {"ulid": "01jcb2h6n8q0s2u4w6y8a0c2e4", "points": 500, "channel": "gcash", "provider": "fake", "amount_charged_centavos": 51250, "status": "paid", "failure_reason": null, "checkout_url": "https://staging.example/fake-gateway/checkout/fake_chk_01jcb2h6n8q0s2u4w6y8a0c2e4?amount=51250&channel=gcash&expires=1762920600&signature=4b1f…", "expires_at": "2026-11-12T04:10:00Z", "paid_at": "2026-11-12T03:12:00Z", "created_at": "2026-11-12T03:10:00Z"}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}

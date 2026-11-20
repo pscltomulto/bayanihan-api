@@ -54,7 +54,7 @@ class PayoutAccountController extends Controller
      * @authenticated
      *
      * @bodyParam channel string required gcash or maya. Example: gcash
-     * @bodyParam account_number string required 11 digits starting with 09. Example: 09171234567
+     * @bodyParam account_number string required 11 digits starting with 09. Example: 09XXXXXXXXX
      *
      * @response 201 {"data": {"ulid": "01jcc4k8p0r2t4v6x8z0b2d4f6", "channel": "gcash", "account_number_masked": "•••• 4567", "is_default": true, "usable_from": "2026-11-13T03:00:00Z", "created_at": "2026-11-12T03:00:00Z"}}
      * @response 403 scenario="Not ID verified" {"message": "Verify your ID before adding a payout account.", "code": "TIER_TOO_LOW", "errors": {}}
@@ -81,7 +81,7 @@ class PayoutAccountController extends Controller
      *
      * @authenticated
      *
-     * @urlParam payoutAccount string required The account ulid. Example: 01jcc4k8p0r2t4v6x8z0b2d4f6
+     * @urlParam payoutAccount_ulid string required The account ulid. Example: 01jcc4k8p0r2t4v6x8z0b2d4f6
      *
      * @bodyParam is_default boolean required Must be true. Example: true
      *
@@ -107,7 +107,7 @@ class PayoutAccountController extends Controller
      *
      * @authenticated
      *
-     * @urlParam payoutAccount string required The account ulid. Example: 01jcc4k8p0r2t4v6x8z0b2d4f6
+     * @urlParam payoutAccount_ulid string required The account ulid. Example: 01jcc4k8p0r2t4v6x8z0b2d4f6
      *
      * @response 204 scenario="Deleted"
      * @response 403 {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}

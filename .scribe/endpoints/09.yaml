@@ -85,6 +85,12 @@ endpoints:
         content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth:
       - headers
@@ -124,17 +130,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -144,8 +139,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:

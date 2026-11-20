@@ -28,7 +28,7 @@ class TaskRatingController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @bodyParam stars integer required 1 to 5. Example: 5
      * @bodyParam comment string Up to 300 characters. Example: Salamat, ang limpyo!

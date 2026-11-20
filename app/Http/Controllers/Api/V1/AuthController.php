@@ -31,10 +31,10 @@ class AuthController extends Controller
      *
      * @header X-Device-Id A stable id for the install, 8 to 100 characters. Example: 3f9c2a7e-device-01
      *
-     * @bodyParam phone string required A Philippine mobile number: 09171234567, 9171234567, 639171234567 or +639171234567. Example: 09171234567
+     * @bodyParam phone string required A Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX. Example: 09XXXXXXXXX
      *
      * @response 202 {"data": {"expires_in": 300, "resend_in": 60}}
-     * @response 422 {"message": "Enter a Philippine mobile number, e.g. 09171234567.", "code": "VALIDATION_FAILED", "errors": {"phone": ["Enter a Philippine mobile number, e.g. 09171234567."]}}
+     * @response 422 {"message": "Enter a Philippine mobile number, e.g. 09XXXXXXXXX.", "code": "VALIDATION_FAILED", "errors": {"phone": ["Enter a Philippine mobile number, e.g. 09XXXXXXXXX."]}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
      */
     public function requestOtp(RequestOtpRequest $request, OtpService $otp): JsonResponse
@@ -57,11 +57,11 @@ class AuthController extends Controller
      *
      * @unauthenticated
      *
-     * @bodyParam phone string required The same phone the code was sent to, in any supported format. Example: 09171234567
+     * @bodyParam phone string required The same phone the code was sent to, in any supported format. Example: 09XXXXXXXXX
      * @bodyParam code string required The 6-digit code. Example: 482913
      * @bodyParam device_name string Names the token, e.g. the phone model: letters, numbers, spaces and . _ ( ) -, at most 40 characters. Example: Redmi Note 12
      *
-     * @response 200 {"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639171234567", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}
+     * @response 200 {"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}
      * @response 403 {"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}
      * @response 422 {"message": "That code is not right.", "code": "OTP_INVALID", "errors": {"attempts_left": 3}}
      * @response 422 {"message": "That code has expired. Request a new one.", "code": "OTP_EXPIRED", "errors": {}}

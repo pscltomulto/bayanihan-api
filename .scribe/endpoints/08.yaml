@@ -59,6 +59,12 @@ endpoints:
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth:
       - headers

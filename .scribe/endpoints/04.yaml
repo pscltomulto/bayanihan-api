@@ -25,28 +25,28 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
+        description: "The task's ulid."
         required: true
-        example: architecto
+        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
         type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
       message_ulid:
         custom: []
         name: message_ulid
-        description: ''
+        description: "The chat message's ulid."
         required: true
-        example: architecto
+        example: 01JBH7N9Q1S3V5X7Z9B1D3F5H7
         type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      message_ulid: architecto
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      message_ulid: 01JBH7N9Q1S3V5X7Z9B1D3F5H7
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -105,17 +105,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -125,8 +114,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters:
       per_page:
         custom: []
@@ -174,6 +162,12 @@ endpoints:
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth:
       - headers
@@ -208,17 +202,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -228,8 +211,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
@@ -302,17 +284,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -322,8 +293,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:

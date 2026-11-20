@@ -35,7 +35,7 @@ class TaskMessageController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @queryParam per_page integer 1 to 50, default 30. Example: 30
      * @queryParam cursor string The next_cursor of the previous page. No-example
@@ -86,7 +86,7 @@ class TaskMessageController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @bodyParam body string 1 to 1,000 characters; required without an image. Example: Andito na po ako sa gate.
      * @bodyParam image file A JPEG, PNG or WebP up to 5 MB. No-example
@@ -117,7 +117,7 @@ class TaskMessageController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @bodyParam up_to string The ulid of the last message read. Example: 01JBH0V3S1T5W7X9Y1Z3A5B7C9
      *
@@ -140,6 +140,9 @@ class TaskMessageController extends Controller
      * is needed.
      *
      * @unauthenticated
+     *
+     * @urlParam task_ulid string required The task's ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam message_ulid string required The chat message's ulid. Example: 01JBH7N9Q1S3V5X7Z9B1D3F5H7
      *
      * @response 200 scenario="The JPEG" <binary>
      * @response 403 {"message": "Invalid signature.", "code": "FORBIDDEN", "errors": {}}

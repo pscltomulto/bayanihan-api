@@ -25,28 +25,28 @@ endpoints:
       dispute_ulid:
         custom: []
         name: dispute_ulid
-        description: ''
+        description: "The dispute's ulid."
         required: true
-        example: architecto
+        example: 01JCA3D5F7H9K1M3P5R7T9V1X3
         type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
       id:
         custom: []
         name: id
-        description: 'The ID of the evidence.'
+        description: "The evidence photo's ulid."
         required: true
-        example: architecto
+        example: 01JCA4E6G8J0M2P4R6T8W0Y2A4
         type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      dispute_ulid: architecto
-      id: architecto
+      dispute_ulid: 01JCA3D5F7H9K1M3P5R7T9V1X3
+      id: 01JCA4E6G8J0M2P4R6T8W0Y2A4
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -104,17 +104,6 @@ endpoints:
       ulid:
         custom: []
         name: ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      dispute:
-        custom: []
-        name: dispute
         description: 'The dispute ulid.'
         required: true
         example: 01jbh3a1b2c3d4e5f6g7h8j9k0
@@ -124,8 +113,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      ulid: architecto
-      dispute: 01jbh3a1b2c3d4e5f6g7h8j9k0
+      ulid: 01jbh3a1b2c3d4e5f6g7h8j9k0
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -142,6 +130,12 @@ endpoints:
         custom: []
         status: 404
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
@@ -184,17 +178,6 @@ endpoints:
       task_ulid:
         custom: []
         name: task_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      task:
-        custom: []
-        name: task
         description: 'The task ulid.'
         required: true
         example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
@@ -204,8 +187,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      task_ulid: architecto
-      task: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
@@ -325,17 +307,6 @@ endpoints:
       dispute_ulid:
         custom: []
         name: dispute_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      dispute:
-        custom: []
-        name: dispute
         description: 'The dispute ulid.'
         required: true
         example: 01jbh3a1b2c3d4e5f6g7h8j9k0
@@ -345,8 +316,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      dispute_ulid: architecto
-      dispute: 01jbh3a1b2c3d4e5f6g7h8j9k0
+      dispute_ulid: 01jbh3a1b2c3d4e5f6g7h8j9k0
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
@@ -445,17 +415,6 @@ endpoints:
       dispute_ulid:
         custom: []
         name: dispute_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      dispute:
-        custom: []
-        name: dispute
         description: 'The dispute ulid.'
         required: true
         example: 01jbh3a1b2c3d4e5f6g7h8j9k0
@@ -465,8 +424,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      dispute_ulid: architecto
-      dispute: 01jbh3a1b2c3d4e5f6g7h8j9k0
+      dispute_ulid: 01jbh3a1b2c3d4e5f6g7h8j9k0
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:

@@ -22,6 +22,9 @@ class DisputeEvidenceController extends Controller
      *
      * @unauthenticated
      *
+     * @urlParam dispute_ulid string required The dispute's ulid. Example: 01JCA3D5F7H9K1M3P5R7T9V1X3
+     * @urlParam id string required The evidence photo's ulid. Example: 01JCA4E6G8J0M2P4R6T8W0Y2A4
+     *
      * @response 200 scenario="The JPEG" <binary>
      * @response 403 {"message": "Invalid signature.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}

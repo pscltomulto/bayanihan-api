@@ -209,17 +209,6 @@ endpoints:
       cashIn_ulid:
         custom: []
         name: cashIn_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      cashIn:
-        custom: []
-        name: cashIn
         description: 'The cash-in ulid.'
         required: true
         example: 01jcb2h6n8q0s2u4w6y8a0c2e4
@@ -229,8 +218,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      cashIn_ulid: architecto
-      cashIn: 01jcb2h6n8q0s2u4w6y8a0c2e4
+      cashIn_ulid: 01jcb2h6n8q0s2u4w6y8a0c2e4
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -287,17 +275,6 @@ endpoints:
       cashOut_ulid:
         custom: []
         name: cashOut_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      cashOut:
-        custom: []
-        name: cashOut
         description: 'The cash-out ulid.'
         required: true
         example: 01jcd1m3p5r7t9v1x3z5b7d9f1
@@ -307,8 +284,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      cashOut_ulid: architecto
-      cashOut: 01jcd1m3p5r7t9v1x3z5b7d9f1
+      cashOut_ulid: 01jcd1m3p5r7t9v1x3z5b7d9f1
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -668,7 +644,7 @@ endpoints:
         name: account_number
         description: '11 digits starting with 09.'
         required: true
-        example: '09171234567'
+        example: 09XXXXXXXXX
         type: string
         enumValues: []
         exampleWasSpecified: true
@@ -676,7 +652,7 @@ endpoints:
         deprecated: false
     cleanBodyParameters:
       channel: gcash
-      account_number: '09171234567'
+      account_number: 09XXXXXXXXX
     fileParameters: []
     responses:
       -
@@ -757,17 +733,6 @@ endpoints:
       payoutAccount_ulid:
         custom: []
         name: payoutAccount_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      payoutAccount:
-        custom: []
-        name: payoutAccount
         description: 'The account ulid.'
         required: true
         example: 01jcc4k8p0r2t4v6x8z0b2d4f6
@@ -777,8 +742,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      payoutAccount_ulid: architecto
-      payoutAccount: 01jcc4k8p0r2t4v6x8z0b2d4f6
+      payoutAccount_ulid: 01jcc4k8p0r2t4v6x8z0b2d4f6
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
@@ -857,17 +821,6 @@ endpoints:
       payoutAccount_ulid:
         custom: []
         name: payoutAccount_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      payoutAccount:
-        custom: []
-        name: payoutAccount
         description: 'The account ulid.'
         required: true
         example: 01jcc4k8p0r2t4v6x8z0b2d4f6
@@ -877,8 +830,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      payoutAccount_ulid: architecto
-      payoutAccount: 01jcc4k8p0r2t4v6x8z0b2d4f6
+      payoutAccount_ulid: 01jcc4k8p0r2t4v6x8z0b2d4f6
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []

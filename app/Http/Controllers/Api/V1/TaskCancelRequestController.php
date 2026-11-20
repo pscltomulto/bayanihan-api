@@ -31,7 +31,7 @@ class TaskCancelRequestController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "poster", "cancel_request": {"requested_by": "poster", "requested_at": "2026-11-05T07:00:00Z", "cooldown_until": null}, "no_start_cancel_at": "2026-11-07T05:00:00Z"}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
@@ -60,7 +60,7 @@ class TaskCancelRequestController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "cancelled", "my_role": "worker", "cancel_reason": "mutual", "cancelled_at": "2026-11-05T08:00:00Z", "cancel_request": null}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
@@ -88,7 +88,7 @@ class TaskCancelRequestController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @response 200 scenario="Withdrawn by the asker" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "worker", "cancel_request": {"requested_by": null, "requested_at": null, "cooldown_until": "2026-11-05T19:00:00Z"}}}
      * @response 200 scenario="Declined by the other side" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "poster", "cancel_request": null}}

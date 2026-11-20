@@ -33,6 +33,12 @@ endpoints:
         content: '{"data": {"status": "ok", "time": "2026-10-23T03:00:00Z"}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth: []
     controller: null

@@ -69,7 +69,7 @@ class CashOutController extends Controller
      *
      * @authenticated
      *
-     * @urlParam cashOut string required The cash-out ulid. Example: 01jcd1m3p5r7t9v1x3z5b7d9f1
+     * @urlParam cashOut_ulid string required The cash-out ulid. Example: 01jcd1m3p5r7t9v1x3z5b7d9f1
      *
      * @response 200 {"data": {"ulid": "01jcd1m3p5r7t9v1x3z5b7d9f1", "points": 1000, "fee": 15, "net_amount": 985, "channel": "gcash", "account_number_masked": "•••• 4567", "status": "paid", "failure_reason": null, "paid_at": "2026-11-12T03:20:00Z", "created_at": "2026-11-12T03:10:00Z"}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}

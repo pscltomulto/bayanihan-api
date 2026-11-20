@@ -29,7 +29,7 @@ class TaskDisputeController extends Controller
      *
      * @authenticated
      *
-     * @urlParam task string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
+     * @urlParam task_ulid string required The task ulid. Example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
      *
      * @bodyParam reason string required not_done, poor_quality, no_show, wrong_task, unsafe or other. Example: poor_quality
      * @bodyParam statement string required 10 to 1,000 characters. Example: Hindi malinis ang loob ng kotse, may mantsa pa sa upuan.

@@ -27,28 +27,28 @@ endpoints:
       application_ulid:
         custom: []
         name: application_ulid
-        description: ''
+        description: "The application's ulid."
         required: true
-        example: architecto
+        example: 01JBG2K4M6P8R0T2V4X6Z8B0D2
         type: string
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
       sort:
         custom: []
         name: sort
-        description: ''
+        description: "The photo's position, from 1."
         required: true
-        example: '564'
-        type: string
+        example: 1
+        type: integer
         enumValues: []
-        exampleWasSpecified: false
+        exampleWasSpecified: true
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      application_ulid: architecto
-      sort: '564'
+      application_ulid: 01JBG2K4M6P8R0T2V4X6Z8B0D2
+      sort: 1
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -193,6 +193,12 @@ endpoints:
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth:
       - headers
@@ -261,6 +267,12 @@ endpoints:
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        headers: []
+        description: ''
     responseFields: []
     auth:
       - headers
@@ -295,17 +307,6 @@ endpoints:
       application_ulid:
         custom: []
         name: application_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      ulid:
-        custom: []
-        name: ulid
         description: 'The application ulid.'
         required: true
         example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
@@ -315,8 +316,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      application_ulid: architecto
-      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+      application_ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -333,6 +333,12 @@ endpoints:
         custom: []
         status: 404
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
@@ -412,6 +418,12 @@ endpoints:
         custom: []
         status: 200
         content: '{"data": [{"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "task": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "points": 300, "deadline_at": "2026-10-31T09:00:00Z"}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}], "meta": {"next_cursor": null, "per_page": 20}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
         headers: []
         description: ''
     responseFields: []
@@ -774,17 +786,6 @@ endpoints:
       application_ulid:
         custom: []
         name: application_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      ulid:
-        custom: []
-        name: ulid
         description: 'The application ulid.'
         required: true
         example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
@@ -794,8 +795,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      application_ulid: architecto
-      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+      application_ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
@@ -887,17 +887,6 @@ endpoints:
       application_ulid:
         custom: []
         name: application_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      ulid:
-        custom: []
-        name: ulid
         description: 'The application ulid.'
         required: true
         example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
@@ -907,8 +896,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      application_ulid: architecto
-      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+      application_ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -1003,17 +991,6 @@ endpoints:
       application_ulid:
         custom: []
         name: application_ulid
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
-      ulid:
-        custom: []
-        name: ulid
         description: 'The application ulid.'
         required: true
         example: 01JBG2A7K3M5N7P9Q1R3S5T7V9
@@ -1023,8 +1000,7 @@ endpoints:
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      application_ulid: architecto
-      ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
+      application_ulid: 01JBG2A7K3M5N7P9Q1R3S5T7V9
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
