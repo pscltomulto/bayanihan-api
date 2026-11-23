@@ -63,7 +63,7 @@ class FortifyServiceProvider extends ServiceProvider
 
         RateLimiter::for('admin-login', fn (Request $request) => [
             Limit::perMinute(5)->by('admin-login:'.Str::lower((string) $request->input('email')).'|'.$request->ip()),
-            Limit::perHour(20)->by('admin-login-hour:'.Str::lower((string) $request->input('email'))),
+            Limit::perHour(20)->by('admin-login-hour:'.Str::lower((string) $request->input('email')).'|'.$request->ip()),
         ]);
 
         RateLimiter::for('admin-two-factor', fn (Request $request) => [

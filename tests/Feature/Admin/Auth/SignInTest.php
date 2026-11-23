@@ -11,7 +11,9 @@ use Tests\Support\AdminFixtures as AF;
 | Plan task 2: password sign-in on the admin guard (Fortify, prefix admin),
 | then the TOTP challenge. Every staff member must have confirmed 2FA before
 | any page but setup and sign-out (Q3). Login and challenge are each limited
-| to 5 attempts a minute (per email + address for the password).
+| to 5 attempts a minute (per email + address for the password), and the
+| password to 20 an hour per email + address (owner, fix round 1 of 10b: a
+| stranger's failures elsewhere never lock a staff member out).
 */
 
 function loginWith(string $email, string $password): TestResponse
@@ -134,20 +136,55 @@ it('answers 429 to the sixth sign-in attempt in a minute for the same email', fu
     expect(AF::signedInId())->toBeNull();
 });
 
-it('answers 429 to the 21st sign-in attempt in an hour for one email, from any address', function () {
+it('answers 429 to the 21st sign-in attempt in an hour for one email from one address', function () {
     $staff = AF::staff('admin');
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.0.1']);
 
     foreach (range(1, 20) as $attempt) {
-        test()->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$attempt}"]);
         expect(loginWith($staff->email, 'wrong-'.$attempt)->status())->not->toBe(429, "attempt {$attempt}");
+
+        if ($attempt % 5 === 0) {
+            test()->travel(61)->seconds();
+        }
     }
 
-    test()->withServerVariables(['REMOTE_ADDR' => '10.0.1.1']);
     loginWith($staff->email, AF::PASSWORD)->assertStatus(429);
     expect(AF::signedInId())->toBeNull();
 
-    test()->withServerVariables(['REMOTE_ADDR' => '10.0.1.2']);
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.0.2']);
     loginWith(AF::staff('admin')->email, AF::PASSWORD)->assertRedirect('/admin/two-factor-challenge');
+});
+
+it('keeps the hourly sign-in limit per email and address: 20 failures from one address do not lock the email out of another', function () {
+    $staff = AF::staff('admin');
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.0.1']);
+
+    foreach (range(1, 20) as $attempt) {
+        loginWith($staff->email, 'wrong-'.$attempt);
+
+        if ($attempt % 5 === 0) {
+            test()->travel(61)->seconds();
+        }
+    }
+
+    loginWith($staff->email, 'wrong-21')->assertStatus(429);
+
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.0.2']);
+    loginWith($staff->email, AF::PASSWORD)->assertRedirect('/admin/two-factor-challenge');
+});
+
+it('keeps the per-minute sign-in limit per email and address', function () {
+    $staff = AF::staff('admin');
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.0.1']);
+
+    foreach (range(1, 5) as $attempt) {
+        loginWith($staff->email, 'wrong-'.$attempt);
+    }
+
+    loginWith($staff->email, AF::PASSWORD)->assertStatus(429);
+
+    test()->withServerVariables(['REMOTE_ADDR' => '10.0.0.2']);
+    loginWith($staff->email, AF::PASSWORD)->assertRedirect('/admin/two-factor-challenge');
 });
 
 it('keeps the sign-in limit per email: another staff member can still sign in', function () {

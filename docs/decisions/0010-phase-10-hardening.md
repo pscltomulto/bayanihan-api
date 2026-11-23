@@ -73,7 +73,7 @@ Signed-in routes are keyed by user id, others by IP; a refusal is 429 `TOO_MANY_
 | `admin-requests` | every route under `/admin` (Fortify's sign-in, challenge, sign-out and 2FA management routes too, via `fortify.middleware`) except the ops pages; `RouteCoverageTest` sweeps by URI | 300/min per staff member (per IP for a guest) |
 | `ops-pages` | `/horizon/*`, `/pulse`, Pulse's Livewire updates | 120/min per staff member |
 
-Every other existing limiter is unchanged.
+Every other existing limiter is unchanged, except `admin-login`'s hourly bucket (20/hour), keyed by email and address since fix round 1 of 10b (owner, T4b): keyed by email alone, anyone could lock a staff member out from anywhere.
 
 ## Queued payload encryption audit (task 6)
 
