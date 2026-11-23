@@ -48,11 +48,11 @@ use Laravel\Fortify\Http\Controllers\ConfirmablePasswordController;
 // Step-up for staff, settings, adjustment, payout, cash-out freeze and dispute ruling writes: a password confirmed in the last 15 minutes, not the 3-hour default.
 $stepUp = RequirePassword::using('password.confirm', 900);
 
-Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class])
+Route::middleware([AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'throttle:admin-requests'])
     ->prefix('admin')
     ->group(function () {
         Route::middleware('guest:admin')->group(function () {
-            Route::get('login', [AuthPageController::class, 'login'])->middleware('throttle:admin-requests')->name('admin.login');
+            Route::get('login', [AuthPageController::class, 'login'])->name('admin.login');
             Route::get('two-factor-challenge', [AuthPageController::class, 'challenge'])->name('two-factor.login');
         });
 

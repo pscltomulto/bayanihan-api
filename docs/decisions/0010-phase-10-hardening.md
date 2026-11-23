@@ -70,7 +70,7 @@ Signed-in routes are keyed by user id, others by IP; a refusal is 429 `TOO_MANY_
 | `profile-writes` | `PATCH me`, `PUT me/skills` | 30/hour |
 | `devices` | `POST me/devices` | 10/hour |
 | `broadcast-auth` | `POST api/broadcasting/auth` | 60/min |
-| `admin-requests` | every console route except the ops pages | 300/min per staff member |
+| `admin-requests` | every route under `/admin` (Fortify's sign-in, challenge, sign-out and 2FA management routes too, via `fortify.middleware`) except the ops pages; `RouteCoverageTest` sweeps by URI | 300/min per staff member (per IP for a guest) |
 | `ops-pages` | `/horizon/*`, `/pulse`, Pulse's Livewire updates | 120/min per staff member |
 
 Every other existing limiter is unchanged.

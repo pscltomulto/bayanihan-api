@@ -14,7 +14,7 @@ use Laravel\Fortify\Features;
 
 return [
     'guard' => 'admin',
-    'middleware' => [AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class],
+    'middleware' => [AddAdminSecurityHeaders::class, 'web', EndIdleAdminSession::class, HandleAdminInertiaRequests::class, EnsureAdminActive::class, 'throttle:admin-requests'],
     'auth_middleware' => 'auth',
     'passwords' => 'admin_users',
     'username' => 'email',
