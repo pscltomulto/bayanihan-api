@@ -44,6 +44,10 @@ Backups keep deleted personal data (purged ID images' rows, pruned webhook paylo
 
 Set `zend.exception_ignore_args = On` in the production `php.ini` (CLI and FPM). With it off, every stack trace carries the arguments of each call (phone numbers, OTP codes, payout accounts) into logs, Sentry and the failed-job stores; the scrubbers catch the known patterns, this setting removes the rest.
 
+## Trusted proxies
+
+Set `TRUSTED_PROXIES` to the load balancer's addresses or ranges (comma-separated). Production refuses to boot when it is empty or contains `*` or `**`: a wildcard trusts any client's `X-Forwarded-For`, so a client could pick its own address and walk past every per-address limiter. The origin must accept traffic from the proxy only (firewall or security group), or a client reaching it directly could send the header from an address in the trusted range.
+
 ## Horizon writes
 
 Retrying, forgetting or deleting a failed job and changing monitored tags are owner-only and need a password confirmed in the last 15 minutes. Horizon's own screens don't ask for it: they answer with a bare 423. Open `/admin/user/confirm-password` and confirm the password first, then go back to `/horizon` and retry within 15 minutes.

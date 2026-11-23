@@ -82,6 +82,19 @@ it('refuses to boot in production without trusted proxies', function () {
         ->toThrow(RuntimeException::class, 'TRUSTED_PROXIES must be set in production.');
 });
 
+it('refuses to boot in production when TRUSTED_PROXIES trusts every address (:dataset)', function (array $proxies) {
+    PushFixtures::configure();
+    $this->app['env'] = 'production';
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => $proxies]);
+
+    expect(fn () => (new AppServiceProvider($this->app))->boot())
+        ->toThrow(RuntimeException::class, 'TRUSTED_PROXIES must list the proxy addresses in production, not a wildcard.');
+})->with([
+    'star' => [['*']],
+    'double star' => [['**']],
+    'star after a range' => [['10.0.0.0/8', '*']],
+]);
+
 it('refuses to boot in production when APP_URL is :dataset', function (?string $url) {
     PushFixtures::configure();
     $this->app['env'] = 'production';

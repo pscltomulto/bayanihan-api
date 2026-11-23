@@ -177,6 +177,10 @@ class AppServiceProvider extends ServiceProvider
             throw new RuntimeException('TRUSTED_PROXIES must be set in production.');
         }
 
+        if (array_intersect(config('bayanihan.trusted_proxies'), ['*', '**']) !== []) {
+            throw new RuntimeException('TRUSTED_PROXIES must list the proxy addresses in production, not a wildcard.');
+        }
+
         $host = parse_url((string) config('app.url'), PHP_URL_HOST);
 
         if (! is_string($host) || $host === '') {
