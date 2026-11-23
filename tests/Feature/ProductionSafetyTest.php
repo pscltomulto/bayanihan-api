@@ -93,6 +93,9 @@ it('refuses to boot in production when TRUSTED_PROXIES trusts every address (:da
     'star' => [['*']],
     'double star' => [['**']],
     'star after a range' => [['10.0.0.0/8', '*']],
+    'every IPv4 address' => [['0.0.0.0/0']],
+    'every IPv6 address' => [['::/0']],
+    'every IPv4 address after a range' => [['10.0.0.0/8', '0.0.0.0/0']],
 ]);
 
 it('refuses to boot in production when APP_URL is :dataset', function (?string $url) {
