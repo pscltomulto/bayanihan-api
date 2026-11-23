@@ -12,7 +12,10 @@ use Illuminate\Support\Facades\File;
 |   holds Wallet::query()->update(, ->wallet->update(, a write chained on
 |   DB::table('wallets') or DB::table('ledger_entries') (reads such as
 |   LedgerAuditor's sums are allowed), LedgerEntry::create(, or
-|   ->increment( / ->decrement( on a wallet bucket column.
+|   ->increment( / ->decrement( on a wallet bucket column. Fix round 1
+|   (10b, K8) adds: update/save/forceFill/increment/decrement on any
+|   variable named *wallet*, Wallet::…->update(, Wallet::create( and
+|   LedgerEntry::…->update(; a sample test proves each pattern matches.
 | - The money paths (the files in MONEY_PATHS) hold no float type, (float)
 |   cast, floatval( or round(.
 | - Nothing in app/ or routes/ deletes or updates a LedgerEntry or an
@@ -90,17 +93,40 @@ it('scans the files it should', function () {
         ->not->toHaveKey('app/Services/WalletService.php');
 });
 
+const MONEY_WRITE_PATTERNS = [
+    '/Wallet::query\(\)\s*->\s*update\s*\(/',
+    '/->wallet(\(\))?\s*->\s*update\s*\(/',
+    '/DB::table\(\s*[\'"](wallets|ledger_entries)[\'"]\s*\)[^;]*->\s*(update|insert|insertGetId|insertOrIgnore|upsert|updateOrInsert|increment|decrement|incrementEach|decrementEach|delete|truncate)\s*\(/s',
+    '/LedgerEntry::create\s*\(/',
+    '/->\s*(increment|decrement)\s*\(\s*[\'"](available|locked|pending_cash_out|lifetime_earned|lifetime_cash_in)[\'"]/',
+    '/\$\w*wallet\w*\s*->\s*(update|save|forceFill|increment|decrement)\s*\(/i',
+    '/->wallet(\(\))?\s*->\s*(save|forceFill|increment|decrement)\s*\(/',
+    '/\bWallet::[^;]*->\s*update\s*\(/s',
+    '/\bWallet::create\s*\(/',
+    '/\bLedgerEntry::[^;]*->\s*update\s*\(/s',
+];
+
 it('writes wallets and ledger entries only in WalletService', function () {
-    $hits = moneyScanHits(moneyScanSources(['app', 'routes'], ['app/Services/WalletService.php']), [
-        '/Wallet::query\(\)\s*->\s*update\s*\(/',
-        '/->wallet(\(\))?\s*->\s*update\s*\(/',
-        '/DB::table\(\s*[\'"](wallets|ledger_entries)[\'"]\s*\)[^;]*->\s*(update|insert|insertGetId|insertOrIgnore|upsert|updateOrInsert|increment|decrement|incrementEach|decrementEach|delete|truncate)\s*\(/s',
-        '/LedgerEntry::create\s*\(/',
-        '/->\s*(increment|decrement)\s*\(\s*[\'"](available|locked|pending_cash_out|lifetime_earned|lifetime_cash_in)[\'"]/',
-    ]);
+    $hits = moneyScanHits(moneyScanSources(['app', 'routes'], ['app/Services/WalletService.php']), MONEY_WRITE_PATTERNS);
 
     expect($hits)->toBe([]);
 });
+
+it('recognises the wallet and ledger writes it scans for: :dataset', function (string $source) {
+    expect(moneyScanHits(['sample.php' => "<?php\n{$source}"], MONEY_WRITE_PATTERNS))->not->toBe([]);
+})->with([
+    '$wallet->update([\'available\' => 0]);',
+    '$payerWallet->save();',
+    '$this->wallet->forceFill([\'locked\' => 0])->save();',
+    '$wallet->increment(\'points\');',
+    '$toWallet->decrement(\'balance\', 5);',
+    'Wallet::where(\'user_id\', $id)->update([\'available\' => 0]);',
+    'Wallet::whereKey($id)->lockForUpdate()->first()->update([]);',
+    'Wallet::create([\'user_id\' => $id]);',
+    'LedgerEntry::where(\'id\', $id)->update([\'amount\' => 0]);',
+    'LedgerEntry::create([]);',
+    'DB::table(\'wallets\')->where(\'id\', 1)->update([]);',
+]);
 
 it('keeps floats and rounding out of the money paths', function () {
     $hits = moneyScanHits(moneyScanSources(MONEY_PATHS), [

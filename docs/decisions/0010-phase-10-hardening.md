@@ -203,7 +203,7 @@ How the rules are met, once, in `WalletService::post()`: one `DB::transaction()`
 
 Other rules: points are integers and the fee is `max(intdiv(points * rate, 100), min)` from the `fees` setting (rule 5; the float scan covers every money path); points, fees, status, tier and distance are always derived on the server (rule 8); every console action goes through these services (rule 10); payments run only on `FakeGateway` behind the `PaymentGateway` interface (rule 11).
 
-Finding: three controllers read money tables directly (`Api\V1\WalletController` loaded the `Wallet` model, `Admin\LedgerController` and `Admin\TaskController` queried `LedgerEntry`). Reads only, no golden-rule breach, but they moved to `App\Queries\Admin\LedgerGroupsQuery` and `App\Queries\Admin\TaskLedgerQuery` (the wallet through the user's relation) so the `arch()` rule can forbid both models in every controller.
+Finding: three controllers read money tables directly (`Api\V1\WalletController` loaded the `Wallet` model, `Admin\LedgerController` and `Admin\TaskController` queried `LedgerEntry`). Reads only, no golden-rule breach. The two console controllers moved to `App\Queries\Admin\LedgerGroupsQuery` and `App\Queries\Admin\TaskLedgerQuery`; `WalletController` reads through the user's `wallet` relation (`$user->wallet()`), so it no longer names the `Wallet` model, and the `arch()` rule can forbid both models in every controller.
 
 ### Policies
 
