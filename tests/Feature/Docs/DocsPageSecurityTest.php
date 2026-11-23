@@ -91,3 +91,8 @@ it('ships every script the rendered docs page loads from public/', function () {
         expect(is_file(public_path($path)))->toBeTrue("public/{$path} is missing");
     }
 });
+
+it('overrides the stock Scribe theme view it was copied from', function () {
+    expect(sha1_file(base_path('vendor/knuckleswtf/scribe/resources/views/themes/default/index.blade.php')))
+        ->toBe('c9b316ef4d00a9067fa9560acbe7236fc7a6a11d', 'Scribe changed its default theme view: re-copy it into resources/views/vendor/scribe/themes/default/index.blade.php, drop the CDN tags again, check public/scribe-local/theme-shims.js still covers what theme-default.js calls, then update this hash.');
+});
