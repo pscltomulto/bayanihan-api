@@ -45,7 +45,7 @@
     | Start, proof, confirm, cancel requests | 30 an hour |
     | Chat messages / chat images / read marker | 30 a minute / 20 an hour / 120 a minute |
     | Profile / task / ID photos | 10 an hour / 30 an hour / 3 a day |
-    | Ratings / disputes / reports | 20 an hour / 20 an hour / 10 an hour and 30 a day |
+    | Ratings / disputes / reports | 20 an hour / 20 an hour / 10 an hour and 30 a day, and 100 an hour per address |
     | Wallet reads / cash-ins / cash-outs / payout accounts | 60 a minute / 10 an hour / 5 an hour / 10 a day |
     | Signed photo links | 60 a minute per photo and address |
 

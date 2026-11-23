@@ -2,6 +2,8 @@
 
 use App\Enums\TaskPhotoKind;
 use App\Enums\TaskStatus;
+use App\Models\Task;
+use App\Queries\Admin\TaskLedgerQuery;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AdminFixtures as AF;
@@ -90,6 +92,20 @@ it('shows the task\'s ledger groups to owner and admin, each summing to zero', f
         expect(array_sum(array_column($group['legs'], 'amount')))->toBe(0);
     }
 })->with(['owner', 'admin']);
+
+it('builds the ledger with the container\'s TaskLedgerQuery', function () {
+    app()->instance(TaskLedgerQuery::class, new class extends TaskLedgerQuery
+    {
+        public function groups(Task $task): array
+        {
+            return [['group_ulid' => 'from-the-container', 'legs' => []]];
+        }
+    });
+
+    $ledger = AF::props(AF::get(AF::staff('owner'), "/admin/tasks/{$this->task->ulid}"))['ledger'];
+
+    expect($ledger)->toBe([['group_ulid' => 'from-the-container', 'legs' => []]]);
+});
 
 it('sends a moderator no ledger', function () {
     $response = AF::get(AF::staff('moderator'), "/admin/tasks/{$this->task->ulid}");

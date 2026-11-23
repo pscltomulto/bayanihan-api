@@ -29,7 +29,7 @@ class TaskController extends Controller
 {
     private const APPLICATIONS = 100;
 
-    public function show(Request $request, string $task, AdminGate $gate, AdminLogger $logger): Response
+    public function show(Request $request, string $task, AdminGate $gate, AdminLogger $logger, TaskLedgerQuery $ledger): Response
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
@@ -81,7 +81,7 @@ class TaskController extends Controller
         }
 
         if ($gate->allows($staff, AdminAbility::MoneyView)) {
-            $props['ledger'] = (new TaskLedgerQuery)->groups($model);
+            $props['ledger'] = $ledger->groups($model);
         }
 
         return Inertia::render('Admin/Tasks/Show', $props);

@@ -293,6 +293,10 @@ it('publishes the pinned Postman collection id', function () {
         ->toBe(config('scribe.postman.overrides')['info._postman_id'] ?? 'unpinned');
 });
 
+it('lists the per-address reports limit in the intro\'s rate-limit table', function () {
+    expect((string) config('scribe.intro_text'))->toMatch('/\\| Ratings \\/ disputes \\/ reports \\|[^\\n]*100 an hour per address/');
+});
+
 // --- /docs access ----------------------------------------------------------------------------
 
 it('turns the docs routes on for :dataset', function (string $env) {
