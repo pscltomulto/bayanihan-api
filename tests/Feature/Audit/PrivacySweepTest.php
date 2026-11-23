@@ -58,6 +58,15 @@ use Tests\Support\WorkFixtures as W;
 |   admin.users.show and admin.verifications.show, and only with a
 |   sensitive_view row written by that request; the phone only on those two
 |   and admin.users.index.
+| - Fix round 1 (10b), owner: the same console sweep as the owner (money,
+|   fraud, adjustment and staff pages included); the owner and admins may
+|   see the exact pin on admin.tasks.show, only with a sensitive_view row
+|   written by that request. In both passes a page the ability matrix lets
+|   the role open (its can:admin.* middleware) must not answer 403; the only
+|   rule refusal allowed is the task chat of a task with no open dispute or
+|   report (spec), and task D's chat, which has one, must open.
+| - Every POST, PATCH and PUT api/v1 route runs once on its happy path (see
+|   the API writes section); unknown routes fail.
 | - The chat broadcast payload (ChatMessageSent::broadcastWith) and every push
 |   (title, body, data) and stored notification sent during a short
 |   lifecycle hold no phone, legal name, birth date, account number, pin,
@@ -100,6 +109,9 @@ const AUDIT_QUERIES = [
     'api.v1.tasks.index' => ['lat' => T::SEARCH_LAT, 'lng' => T::SEARCH_LNG],
     'api.v1.tasks.quote' => ['points' => 300],
 ];
+
+// Spec "Admin console": the task page shows the exact pin and landmark to the owner and admins, with a sensitive_view row.
+const AUDIT_PIN_ROLES = ['owner', 'admin'];
 
 const AUDIT_ADMIN_STREAMS = ['admin.verifications.image', 'admin.disputes.photo', 'admin.tasks.photo'];
 
@@ -343,41 +355,88 @@ function auditAdminFixtures(array $w, AdminUser $staff): array
     return [
         'user' => [$w['ana']->ulid, $w['ben']->ulid],
         'dispute' => [$w['dispute']->ulid],
-        'task' => [$w['taskA']->ulid, $w['taskB']->ulid],
+        'task' => [$w['taskA']->ulid, $w['taskB']->ulid, $w['taskD']->ulid],
         'type' => ['user'],
         'target' => [$w['ana']->ulid],
         'staff' => [$staff->id],
     ];
 }
 
-it('keeps private data off every console page a moderator opens', function () {
-    $w = auditWorld();
-    R::reportRow($w['carlo'], 'user', $w['ana']->id, $w['ana']->id);
-    $moderator = AF::staff('moderator');
+/**
+ * The abilities the route's can: middleware asks for (admin.X → X).
+ *
+ * @return list<string>
+ */
+function auditRouteAbilities(LaravelRoute $route): array
+{
+    $abilities = [];
+
+    foreach ($route->gatherMiddleware() as $middleware) {
+        if (is_string($middleware) && preg_match('/^can:admin\.([^,]+)/', $middleware, $m) === 1) {
+            $abilities[] = $m[1];
+        }
+    }
+
+    return $abilities;
+}
+
+/**
+ * Every console GET page as $role: private data only where allowed, and no
+ * 403 from a page the ability matrix lets the role open.
+ *
+ * @param  array<string, mixed>  $w
+ * @return array{0: int, 1: list<string>, 2: int}
+ */
+function auditConsolePass(array $w, string $role): array
+{
+    $staff = AF::staff($role);
     $identityPages = ['admin.users.show', 'admin.verifications.show'];
     $phonePages = [...$identityPages, 'admin.users.index'];
     $findings = [];
     $calls = 0;
+    $opened = 0;
 
     $routes = array_filter(app('router')->getRoutes()->getRoutes(), fn (LaravelRoute $r) => str_starts_with((string) $r->getName(), 'admin.')
         && in_array('GET', $r->methods(), true)
         && ! in_array($r->getName(), AUDIT_ADMIN_STREAMS, true));
 
     foreach ($routes as $route) {
-        foreach (auditUris($route, auditAdminFixtures($w, $moderator)) as $uri) {
-            $logsBefore = AdminLog::query()->where('action', 'sensitive_view')->where('admin_user_id', $moderator->id)->count();
-            $response = AF::get($calls === 0 ? $moderator : null, $uri);
+        $allowed = array_filter(auditRouteAbilities($route), fn (string $ability) => ! AF::may($role, $ability)) === [];
+
+        $ruleRefusals = $route->getName() === 'admin.tasks.chat'
+            ? ["/admin/tasks/{$w['taskA']->ulid}/chat", "/admin/tasks/{$w['taskB']->ulid}/chat"]
+            : [];
+
+        foreach (auditUris($route, auditAdminFixtures($w, $staff)) as $uri) {
+            $logsBefore = AdminLog::query()->where('action', 'sensitive_view')->where('admin_user_id', $staff->id)->count();
+            AF::confirmPassword();
+            $response = AF::get($calls === 0 ? $staff : null, $uri);
             $calls++;
-            $label = "moderator GET {$uri}";
+            $label = "{$role} GET {$uri}";
             $body = ($response->original ?? null) instanceof View && isset($response->original->getData()['page'])
                 ? AF::propsJson($response)
                 : (string) $response->getContent();
-            $logged = AdminLog::query()->where('action', 'sensitive_view')->where('admin_user_id', $moderator->id)->count() > $logsBefore;
+            $logged = AdminLog::query()->where('action', 'sensitive_view')->where('admin_user_id', $staff->id)->count() > $logsBefore;
 
-            $secrets = [...auditPinStrings(), ...AUDIT_HIDDEN_PIN, AUDIT_ID_PATH, AUDIT_SELFIE_PATH, substr(AUDIT_ACCOUNT, 1), AUDIT_PAYLOAD_MARKER];
+            if ($response->getStatusCode() === 403 && $allowed && ! in_array($uri, $ruleRefusals, true)) {
+                $findings[] = "{$label} answered 403 although the {$role} may open it";
+            }
+
+            if ($response->isOk()) {
+                $opened++;
+            }
+
+            $pins = [...auditPinStrings(), ...AUDIT_HIDDEN_PIN];
+            $secrets = [AUDIT_ID_PATH, AUDIT_SELFIE_PATH, substr(AUDIT_ACCOUNT, 1), AUDIT_PAYLOAD_MARKER];
 
             if (! in_array($route->getName(), $phonePages, true)) {
                 $secrets = [...$secrets, '9175550201', '9175550202', '9175550203'];
+            }
+
+            if ($route->getName() !== 'admin.tasks.show' || ! in_array($role, AUDIT_PIN_ROLES, true)) {
+                $secrets = [...$secrets, ...$pins];
+            } elseif (! $logged && auditFindings($label, $body, $pins) !== []) {
+                $findings[] = "{$label} shows the exact pin without a sensitive_view row";
             }
 
             $identity = [AUDIT_ANA_LEGAL, AUDIT_BEN_LEGAL, AUDIT_ANA_BIRTH, AUDIT_BEN_BIRTH];
@@ -392,14 +451,172 @@ it('keeps private data off every console page a moderator opens', function () {
         }
     }
 
+    return [$calls, $findings, $opened];
+}
+
+it('keeps private data off every console page a moderator opens', function () {
+    $w = auditWorld();
+    R::reportRow($w['carlo'], 'user', $w['ana']->id, $w['ana']->id);
+
+    [$calls, $findings] = auditConsolePass($w, 'moderator');
+
     expect($calls)->toBeGreaterThan(10)
         ->and($findings)->toBe([]);
+});
+
+it('keeps private data off every console page the owner opens, money, fraud, adjustment and staff pages included', function () {
+    $w = auditWorld();
+    R::reportRow($w['carlo'], 'user', $w['ana']->id, $w['ana']->id);
+    PF::fastCashOutFlag($w['cashOut']);
+
+    [$calls, $findings, $opened] = auditConsolePass($w, 'owner');
+
+    expect($calls)->toBeGreaterThan(10)
+        ->and($opened)->toBeGreaterThan(10)
+        ->and($findings)->toBe([]);
+});
+
+it('opens the owner-only money and staff pages in the owner pass, so the owner sweep is not vacuous', function () {
+    $w = auditWorld();
+    $owner = AF::staff('owner');
+    AF::confirmPassword();
+
+    foreach (['/admin/staff', '/admin/settings'] as $uri) {
+        AF::get($owner, $uri)->assertOk();
+    }
 });
 
 it('still shows a moderator the legal name on the user page, so the identity scan is not vacuous', function () {
     $w = auditWorld();
 
     expect(AF::propsJson(AF::get(AF::staff('moderator'), "/admin/users/{$w['ben']->ulid}")->assertOk()))->toContain(AUDIT_BEN_LEGAL);
+});
+
+// --- API writes -----------------------------------------------------------------------------
+
+/*
+| Fix round 1 (10b), T6: every POST, PATCH and PUT route under api/v1 is
+| called once on its happy path in a fresh world and its body scanned with
+| the GET sweep's secrets for the caller. A route is either in
+| auditWriteCalls() or in AUDIT_WRITE_EXEMPT with its reason; a new route in
+| neither fails the sweep.
+*/
+
+const AUDIT_NEW_ACCOUNT = '09187774321';
+
+const AUDIT_WRITE_EXEMPT = [];
+
+/**
+ * route name => fn (world) => [viewer, response, extra secrets]
+ *
+ * @return array<string, Closure(array<string, mixed>): array{0: string, 1: TestResponse, 2?: list<string>}>
+ */
+function auditWriteCalls(): array
+{
+    $open = fn (array $w) => A::task($w['ana']);
+
+    return [
+        'api.v1.auth.otp.request' => fn (array $w) => ['guest', test()->postJson('/api/v1/auth/otp/request', ['phone' => AuthFixtures::phone(5550299)], ['X-Device-Id' => AuthFixtures::device(9)])],
+        'api.v1.auth.otp.verify' => function (array $w) {
+            AuthFixtures::issueCode(AUDIT_ANA_PHONE);
+
+            return ['ana', test()->postJson('/api/v1/auth/otp/verify', ['phone' => AUDIT_ANA_PHONE, 'code' => '123456', 'device_name' => 'Ana phone'])];
+        },
+        'api.v1.auth.tokens.revoke-all' => fn (array $w) => ['ana', A::call($w['ana'], 'POST', '/api/v1/auth/tokens/revoke-all')],
+        'api.v1.me.update' => fn (array $w) => ['ben', PF::api($w['ben'], 'PATCH', '/api/v1/me', ['bio' => 'Laba at linis, Daro.'])],
+        'api.v1.me.devices.store' => fn (array $w) => ['ben', A::call($w['ben'], 'POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-sweep-token-0001', 'platform' => 'android'])],
+        'api.v1.me.notifications.read' => fn (array $w) => ['ben', W::readNotifications($w['ben'])],
+        'api.v1.me.photo.store' => fn (array $w) => ['ben', W::multipart($w['ben'], '/api/v1/me/photo', ['photo' => W::photos(1)[0]])],
+        'api.v1.me.skills.update' => fn (array $w) => ['ben', test()->withToken(AuthFixtures::token($w['ben']))->putJson('/api/v1/me/skills', ['categories' => [T::category()->key]])],
+        'api.v1.me.verification.store' => fn (array $w) => ['carlo', W::multipart($w['carlo'], '/api/v1/me/verification', ['id_type' => 'philsys', 'id_image' => W::photos(1)[0], 'selfie' => W::photos(1)[0]])],
+        'api.v1.reports.store' => fn (array $w) => ['carlo', R::report($w['carlo'], 'user', $w['ana']->ulid, 'scam', 'Humingi ng bayad sa labas ng app.')],
+        'api.v1.tasks.store' => fn (array $w) => ['ana', T::post($w['ana'], T::payload())],
+        'api.v1.tasks.photos.store' => fn (array $w) => ['ana', W::multipart($w['ana'], '/api/v1/tasks/'.$open($w)->ulid.'/photos', ['photo' => W::photos(1)[0]])],
+        'api.v1.tasks.applications.store' => fn (array $w) => ['carlo', A::apply($w['carlo'], $open($w))],
+        'api.v1.tasks.applications.close' => fn (array $w) => ['ana', A::close($w['ana'], $open($w))],
+        'api.v1.tasks.cancel' => fn (array $w) => ['ana', T::cancel($w['ana'], T::lockedTask($w['ana']))],
+        'api.v1.applications.accept' => fn (array $w) => ['ana', A::accept($w['ana'], A::application($open($w), $w['carlo']))],
+        'api.v1.applications.shortlist' => fn (array $w) => ['ana', A::shortlist($w['ana'], A::application($open($w), $w['carlo']))],
+        'api.v1.applications.messages.store' => fn (array $w) => ['ana', A::message($w['ana'], A::application($open($w), $w['carlo']), 'Kailan ka puwede bukas?')],
+        'api.v1.tasks.start' => fn (array $w) => ['ben', W::startNear($w['ben'], $w['taskA'])],
+        'api.v1.tasks.proof' => fn (array $w) => ['ben', W::proof($w['ben'], W::started($w['ana'], $w['ben']), ['photos' => W::photos(1)])],
+        'api.v1.tasks.confirm' => fn (array $w) => ['ana', W::confirm($w['ana'], W::proofSubmitted($w['ana'], $w['ben']))],
+        'api.v1.tasks.dispute' => fn (array $w) => ['ana', R::dispute($w['ana'], W::proofSubmitted($w['ana'], $w['ben']))],
+        'api.v1.tasks.withdraw' => fn (array $w) => ['ben', A::dropout($w['ben'], $w['taskA'], 'May sakit po ako.')],
+        'api.v1.tasks.cancel-request.store' => fn (array $w) => ['ben', R::requestCancel($w['ben'], $w['taskA'])],
+        'api.v1.tasks.cancel-request.accept' => function (array $w) {
+            R::requestCancel($w['ben'], $w['taskA'])->assertSuccessful();
+
+            return ['ana', R::acceptCancel($w['ana'], $w['taskA'])];
+        },
+        'api.v1.tasks.messages.store' => fn (array $w) => ['ben', W::say($w['ben'], $w['taskA'], 'Papunta na po ako.')],
+        'api.v1.tasks.messages.read' => fn (array $w) => ['ana', W::markRead($w['ana'], $w['taskA'])],
+        'api.v1.tasks.rating' => fn (array $w) => ['ana', R::rate($w['ana'], $w['taskB'], 5, 'Maayos at mabilis.')],
+        'api.v1.disputes.statement' => function (array $w) {
+            $opened = R::dispute($w['ana'], W::proofSubmitted($w['ana'], $w['ben']))->assertSuccessful();
+
+            return ['ben', R::statement($w['ben'], (string) $opened->json('data.ulid'), ['statement' => 'Tapos na po ang buong kusina, may litrato.'])];
+        },
+        'api.v1.disputes.evidence.store' => fn (array $w) => ['ben', R::evidence($w['ben'], $w['dispute'], W::photos(1))],
+        'api.v1.wallet.cash-ins.store' => fn (array $w) => ['ana', PF::cashIn($w['ana'], 500)],
+        'api.v1.wallet.cash-outs.store' => function (array $w) {
+            PF::fundLongAgo($w['ben'], 1000);
+
+            return ['ben', PF::cashOut($w['ben'], 200, PF::account($w['ben'], AUDIT_NEW_ACCOUNT)), [substr(AUDIT_NEW_ACCOUNT, 1)]];
+        },
+        'api.v1.wallet.payout-accounts.store' => fn (array $w) => ['ana', PF::addAccount($w['ana'], AUDIT_NEW_ACCOUNT), [substr(AUDIT_NEW_ACCOUNT, 1)]],
+        'api.v1.wallet.payout-accounts.update' => fn (array $w) => ['ana', PF::makeDefault($w['ana'], PF::account($w['ana'], AUDIT_NEW_ACCOUNT, PayoutChannel::Maya)), [substr(AUDIT_NEW_ACCOUNT, 1)]],
+        'api.v1.webhooks.store' => fn (array $w) => ['guest', PF::checkoutEvent($w['anaCashIn'])[0]],
+    ];
+}
+
+/**
+ * @return list<string>
+ */
+function auditWriteRouteNames(): array
+{
+    $names = [];
+
+    foreach (app('router')->getRoutes()->getRoutes() as $route) {
+        if (str_starts_with($route->uri(), 'api/v1/') && array_intersect($route->methods(), ['POST', 'PATCH', 'PUT']) !== []) {
+            $names[] = (string) $route->getName();
+        }
+    }
+
+    sort($names);
+
+    return $names;
+}
+
+it('sweeps every POST, PATCH and PUT api/v1 route or names why not', function () {
+    $known = [...array_keys(auditWriteCalls()), ...array_keys(AUDIT_WRITE_EXEMPT)];
+
+    expect(array_values(array_diff(auditWriteRouteNames(), $known)))->toBe([])
+        ->and(array_values(array_diff($known, auditWriteRouteNames())))->toBe([]);
+});
+
+it('keeps private data out of the response to :dataset', function (string $name) {
+    $w = auditWorld();
+    W::fakePush();
+    $call = auditWriteCalls()[$name];
+
+    $result = $call($w);
+    [$viewer, $response] = $result;
+    $secrets = [...auditSecretsFor($w, $viewer === 'guest' ? 'carlo' : $viewer), ...($result[2] ?? [])];
+
+    if ($viewer === 'guest') {
+        $secrets[] = '9175550203';
+    }
+
+    expect($response->isSuccessful())->toBeTrue("{$name} answered {$response->getStatusCode()}: ".substr((string) $response->getContent(), 0, 300))
+        ->and(auditFindings("{$viewer} {$name}", (string) $response->getContent(), $secrets))->toBe([]);
+})->with(fn () => array_keys(auditWriteCalls()));
+
+it('finds the caller\'s own phone in the sign-in response, so the write scan would catch it for anyone else', function () {
+    $w = auditWorld();
+    [, $response] = auditWriteCalls()['api.v1.auth.otp.verify']($w);
+
+    expect(auditFindings('verify', (string) $response->getContent(), auditSecretsFor($w, 'ben')))->not->toBe([]);
 });
 
 // --- broadcasts and pushes ------------------------------------------------------------------

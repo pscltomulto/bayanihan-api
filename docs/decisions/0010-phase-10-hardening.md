@@ -179,6 +179,9 @@ Also `Device` (`fcm_token`) and `AdminUser` (password, remember token, 2FA secre
 
 Finding outside the runtime: the Scribe examples used a real-looking mobile number and five-decimal pins; task 9 replaced them and `ApiDocsTest` scans the published files.
 
+
+Fix round 1 (T6, owner): the console sweep also runs as the owner (money, fraud, adjustment and staff pages), the exact pin is allowed only on the task page for owner and admin with a `sensitive_view` row, a page the role's abilities allow must not answer 403 (the task chat of a task with no open dispute or report is the one rule refusal), and every POST, PATCH and PUT route under `api/v1` runs once on its happy path with its response scanned for the caller's secrets (a submitted account number included); a new write route fails until it is added. Verdict: no leak found. Console writes answer with redirects and are not swept.
+
 ## Money audit (task 11)
 
 The `/audit-money` command named in BUILD_PLAN does not exist (D1). This checklist, `tests/Feature/Audit/MoneySourceScanTest.php` (source scans and an `arch()` rule), `PolicyMatrixTest` (hand-written who-may-do-what table) and `LifecycleLedgerPropertyTest` (random lifecycles, then `ledger:check` balanced and every group summing to zero) replace it. Golden rules checked: 1–6 and 8–11 (rule 7 is the privacy audit above).
