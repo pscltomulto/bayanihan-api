@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\FrontendOrigins;
+
 return [
 
     /*
@@ -126,6 +128,19 @@ return [
     */
 
     'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Frontend origins
+    |--------------------------------------------------------------------------
+    |
+    | Comma-separated origins (scheme://host[:port]) of the PWA. CORS,
+    | Sanctum's stateful hosts and Reverb's allowed origins derive from it.
+    | Production needs https:// hosts on the APP_URL host's parent domain.
+    |
+    */
+
+    'frontend_urls' => FrontendOrigins::parse(env('FRONTEND_URLS', FrontendOrigins::LOCAL_DEFAULT)),
 
     /*
     |--------------------------------------------------------------------------

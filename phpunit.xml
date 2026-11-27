@@ -38,6 +38,8 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <env name="FRONTEND_URLS" value="http://app.bayanihan.test,http://localhost:5173" force="true"/>
+        <env name="REVERB_ALLOWED_ORIGINS" value="" force="true"/>
         <!-- PHPUnit turns value="false" into an empty string, which config/pulse.php reads as on. -->
         <env name="PULSE_ENABLED" value="(false)"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

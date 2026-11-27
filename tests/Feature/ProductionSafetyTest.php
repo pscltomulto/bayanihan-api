@@ -19,7 +19,7 @@ it('refuses to boot in production with APP_DEBUG on', function () {
 it('boots in production with APP_DEBUG off', function () {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8']]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
 });
@@ -66,7 +66,7 @@ it('boots outside production with the log push driver and no credentials', funct
 it('allows the fcm push driver in production', function () {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8']]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
 
     (new AppServiceProvider($this->app))->boot();
 
@@ -154,7 +154,7 @@ it('refuses to boot in production with payments live on the fake driver', functi
 it('boots in production with payments not live on the fake driver', function () {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.payments_live' => false, 'bayanihan.payments.driver' => 'fake']);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.payments_live' => false, 'bayanihan.payments.driver' => 'fake', 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(LogicException::class);
 });
@@ -182,6 +182,7 @@ function routeNamesBootedIn(string $env): array
         'FCM_PROJECT_ID' => PushFixtures::PROJECT,
         'FCM_CREDENTIALS' => (string) config('bayanihan.push.fcm.credentials'),
         'TRUSTED_PROXIES' => '10.0.0.0/8',
+        'FRONTEND_URLS' => 'https://app.bayanihan.example',
         'SESSION_SECURE_COOKIE' => 'true',
         'PAYMENTS_LIVE' => 'false',
         'PAYMENTS_DRIVER' => 'fake',
@@ -225,7 +226,7 @@ it('refuses to boot in production with backups enabled and :dataset archive pass
 it('boots in production with backups enabled and an archive password, or with backups disabled', function (bool $enabled, ?string $password) {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.ops.backups.enabled' => $enabled, 'backup.backup.password' => $password]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.ops.backups.enabled' => $enabled, 'backup.backup.password' => $password, 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
 })->with([
@@ -242,7 +243,7 @@ function productionBootWarnings(?string $dsn): array
 {
     PushFixtures::configure();
     app()['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'sentry.dsn' => $dsn]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'sentry.dsn' => $dsn, 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
     $warnings = [];
     Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$warnings) {
         if ($logged->level === 'warning') {

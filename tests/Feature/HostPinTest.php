@@ -3,6 +3,7 @@
 use App\Providers\AppServiceProvider;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Middleware\TrustHosts;
+use Illuminate\Http\Request;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\PushFixtures;
 use Tests\Support\TrustFixtures as R;
@@ -14,6 +15,9 @@ use Tests\Support\WorkFixtures as W;
 */
 
 beforeEach(fn () => R::boot('disputes.show'));
+
+// TrustHosts sets Symfony's static trusted hosts outside the testing env; later tests in this process must not inherit them.
+afterEach(fn () => Request::setTrustedHosts([]));
 
 it('trusts exactly the APP_URL host, without subdomains', function () {
     expect(app(Kernel::class)->hasMiddleware(TrustHosts::class))->toBeTrue();
@@ -46,7 +50,7 @@ it('builds https signed evidence links in production that still verify', functio
     R::evidenceRows($dispute, $poster, 1);
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8']]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
     (new AppServiceProvider($this->app))->boot();
     $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
 

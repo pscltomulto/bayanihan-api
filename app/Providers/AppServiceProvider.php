@@ -194,6 +194,50 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * The app session cookie is host-only on the API host, so the browser sends
+     * it only when the app and the API are the same site: https hosts under the
+     * API host's parent domain (decision 0011).
+     */
+    private function guardProductionFrontend(): void
+    {
+        $urls = config('bayanihan.frontend_urls');
+        $apiHost = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+        $parent = substr($apiHost, strpos($apiHost, '.') + 1);
+
+        if (! is_array($urls) || $urls === []) {
+            throw new RuntimeException('FRONTEND_URLS must list the app origins in production.');
+        }
+
+        foreach ($urls as $url) {
+            $parts = is_string($url) ? parse_url($url) : false;
+            $host = strtolower((string) ($parts['host'] ?? ''));
+
+            $valid = is_array($parts)
+                && ($parts['scheme'] ?? null) === 'https'
+                && $host !== ''
+                && ! str_contains($url, '*')
+                && array_diff(array_keys($parts), ['scheme', 'host', 'port']) === []
+                && filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) === false
+                && $host !== 'localhost' && ! str_ends_with($host, '.localhost') && ! str_ends_with($host, '.test')
+                && $host !== $apiHost
+                && str_contains($apiHost, '.')
+                && ($host === $parent || str_ends_with($host, '.'.$parent));
+
+            if (! $valid) {
+                throw new RuntimeException('FRONTEND_URLS must list https:// app origins (no path) on the parent domain of the APP_URL host in production.');
+            }
+        }
+
+        if (in_array('*', (array) config('reverb.apps.apps.0.allowed_origins'), true)) {
+            throw new RuntimeException('REVERB_ALLOWED_ORIGINS must not be * in production.');
+        }
+
+        if (config('session.secure') !== true) {
+            throw new RuntimeException('SESSION_SECURE_COOKIE must be true in production.');
+        }
+    }
+
+    /**
      * Live payments on the fake driver would let anyone buy real points with fake money.
      */
     private function guardProductionPayments(): void
@@ -244,6 +288,7 @@ class AppServiceProvider extends ServiceProvider
             $this->guardProductionHosts();
             $this->guardProductionPayments();
             $this->guardProductionBackups();
+            $this->guardProductionFrontend();
 
             if (! filled(config('sentry.dsn'))) {
                 Log::warning('SENTRY_LARAVEL_DSN is not set: errors are written to the logs only.');
