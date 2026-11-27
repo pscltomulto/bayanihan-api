@@ -9,7 +9,7 @@ namespace App\Exceptions\Domain;
 class TooManyRequests extends DomainException
 {
     /**
-     * @param  array<string, mixed>  $headers  the limiter's Retry-After and X-RateLimit-* headers
+     * @param  array<string, mixed>  $limiterHeaders  the limiter's Retry-After and X-RateLimit-* headers
      */
     public function __construct(public readonly string $limit, private readonly array $limiterHeaders)
     {
