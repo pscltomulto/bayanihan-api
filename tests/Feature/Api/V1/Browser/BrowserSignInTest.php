@@ -182,6 +182,7 @@ it('refuses a closed account with 403 ACCOUNT_CLOSED and leaves the browser sign
 });
 
 it('refuses the platform phone with 403 ACCOUNT_CLOSED and leaves the browser signed out', function () {
+    config(['bayanihan.platform_user_phone' => '+639170000001']);
     $phone = (string) config('bayanihan.platform_user_phone');
     $browser = new Browser;
     $browser->csrf()->assertOk();
