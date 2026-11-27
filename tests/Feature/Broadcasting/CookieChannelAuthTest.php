@@ -8,7 +8,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Reverb\Application;
 use Laravel\Reverb\Contracts\ApplicationProvider;
 use Laravel\Reverb\Contracts\Connection;
-use Laravel\Reverb\Exceptions\InvalidOrigin;
+use Laravel\Reverb\Protocols\Pusher\Exceptions\InvalidOrigin;
 use Laravel\Reverb\Protocols\Pusher\Server;
 use Tests\Support\ApplicationFixtures as A;
 use Tests\Support\AuthFixtures;
