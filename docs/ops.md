@@ -48,6 +48,10 @@ Set `zend.exception_ignore_args = On` in the production `php.ini` (CLI and FPM).
 
 Set `TRUSTED_PROXIES` to the load balancer's addresses or ranges (comma-separated). Production refuses to boot when it is empty or contains `*`, `**` or a range ending in `/0` (`0.0.0.0/0`, `::/0`): each of these trusts any client's `X-Forwarded-For`, so a client could pick its own address and walk past every per-address limiter. The origin must accept traffic from the proxy only (firewall or security group), or a client reaching it directly could send the header from an address in the trusted range.
 
+nginx on the origin must pass the client address on: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` (and `X-Forwarded-Proto`). Per-address limits (OTP per IP, health) key by the client in `X-Forwarded-For` only when the peer is a trusted proxy; from any other peer the header is ignored. If Cloudflare ever proxies the API, `TRUSTED_PROXIES` must list Cloudflare's published ranges, or every user shares one address again.
+
+Mobile carriers put many phones behind one address (carrier NAT). IPv6 clients are grouped by /64. When an OTP per-address cap trips, the log gets one `otp.ip_cap_tripped` warning per address group an hour (the group is a keyed hash, never the address). If these appear for real users at the pilot, raise `limits.otp_per_ip_hour` / `limits.otp_verify_per_ip_hour` in Settings.
+
 ## Web app origins and Reverb
 
 `FRONTEND_URLS` lists the web app's origins, comma-separated (e.g. `https://app.example.ph`). CORS, Sanctum's cookie sign-in and Reverb's allowed origins all derive from it. Production refuses to boot unless every entry is an `https://` origin with no path, on the same parent domain as the `APP_URL` host (`app.example.ph` with `api.example.ph`), and not the API host itself. The app session cookie is host-only on the API host and is sent only between same-site hosts: an app on another site (for example a `*.pages.dev` address) can't sign in, and Safari would block it anyway. Use a custom subdomain.

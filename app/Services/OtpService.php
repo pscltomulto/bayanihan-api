@@ -38,6 +38,10 @@ class OtpService
 
     private const GLOBAL_PREFIX = 'otp:global:';
 
+    private const IP_PREFIX = 'otp:ip:';
+
+    private const VERIFY_IP_PREFIX = 'otp:verify:ip:';
+
     /**
      * Store a new code and queue its SMS. The caller always answers the same 202,
      * so a closed, deleted or platform phone silently gets nothing.
@@ -52,7 +56,7 @@ class OtpService
             ["otp:resend:{$phone}", 1, self::RESEND_SECONDS],
             ["otp:phone:{$phone}", $this->limit('otp_per_phone_hour', 3), self::HOUR],
             ["otp:device:{$deviceId}", $this->limit('otp_per_device_hour', 5), self::HOUR],
-            ["otp:ip:{$ipKey}", $this->limit('otp_per_ip_hour', 20), self::HOUR],
+            [self::IP_PREFIX.$ipKey, $this->limit('otp_per_ip_hour', 20), self::HOUR],
             [self::GLOBAL_PREFIX.'hour', $this->limit('otp_global_hour', 300), self::HOUR],
             [self::GLOBAL_PREFIX.'day', $this->limit('otp_global_day', 2000), self::DAY],
         ]);
@@ -99,7 +103,7 @@ class OtpService
         }
 
         $this->throttle([
-            ['otp:verify:ip:'.self::ipBucket($ip), $this->limit('otp_verify_per_ip_hour', 30), self::HOUR],
+            [self::VERIFY_IP_PREFIX.self::ipBucket($ip), $this->limit('otp_verify_per_ip_hour', 30), self::HOUR],
         ]);
 
         // The failure is returned, not thrown, so the attempt count commits.
@@ -189,6 +193,8 @@ class OtpService
             if (RateLimiter::increment($key, $decay) > $max) {
                 if (str_starts_with($key, self::GLOBAL_PREFIX)) {
                     $this->warnGlobalCap($key, $max);
+                } elseif (str_starts_with($key, self::IP_PREFIX) || str_starts_with($key, self::VERIFY_IP_PREFIX)) {
+                    $this->warnIpCap($key, $max);
                 }
 
                 throw $this->tooManyRequests($key);
@@ -202,6 +208,26 @@ class OtpService
 
         if (Cache::add("{$key}:warned", true, $retryAfter)) {
             Log::warning('otp.global_cap_tripped', ['cap' => substr($key, strlen(self::GLOBAL_PREFIX)), 'limit' => $max, 'retry_after' => $retryAfter]);
+        }
+    }
+
+    /**
+     * Carrier NAT puts many subscribers behind one address, so a tripped
+     * per-address cap is logged (once per address group an hour) to show when
+     * the settings need raising. The group is keyed, not written: no address
+     * reaches the logs.
+     */
+    private function warnIpCap(string $key, int $max): void
+    {
+        $retryAfter = max(1, RateLimiter::availableIn($key));
+
+        if (Cache::add("{$key}:warned", true, $retryAfter)) {
+            Log::warning('otp.ip_cap_tripped', [
+                'cap' => str_starts_with($key, self::VERIFY_IP_PREFIX) ? 'verify' : 'request',
+                'group' => substr(hash_hmac('sha256', $key, (string) config('app.key')), 0, 16),
+                'limit' => $max,
+                'retry_after' => $retryAfter,
+            ]);
         }
     }
 

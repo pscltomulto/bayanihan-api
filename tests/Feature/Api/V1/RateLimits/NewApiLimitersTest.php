@@ -14,7 +14,7 @@ use Tests\Support\WorkFixtures as W;
 | 429 TOO_MANY_REQUESTS with Retry-After.
 |
 | Contract:
-| - health 60/min per IP; auth-tokens 10/min; api-reads 120/min;
+| - health 300/min per address group (run I1, owner Q4); auth-tokens 10/min; api-reads 120/min;
 |   profile-reads 60/min; profile-writes 30/hour; devices 10/hour;
 |   broadcast-auth 60/min (all per user unless said otherwise).
 | - One budget per limiter name: GET me and GET me/tasks share api-reads,
@@ -85,7 +85,7 @@ it('registers :dataset with the documented rate, keyed per user', function (stri
     'broadcast-auth' => ['broadcast-auth', 60, 60],
 ]);
 
-it('registers health at 60 a minute keyed by IP', function () {
+it('registers health at 300 a minute keyed by address group', function () {
     $resolver = RateLimiter::limiter('health');
     expect($resolver)->not->toBeNull('Limiter health is not registered');
 
@@ -94,7 +94,7 @@ it('registers health at 60 a minute keyed by IP', function () {
     $limitA = array_values(is_array($r = $resolver($a)) ? $r : [$r])[0];
     $limitB = array_values(is_array($r = $resolver($b)) ? $r : [$r])[0];
 
-    expect([$limitA->maxAttempts, $limitA->decaySeconds])->toBe([60, 60])
+    expect([$limitA->maxAttempts, $limitA->decaySeconds])->toBe([300, 60])
         ->and($limitA->key)->toContain('10.0.0.1')
         ->and($limitB->key)->not->toBe($limitA->key);
 });
@@ -148,10 +148,10 @@ it('documents the 429 on the controller action behind :dataset', function (strin
 
 // --- health -------------------------------------------------------------------------------
 
-it('answers 60 health checks a minute from one address, then 429 with Retry-After', function () {
-    $statuses = rlStatuses(60, fn () => test()->getJson('/api/v1/health'));
+it('answers 300 health checks a minute from one address, then 429 with Retry-After', function () {
+    $statuses = rlStatuses(300, fn () => test()->getJson('/api/v1/health'));
 
-    expect($statuses)->toBe(array_fill(0, 60, 200));
+    expect($statuses)->toBe(array_fill(0, 300, 200));
     AuthFixtures::assertThrottled(test()->getJson('/api/v1/health'));
 });
 

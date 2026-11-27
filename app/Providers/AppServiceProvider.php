@@ -362,7 +362,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('admin-user-pages', fn (Request $request) => Limit::perMinute(60)->by('admin-user-pages:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('admin-settlements', fn (Request $request) => Limit::perMinute(30)->by('admin-settlements:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
-        RateLimiter::for('health', fn (Request $request) => Limit::perMinute(60)->by('health:'.$request->ip()));
+        // Many phones share one carrier NAT address; health checks nothing, so its budget is generous (owner Q4).
+        RateLimiter::for('health', fn (Request $request) => Limit::perMinute(300)->by('health:'.OtpService::ipBucket((string) $request->ip())));
         RateLimiter::for('auth-csrf', fn (Request $request) => Limit::perMinute(120)->by('auth-csrf:'.OtpService::ipBucket((string) $request->ip())));
         RateLimiter::for('auth-tokens', fn (Request $request) => Limit::perMinute(10)->by('auth-tokens:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('api-reads', fn (Request $request) => Limit::perMinute(120)->by('api-reads:'.$request->user()?->getAuthIdentifier()));
