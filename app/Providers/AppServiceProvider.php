@@ -6,6 +6,7 @@ use App\Console\Commands\BackupRunCommand;
 use App\Contracts\OtpSender;
 use App\Enums\AdminAbility;
 use App\Enums\PaymentProvider;
+use App\Exceptions\Domain\TooManyRequests;
 use App\Models\AdminLog;
 use App\Models\AdminUser;
 use App\Models\Application;
@@ -323,9 +324,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by('application-photos:'.($application instanceof Application ? $application->ulid : (string) $application).'|'.$request->ip());
         });
         RateLimiter::for('task-work', fn (Request $request) => Limit::perHour(30)->by('task-work:'.$request->user()?->getAuthIdentifier()));
-        RateLimiter::for('chat-messages', fn (Request $request) => Limit::perMinute(30)->by('chat-messages:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('chat-messages', fn (Request $request) => Limit::perMinute(30)->by('chat-messages:'.$request->user()?->getAuthIdentifier())
+            ->response(fn (Request $request, array $headers) => throw new TooManyRequests('chat_text', $headers)));
         RateLimiter::for('chat-images', fn (Request $request) => $request->hasFile('image')
             ? Limit::perHour(20)->by('chat-images:'.$request->user()?->getAuthIdentifier())
+                ->response(fn (Request $request, array $headers) => throw new TooManyRequests('chat_photo', $headers))
             : Limit::none());
         RateLimiter::for('chat-reads', fn (Request $request) => Limit::perMinute(120)->by('chat-reads:'.$request->user()?->getAuthIdentifier()));
         // The signed work and chat photo routes have no user, so the limit is per task and address.
