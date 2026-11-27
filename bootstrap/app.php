@@ -4,6 +4,7 @@ use App\Exceptions\AdminExceptionRenderer;
 use App\Exceptions\ApiExceptionRenderer;
 use App\Exceptions\Domain\DomainException;
 use App\Http\Middleware\RejectClosedAccount;
+use App\Http\Middleware\UseAppSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -29,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustHosts(at: fn () => ['^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST)).'$'], subdomains: false);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*', 'horizon', 'horizon/*', 'pulse', 'pulse/*', 'docs', 'docs.*') || $request->routeIs('livewire.update') ? route('admin.login') : null);
         $middleware->redirectUsersTo('/admin');
+        $middleware->statefulApi();
+        $middleware->api(prepend: [UseAppSession::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

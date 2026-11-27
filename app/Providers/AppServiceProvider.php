@@ -38,6 +38,7 @@ use App\Payments\PaymentGatewayManager;
 use App\Services\Admin\AdminGate;
 use App\Services\Otp\FakeOtpSender;
 use App\Services\Otp\LogOtpSender;
+use App\Services\OtpService;
 use App\Services\Push\FakePushSender;
 use App\Services\Push\FcmAccessToken;
 use App\Services\Push\FcmPushSender;
@@ -359,6 +360,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('admin-settlements', fn (Request $request) => Limit::perMinute(30)->by('admin-settlements:'.$request->user('admin')?->getAuthIdentifier()));
         RateLimiter::for('verification-submissions', fn (Request $request) => Limit::perDay(3)->by('verification:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('health', fn (Request $request) => Limit::perMinute(60)->by('health:'.$request->ip()));
+        RateLimiter::for('auth-csrf', fn (Request $request) => Limit::perMinute(120)->by('auth-csrf:'.OtpService::ipBucket((string) $request->ip())));
         RateLimiter::for('auth-tokens', fn (Request $request) => Limit::perMinute(10)->by('auth-tokens:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('api-reads', fn (Request $request) => Limit::perMinute(120)->by('api-reads:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('profile-reads', fn (Request $request) => Limit::perMinute(60)->by('profile-reads:'.$request->user()?->getAuthIdentifier()));

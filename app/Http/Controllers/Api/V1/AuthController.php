@@ -21,6 +21,27 @@ use Illuminate\Http\Response;
 class AuthController extends Controller
 {
     /**
+     * Get a CSRF token
+     *
+     * For the web app on an allowed origin only: starts its session cookie and
+     * returns the token to send as X-CSRF-TOKEN on every POST, PATCH, PUT and
+     * DELETE. Keep it in memory; sign-in returns a new one. Limit: 120 a
+     * minute per address.
+     *
+     * @unauthenticated
+     *
+     * @response 200 {"data": {"csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI"}}
+     * @response 403 scenario="Not from an allowed web app origin" {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 42}}
+     */
+    public function csrf(Request $request): JsonResponse
+    {
+        abort_unless($request->hasSession(), 403);
+
+        return response()->json(['data' => ['csrf_token' => $request->session()->token()]]);
+    }
+
+    /**
      * Request a sign-in code
      *
      * Sends a six-digit code to the phone. Always answers 202 with the same body,

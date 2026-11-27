@@ -39,6 +39,10 @@ return [
     // The admin console signs staff out after this many idle minutes (EndIdleAdminSession).
     'admin_idle_minutes' => (int) env('ADMIN_SESSION_IDLE_MINUTES', 30),
 
+    // The PWA's session on the API (UseAppSession): its own cookie, signed out after this many idle minutes.
+    'app_cookie' => env('APP_SESSION_COOKIE', 'bayanihan_app_session'),
+    'app_lifetime' => (int) env('APP_SESSION_LIFETIME', 60 * 24 * 30),
+
     /*
     |--------------------------------------------------------------------------
     | Session Encryption
