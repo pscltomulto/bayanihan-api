@@ -6,6 +6,7 @@ use App\Enums\DevicePlatform;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreDeviceRequest;
 use App\Http\Resources\V1\DeviceResource;
+use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Services\DeviceService;
 use Illuminate\Http\JsonResponse;
@@ -21,7 +22,7 @@ class DeviceController extends Controller
      * Registers or refreshes the FCM token for push notices. At most 5 devices
      * per user; a sixth replaces the one seen least recently. A token registered
      * to another account moves to this one. Signing out removes the device registered
-     * with that token. Suspended users may register.
+     * with that token; a web app session links none. Suspended users may register.
      *
      * @authenticated
      *
@@ -37,13 +38,14 @@ class DeviceController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $token = $user->currentAccessToken();
 
         $device = $devices->register(
             $user,
             $request->validated('fcm_token'),
             DevicePlatform::from($request->validated('platform')),
             $request->validated('app_version'),
-            (int) $user->currentAccessToken()->getKey(),
+            $token instanceof PersonalAccessToken ? (int) $token->getKey() : null,
         );
 
         return (new DeviceResource($device))->response()->setStatusCode(201);

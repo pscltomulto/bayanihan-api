@@ -90,14 +90,14 @@ class AuthController extends Controller
      */
     public function verifyOtp(VerifyOtpRequest $request, AuthService $auth): JsonResponse
     {
-        $result = $auth->signIn($request->phone(), $request->validated('code'), (string) $request->ip(), $request->validated('device_name'));
+        $session = $request->attributes->get('sanctum') === true && $request->hasSession() ? $request->session() : null;
+        $result = $auth->signIn($request->phone(), $request->validated('code'), (string) $request->ip(), $request->validated('device_name'), $session);
+        $user = (new MeResource($result['user']))->resolve($request);
 
         return response()->json([
-            'data' => [
-                'token' => $result['token'],
-                'is_new' => $result['is_new'],
-                'user' => (new MeResource($result['user']))->resolve($request),
-            ],
+            'data' => $session === null
+                ? ['token' => $result['token'], 'is_new' => $result['is_new'], 'user' => $user]
+                : ['is_new' => $result['is_new'], 'csrf_token' => $session->token(), 'user' => $user],
         ]);
     }
 

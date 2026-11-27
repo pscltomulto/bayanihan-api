@@ -9,12 +9,14 @@ use App\Exceptions\Domain\AccountClosed;
 use App\Models\User;
 use App\Models\UserStats;
 use App\Notifications\NewSignIn;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * Phone sign-in: checks the code, finds or creates the user and issues the
- * app token (decision 0003).
+ * app token (decision 0003) or, for the web app, starts its session (decision 0011).
  */
 class AuthService
 {
@@ -29,15 +31,16 @@ class AuthService
 
     /**
      * A new phone gets the user (tier 0), its stats row and its wallet in one
-     * transaction. Closed, deleted and platform accounts are refused.
+     * transaction. Closed, deleted and platform accounts are refused. With a
+     * session (the web app) the user is signed in on it and no token is made.
      *
-     * @return array{token: string, is_new: bool, user: User}
+     * @return array{token: string|null, is_new: bool, user: User}
      */
-    public function signIn(string $phone, string $code, string $ip, ?string $deviceName): array
+    public function signIn(string $phone, string $code, string $ip, ?string $deviceName, ?Session $session = null): array
     {
         $this->otp->verify($phone, $code, $ip);
 
-        return DB::transaction(function () use ($phone, $deviceName): array {
+        $result = DB::transaction(function () use ($phone, $deviceName, $session): array {
             $tokenName = $deviceName ?? self::DEFAULT_TOKEN_NAME;
 
             if (! OtpService::maySignIn($phone)) {
@@ -54,8 +57,12 @@ class AuthService
                 throw new AccountClosed;
             }
 
-            $token = $user->createToken($tokenName);
-            $this->pruneTokens($user);
+            $token = null;
+
+            if ($session === null) {
+                $token = $user->createToken($tokenName);
+                $this->pruneTokens($user);
+            }
 
             if (! $isNew) {
                 // Queued once the sign-in has committed; a queue outage then must not turn it into a 500.
@@ -63,8 +70,26 @@ class AuthService
             }
 
             // Sanctum returns "{id}|bayn_..."; it finds the token by the hash of the part after "|".
-            return ['token' => Str::after($token->plainTextToken, '|'), 'is_new' => $isNew, 'user' => $user];
+            return ['token' => $token === null ? null : Str::after($token->plainTextToken, '|'), 'is_new' => $isNew, 'user' => $user];
         }, attempts: 3);
+
+        if ($session !== null) {
+            $this->startSession($result['user'], $session);
+        }
+
+        return $result;
+    }
+
+    /**
+     * login() gives the session a new id (no fixation); the CSRF token is
+     * rotated too, and the session remembers the user's session_version so
+     * signing out everywhere can end it.
+     */
+    private function startSession(User $user, Session $session): void
+    {
+        Auth::guard('web')->login($user);
+        $session->regenerateToken();
+        $session->put(User::SESSION_VERSION_KEY, $user->session_version);
     }
 
     /**

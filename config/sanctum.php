@@ -1,9 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnsureAppSessionCurrent;
 use App\Http\Middleware\ValidateApiCsrfToken;
 use App\Support\FrontendOrigins;
 use Illuminate\Cookie\Middleware\EncryptCookies;
-use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
 return [
 
@@ -82,7 +82,7 @@ return [
     */
 
     'middleware' => [
-        'authenticate_session' => AuthenticateSession::class,
+        'authenticate_session' => EnsureAppSessionCurrent::class,
         'encrypt_cookies' => EncryptCookies::class,
         'validate_csrf_token' => ValidateApiCsrfToken::class,
     ],

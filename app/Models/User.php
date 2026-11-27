@@ -20,7 +20,8 @@ use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
- * An app user (poster and/or worker), authenticated by phone OTP + Sanctum token.
+ * An app user (poster and/or worker), authenticated by phone OTP, then a Sanctum
+ * token or, from the web app, a cookie session.
  *
  * @property int $id
  * @property string $ulid
@@ -39,6 +40,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $last_active_at
  * @property Carbon|null $reverify_required_at
  * @property Carbon|null $dormant_review_required_at
+ * @property int $session_version
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -47,6 +49,8 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasUlids, Notifiable, SoftDeletes;
+
+    public const SESSION_VERSION_KEY = 'app.session_version';
 
     protected $table = 'users';
 
@@ -140,6 +144,7 @@ class User extends Authenticatable
             'last_active_at' => 'datetime',
             'reverify_required_at' => 'datetime',
             'dormant_review_required_at' => 'datetime',
+            'session_version' => 'integer',
         ];
     }
 
