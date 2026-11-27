@@ -4,7 +4,7 @@ Exported from the Bayanihan spec doc on Oct 23, 2026. The doc is the source of t
 
 ## 1. Overview
 
-Bayanihan is an Android app where neighbors post everyday tasks with a points reward held in escrow, and verified locals do them for pay. It launches in one barangay in Dumaguete City, Negros Oriental, before expanding.
+Bayanihan is a mobile-first web app (an installable PWA) where neighbors post everyday tasks with a points reward held in escrow, and verified locals do them for pay. It launches in one barangay in Dumaguete City, Negros Oriental, before expanding.
 
 **Problem.** Finding someone trustworthy for small jobs (car wash, gardening, cleaning, errands, tutoring) runs on word of mouth and Facebook posts. Posters risk no-shows; workers risk not getting paid.
 
@@ -25,7 +25,7 @@ Bayanihan is an Android app where neighbors post everyday tasks with a points re
 - Under 5% of tasks end in a dispute
 - 30% of posters post a second task within 30 days
 
-**Not in V1:** bidding or counter-offers, subscriptions, video calls, iOS, web app, multiple languages beyond English and Filipino, business accounts.
+**Not in V1:** bidding or counter-offers, subscriptions, video calls, native Android or iOS apps, multiple languages beyond English and Filipino, business accounts.
 
 ## 2. Users and roles
 
@@ -321,25 +321,25 @@ Full schema, indexes and access rules: `docs/database.md`.
 
 ## 8. Architecture and tech stack
 
-A Flutter Android app on a Laravel API and MySQL, with every state change and money movement done by Laravel services on the server and never by the app.
+A mobile-first PWA on a Laravel API and MySQL, with every state change and money movement done by Laravel services on the server and never by the app.
 
 **One Laravel codebase, two surfaces:**
 
 - **Admin console:** server-rendered Laravel with Vue 3 + Inertia at `/admin`, used only by staff. It calls the same services as the API, never its own copy of the business rules.
-- **JSON API** at `/api/v1`: the only way any front end talks to the system, whether the Flutter app or a future web app. Front ends hold no business logic beyond input checks and display.
+- **JSON API** at `/api/v1`: the only way any front end talks to the system, today the PWA, built in its own repository (`bayanihan-app`). Front ends hold no business logic beyond input checks and display.
 
 Both share the MySQL database, the services listed below, the queue and the scheduler.
 
 | Layer | Choice | Notes |
 | --- | --- | --- |
-| App | Flutter, Android first | Talks only to the API; images compressed to ~300 KB before upload |
-| API | Laravel (current release), REST JSON under `/api/v1` | Sanctum tokens, Form Request validation, API Resources, policies |
+| App | PWA: React + Vite single-page app, installable, served at `app.<domain>` (decision 0012 in `bayanihan-app`) | Talks only to the API; images compressed to ~300 KB in the browser before upload |
+| API | Laravel (current release), REST JSON under `/api/v1` at `api.<domain>` | Sanctum cookie (SPA) sign-in for the PWA, Form Request validation, API Resources, policies |
 | Database | MySQL 8, InnoDB | Full schema in `docs/database.md` |
 | Admin console | Vue 3 + Inertia, inside the same Laravel app | Separate `admin` guard with two-factor sign-in |
 | Phone OTP | A Philippine SMS gateway such as Semaphore, or Firebase Auth for OTP only with the token verified by Laravel | Rate limits per number, device and IP |
 | Queue and scheduler | Redis + Laravel Horizon; scheduler runs every minute | Auto-release, expiry, reminders, payouts, image purge |
 | Real-time chat | Laravel Reverb (self-hosted) or Pusher | One private channel per pairing of poster and worker |
-| Push | Firebase Cloud Messaging, sent from Laravel | |
+| Push | Web push to the PWA, sent from Laravel | Needs a web push subscription endpoint (not built; the app shows "Coming soon" until then). On iPhone, push works only once the app is added to the Home Screen (iOS 16.4+) |
 | Files | S3-compatible object storage | ID images private, served by signed URLs |
 | Payments | PayMongo or Xendit | Every webhook stored in `payment_webhooks` first |
 | Hosting | One VPS to start, set up with Laravel Forge or Ploi | Daily off-site database backups from the app (below) |
@@ -347,7 +347,7 @@ Both share the MySQL database, the services listed below, the queue and the sche
 
 **Backups (decision 0010, Q4):** `spatie/laravel-backup` dumps the database daily at 01:30 Manila through the maintenance database account, encrypts the zip with AES-256 under `BACKUP_ARCHIVE_PASSWORD` and uploads it to a bucket at another provider or region; kept 7 days, then daily for 16 days, weekly for 8 weeks, monthly for 6 months. Nothing runs until both `BACKUP_DISK_BUCKET` and `DB_MAINT_USERNAME` are set. Runbook and restore drill: `docs/ops.md`.
 
-**Maps and location:** `google_maps_flutter` (Maps SDK for Android) for the map and `geolocator` for GPS in the app. On the server, MySQL spatial columns (`POINT SRID 4326`) with a spatial index and `ST_Distance_Sphere()` handle radius search and distances. The nearest barangay comes from the `barangays.center` points, so no paid geocoding call is needed. Check current Google Maps Platform pricing before launch; `flutter_map` with a hosted OpenStreetMap tile provider is the fallback.
+**Maps and location:** MapLibre GL with OpenFreeMap tiles for the map, and the browser's Geolocation API for GPS in the app. On the server, MySQL spatial columns (`POINT SRID 4326`) with a spatial index and `ST_Distance_Sphere()` handle radius search and distances. The nearest barangay comes from the `barangays.center` points, so no paid geocoding call is needed. Check the OpenFreeMap terms before launch; Google Maps is the paid fallback.
 
 **Services, endpoints and jobs**
 
@@ -420,5 +420,5 @@ Validate demand by hand for two weeks, then build for six, then launch in one ba
 **Open questions**
 
 - Which payment provider: PayMongo or Xendit?
-- Name decided: Bayanihan. It is a common word, so a distinctive logo or a combined name may be needed to register a trademark. Still to check: trademark search with IPOPHL, and Play Store and domain availability.
+- Name decided: Bayanihan. It is a common word, so a distinctive logo or a combined name may be needed to register a trademark. Still to check: trademark search with IPOPHL, and domain availability.
 - Which barangay goes first?
