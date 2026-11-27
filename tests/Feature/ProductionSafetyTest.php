@@ -262,3 +262,84 @@ it('boots in production without a Sentry DSN and warns about it', function (?str
 it('logs no Sentry warning in production with a DSN', function () {
     expect(collect(productionBootWarnings('https://publickey@sentry.example.test/1'))->contains(fn (string $message) => str_contains($message, 'SENTRY_LARAVEL_DSN')))->toBeFalse();
 });
+
+/*
+| Run I1 task 1: production refuses to boot unless FRONTEND_URLS lists real
+| https:// app origins on the API's parent domain (owner Q7: the domain is
+| open, so only the shape is enforced). The app and the API must be the same
+| site, or the host-only API cookie never reaches the API from the app (risk
+| D5). Reverb must not accept every origin, and the app session cookie must be
+| Secure (it shares SESSION_SECURE_COOKIE with the console's).
+|
+| Contract: config('bayanihan.frontend_urls') is a list of origin strings.
+*/
+
+function bootFrontendProduction(array $config = []): void
+{
+    PushFixtures::configure();
+    app()['env'] = 'production';
+    config($config + [
+        'app.debug' => false,
+        'app.url' => 'https://api.example.ph',
+        'bayanihan.trusted_proxies' => ['10.0.0.0/8'],
+        'bayanihan.frontend_urls' => ['https://app.example.ph'],
+        'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'],
+        'session.secure' => true,
+    ]);
+
+    (new AppServiceProvider(app()))->boot();
+}
+
+it('boots in production with the app on https://app.example.ph and the API on https://api.example.ph', function () {
+    expect(fn () => bootFrontendProduction())->not->toThrow(RuntimeException::class);
+});
+
+it('boots in production with two app origins on the API parent domain', function () {
+    expect(fn () => bootFrontendProduction(['bayanihan.frontend_urls' => ['https://app.example.ph', 'https://beta.example.ph']]))
+        ->not->toThrow(RuntimeException::class);
+});
+
+it('refuses to boot in production when FRONTEND_URLS is :dataset', function (array $urls) {
+    expect(fn () => bootFrontendProduction(['bayanihan.frontend_urls' => $urls]))
+        ->toThrow(RuntimeException::class, 'FRONTEND_URLS');
+})->with([
+    'empty' => [[]],
+    'an empty entry' => [['']],
+    'plain http' => [['http://app.example.ph']],
+    'one http entry among https ones' => [['https://app.example.ph', 'http://beta.example.ph']],
+    'a wildcard' => [['*']],
+    'a wildcard host' => [['https://*.example.ph']],
+    'with a path' => [['https://app.example.ph/pwa']],
+    'with a trailing slash path' => [['https://app.example.ph/']],
+    'with a query' => [['https://app.example.ph?x=1']],
+    'localhost' => [['https://localhost:5173']],
+    'an IPv4 address' => [['https://192.168.1.10']],
+    'an IPv6 address' => [['https://[2001:db8::1]']],
+    'a .test host' => [['https://app.bayanihan.test']],
+    'the API host itself' => [['https://api.example.ph']],
+    'another site (cross-site cookie)' => [['https://bayanihan.pages.dev']],
+    'a look-alike parent domain' => [['https://app.notexample.ph']],
+    'not a URL' => [['app.example.ph']],
+]);
+
+it('refuses to boot in production when Reverb accepts every origin', function () {
+    expect(fn () => bootFrontendProduction(['reverb.apps.apps.0.allowed_origins' => ['*']]))
+        ->toThrow(RuntimeException::class, 'REVERB_ALLOWED_ORIGINS');
+});
+
+it('refuses to boot in production when the app session cookie is not Secure (:dataset)', function (mixed $secure) {
+    expect(fn () => bootFrontendProduction(['session.secure' => $secure]))
+        ->toThrow(RuntimeException::class, 'SESSION_SECURE_COOKIE');
+})->with(['not set' => [null], 'false' => [false]]);
+
+it('boots outside production with the local http frontend origins', function () {
+    config([
+        'app.debug' => false,
+        'bayanihan.push.driver' => 'log',
+        'bayanihan.frontend_urls' => ['http://app.bayanihan.test', 'http://localhost:5173'],
+        'reverb.apps.apps.0.allowed_origins' => ['*'],
+        'session.secure' => null,
+    ]);
+
+    expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
+});
