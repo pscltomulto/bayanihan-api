@@ -38,7 +38,7 @@ class TaskCancelRequestController extends Controller
      * @response 409 scenario="Not assigned" {"message": "Only an assigned task the worker has not started can be cancelled by agreement.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
      * @response 409 scenario="The other side asked first" {"message": "The other side already asked to cancel; accept their request instead.", "code": "CANCEL_REQUEST_PENDING", "errors": {"requested_by": "worker"}}
      * @response 409 scenario="Asked again too soon" {"message": "Your last cancel request on this task was withdrawn or declined; you can ask again later.", "code": "CANCEL_REQUEST_COOLDOWN", "errors": {"retry_at": "2026-11-05T19:00:00Z"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(Request $request, Task $task, TaskService $tasks): TaskResource
     {
@@ -65,7 +65,7 @@ class TaskCancelRequestController extends Controller
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "cancelled", "my_role": "worker", "cancel_reason": "mutual", "cancelled_at": "2026-11-05T08:00:00Z", "cancel_request": null}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "There is no cancel request from the other side to accept.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function accept(Request $request, Task $task, TaskService $tasks): TaskResource
     {
@@ -94,7 +94,7 @@ class TaskCancelRequestController extends Controller
      * @response 200 scenario="Declined by the other side" {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "status": "assigned", "my_role": "poster", "cancel_request": null}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "There is no cancel request to withdraw or decline.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function destroy(Request $request, Task $task, TaskService $tasks): TaskResource
     {

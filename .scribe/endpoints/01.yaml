@@ -6,6 +6,61 @@ endpoints:
   -
     custom: []
     httpMethods:
+      - GET
+    uri: api/v1/auth/csrf
+    metadata:
+      custom: []
+      groupName: Auth
+      groupDescription: |-
+
+        Phone sign-in with a six-digit SMS code, and signing out.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Get a CSRF token'
+      description: |-
+        For the web app on an allowed origin only: starts its session cookie and
+        returns the token to send as X-CSRF-TOKEN on every POST, PATCH, PUT and
+        DELETE. Keep it in memory; sign-in returns a new one. Limit: 120 a
+        minute per address.
+      authenticated: false
+      deprecated: false
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        headers: []
+        description: 'Not from an allowed web app origin'
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
       - POST
     uri: api/v1/auth/otp/request
     metadata:
@@ -74,7 +129,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -102,6 +157,10 @@ endpoints:
         A wrong code counts as an attempt; the code locks after 5. Limits: 10
         attempts per phone and 30 per IP each hour. The token expires 90 days
         after it was last used.
+
+        From the web app (an allowed origin, with its session cookie and
+        X-CSRF-TOKEN) no token is issued: the session is signed in and the answer
+        carries a new csrf_token instead.
       authenticated: false
       deprecated: false
     headers:
@@ -159,10 +218,22 @@ endpoints:
         description: ''
       -
         custom: []
+        status: 200
+        content: '{"data": {"is_new": false, "csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI", "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}'
+        headers: []
+        description: 'Web app (session cookie)'
+      -
+        custom: []
         status: 403
         content: '{"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 419
+        content: '{"message": "Page expired.", "code": "PAGE_EXPIRED", "errors": {}}'
+        headers: []
+        description: 'Web app without a valid X-CSRF-TOKEN'
       -
         custom: []
         status: 422
@@ -178,7 +249,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many wrong codes. Request a new one.", "code": "OTP_LOCKED", "errors": {}}'
+        content: '{"message": "Too many wrong codes. Request a new one.", "code": "OTP_LOCKED", "errors": {"retry_after": 240}}'
         headers: []
         description: ''
     responseFields: []
@@ -202,7 +273,7 @@ endpoints:
       title: 'Sign out'
       description: |-
         Deletes the token this request was made with and the push device registered
-        with it. Other devices stay signed in.
+        with it, or ends the web app's session. Other devices stay signed in.
       authenticated: true
       deprecated: false
     headers:
@@ -232,7 +303,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -258,8 +329,9 @@ endpoints:
       subgroupDescription: ''
       title: 'Sign out everywhere'
       description: |-
-        Deletes every token and every push device of the account, including this
-        one. Use it when a "New sign-in" notice wasn't you.
+        Deletes every token and every push device of the account and ends every
+        web app session, including this one. Use it when a "New sign-in" notice
+        wasn't you.
       authenticated: true
       deprecated: false
     headers:
@@ -289,7 +361,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []

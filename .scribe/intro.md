@@ -11,6 +11,8 @@
     <h3>Signing in</h3>
     Request a code with <code>POST /api/v1/auth/otp/request</code>, then exchange it with <code>POST /api/v1/auth/otp/verify</code>. Send the returned token on every other call as <code>Authorization: Bearer {token}</code>. Tokens expire after a stretch without use.
 
+    The web app (on an origin in <code>FRONTEND_URLS</code>) gets no token: it signs in on a session cookie. It calls <code>GET /api/v1/auth/csrf</code> first, keeps the <code>csrf_token</code> in memory and sends it as <code>X-CSRF-TOKEN</code> on every POST, PUT, PATCH and DELETE, with <code>credentials: 'include'</code>. The code check answers <code>{is_new, csrf_token, user}</code> and starts the session; use the new <code>csrf_token</code> from then on. A missing or wrong token is a 419 <code>PAGE_EXPIRED</code>. The session ends after 30 days without a request.
+
     <h3>Headers</h3>
     Send <code>Accept: application/json</code> on every request, and <code>Content-Type: application/json</code> with a JSON body (multipart for photo uploads).
 
@@ -27,11 +29,12 @@
     Users, tasks, applications, disputes, cash-ins and cash-outs are addressed by their 26-character ulid, never a numeric id.
 
     <h3>Rate limits</h3>
-    Every route is rate limited, per signed-in user (per address before sign-in). Over the limit the answer is 429 with code <code>TOO_MANY_REQUESTS</code> and a <code>Retry-After</code> header in seconds.
+    Every route is rate limited, per signed-in user (per address before sign-in). Over the limit the answer is 429 with code <code>TOO_MANY_REQUESTS</code> (or <code>OTP_LOCKED</code>), a <code>Retry-After</code> header in whole seconds and the same number in <code>errors.retry_after</code>. Chat limits also name themselves in <code>errors.limit</code>: <code>chat_text</code> or <code>chat_photo</code>.
 
     | Routes | Limit |
     | --- | --- |
-    | Health check | 60 a minute per address |
+    | Health check | 300 a minute per address |
+    | CSRF token (web app) | 120 a minute per address |
     | Sign-in code request and check | per phone, per address and overall, set by the operator |
     | Sign out, sign out everywhere | 10 a minute |
     | My profile, tasks, jobs, applications, notifications; task, application, chat and dispute reads | 120 a minute together |

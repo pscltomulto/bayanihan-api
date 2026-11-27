@@ -30,7 +30,7 @@ class MeTaskController extends Controller
      * @queryParam cursor string The next_cursor of the previous page. No-example
      *
      * @response 200 {"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.3088, "lng": 123.3070, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": true, "created_at": "2026-10-26T03:14:00Z", "status": "open", "moderation": "clean"}], "meta": {"next_cursor": null, "per_page": 20}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function tasks(MyTaskListRequest $request): JsonResponse
     {
@@ -54,7 +54,7 @@ class MeTaskController extends Controller
      * @queryParam cursor string The next_cursor of the previous page. No-example
      *
      * @response 200 {"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.3088, "lng": 123.3070, "radius_m": 350}, "distance_km": null, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 3, "applications_open": false, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z", "status": "assigned"}], "meta": {"next_cursor": null, "per_page": 20}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function jobs(MyTaskListRequest $request): JsonResponse
     {

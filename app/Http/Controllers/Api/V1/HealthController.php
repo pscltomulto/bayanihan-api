@@ -18,7 +18,7 @@ class HealthController extends Controller
      * @unauthenticated
      *
      * @response 200 {"data": {"status": "ok", "time": "2026-10-23T03:00:00Z"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function __invoke(): JsonResponse
     {

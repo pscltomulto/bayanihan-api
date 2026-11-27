@@ -196,7 +196,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -270,7 +270,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -338,7 +338,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -423,7 +423,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -586,7 +586,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -668,7 +668,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -748,7 +748,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -847,7 +847,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -954,7 +954,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -1052,7 +1052,7 @@ endpoints:
       -
         custom: []
         status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}'
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []

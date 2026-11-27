@@ -44,7 +44,7 @@ class PaymentWebhookController extends Controller
      * @response 401 {"message": "The webhook signature is not valid.", "code": "INVALID_SIGNATURE", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 413 {"message": "Content Too Large", "code": "PAYLOAD_TOO_LARGE", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function __invoke(Request $request, PaymentProvider $provider, PaymentGatewayManager $gateways, PaymentWebhookService $webhooks): JsonResponse
     {

@@ -56,7 +56,7 @@ class TaskController extends Controller
      * @response 200 {"data": [{"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.3088, "lng": 123.3070, "radius_m": 350}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "applicant_count": 0, "applications_open": true, "cover_photo_url": null, "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "is_mine": false, "created_at": "2026-10-26T03:14:00Z"}], "meta": {"next_cursor": "vyQ0Z58PiZzIhc0gES61pw3ssYpOf1gfWLvOdbXBcS8QATOf6JIvHto61PWlHn6wF3-wNStGKX--K68IEWCiO-xecweR0Y7EBZNq04rgcR5JbKiU32YAy1d3Jzuwl4ij8ECRU1AjG3DTVe5dl-E6MwVa2A5RHY_w1mg7t8lpiXjbY7UrQAQ2T88KCBvI1A1dR6ahhuEPpy47sB2LF_JfGRsrqHrwoRHHAtv90MQqYS4otPHw", "per_page": 20}}
      * @response 422 {"message": "The lat field is required when sort is nearest.", "code": "VALIDATION_FAILED", "errors": {"lat": ["The lat field is required when sort is nearest."]}}
      * @response 422 scenario="Bad cursor" {"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function index(TaskFeedRequest $request): JsonResponse
     {
@@ -124,7 +124,7 @@ class TaskController extends Controller
      * @response 422 {"message": "Your account tier can offer up to 1,000 points.", "code": "POINTS_OVER_TIER_LIMIT", "errors": {"points": ["Your account tier can offer up to 1,000 points."], "max": 1000}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["description"]}}
      * @response 422 {"message": "That spot is outside the area we serve.", "code": "OUTSIDE_SERVICE_AREA", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StoreTaskRequest $request, TaskService $tasks): JsonResponse
     {
@@ -148,7 +148,7 @@ class TaskController extends Controller
      *
      * @response 200 {"data": {"points": 300, "fee": 15, "worker_receives": 285, "available": 1200, "max_points": 1000}}
      * @response 422 {"message": "The points field is required.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field is required."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function quote(TaskQuoteRequest $request, TaskService $tasks): JsonResponse
     {
@@ -176,7 +176,7 @@ class TaskController extends Controller
      *
      * @response 200 {"data": {"ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "title": "Hugas ng kotse sa Rizal Boulevard", "description": "Isang sedan, labas lang. May tubig at sabon dito.", "category": {"key": "car_wash", "label": "Car wash", "icon": "local_car_wash"}, "points": 300, "fee": 15, "worker_receives": 285, "barangay": {"key": "daro", "name": "Daro"}, "approx_location": {"lat": 9.3088, "lng": 123.3070, "radius_m": 350}, "distance_km": 0.3, "deadline_at": "2026-10-28T09:00:00Z", "status": "open", "applicant_count": 0, "applications_open": true, "photos": [{"url": "http://localhost:8000/storage/tasks/01JBF6Q2M8R4T6V8X0Z2B4D6F8/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "sort": 0}], "poster": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana R.", "photo_url": null, "verified": false, "rating_avg": "4.7", "rating_count": 9}, "my_role": null, "created_at": "2026-10-26T03:14:00Z"}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function show(ShowTaskRequest $request, Task $task): TaskResource
     {
@@ -206,7 +206,7 @@ class TaskController extends Controller
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 scenario="Started" {"message": "Only an open task, or an assigned one the worker has not started, can be cancelled.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
      * @response 409 scenario="Too early after the pick" {"message": "The worker has to agree before this task can be cancelled.", "code": "CANCEL_NEEDS_AGREEMENT", "errors": {"no_start_at": "2026-11-07T07:00:00Z"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function cancel(Task $task, TaskService $tasks): TaskResource
     {
@@ -234,7 +234,7 @@ class TaskController extends Controller
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "You can only drop out before the task starts.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function withdraw(WithdrawFromTaskRequest $request, Task $task, TaskService $tasks): MyApplicationResource
     {
@@ -272,7 +272,7 @@ class TaskController extends Controller
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "Only the picked worker can start an assigned task.", "code": "INVALID_TRANSITION", "errors": {"status": "proof_submitted"}}
      * @response 422 {"message": "The before photos field must not have more than 4 items.", "code": "VALIDATION_FAILED", "errors": {"before_photos": ["The before photos field must not have more than 4 items."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function start(StartTaskRequest $request, Task $task, TaskService $tasks): TaskResource
     {
@@ -312,7 +312,7 @@ class TaskController extends Controller
      * @response 409 {"message": "Only the worker of a started task can report it done.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
      * @response 422 {"message": "This task needs at least one photo of the finished work.", "code": "VALIDATION_FAILED", "errors": {"photos": ["This task needs at least one photo of the finished work."]}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["note"]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function proof(SubmitProofRequest $request, Task $task, TaskService $tasks): TaskResource
     {
@@ -347,7 +347,7 @@ class TaskController extends Controller
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "The task can be confirmed once the worker reports it done.", "code": "INVALID_TRANSITION", "errors": {"status": "in_progress"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function confirm(Request $request, Task $task, TaskService $tasks): TaskResource
     {

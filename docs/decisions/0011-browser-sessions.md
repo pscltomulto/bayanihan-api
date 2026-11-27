@@ -1,0 +1,30 @@
+# 0011 — Browser sessions for the PWA (run I1)
+
+- **Status:** accepted (owner, 2026-11-27: plan approved in `design/i1-plan.html` with every recommended default Q1–Q7)
+- **Context:** The front end is a PWA at `app.<domain>` calling the API at `api.<domain>` (decision 0012 #4 in `bayanihan-app`: no bearer token in browser storage). Before this run the API took bearer tokens only, allowed every CORS origin without credentials, and kept one session cookie for the admin console. This record covers `bayanihan-app` `docs/api-gaps.md` P1 (cookie sign-in), P2 (a readable 429 retry time) and P3 (address limits behind the proxy and carrier NAT).
+
+## Owner decisions (Q1–Q7, recommended defaults accepted)
+
+1. **Q1 Session length.** A web app session ends after 30 days without a request (`APP_SESSION_LIFETIME`, minutes). The console keeps 120 minutes and its 30-minute idle sign-out.
+2. **Q2 CSRF token.** `GET /api/v1/auth/csrf` returns `{"data":{"csrf_token":"..."}}`; the app keeps it in memory and sends `X-CSRF-TOKEN` on every write. No `XSRF-TOKEN` cookie is written for the app, and Sanctum's `/sanctum/csrf-cookie` route is off: both would share a cookie name with the console on the API host. `Sec-Fetch-Site` never replaces the token, and the check runs in tests too (`ValidateApiCsrfToken`).
+3. **Q3 Tokens.** `POST /auth/otp/verify` starts a session when the request comes from a `FRONTEND_URLS` origin (Sanctum's stateful check on `Origin`/`Referer`) and answers `{is_new, csrf_token, user}` with no token. Every other caller (API docs "try it", tests, curl, a future native wrapper) gets a token exactly as before. The API host is not a stateful host.
+4. **Q4 Carrier NAT.** `health` is 300 a minute per address group (IPv4 as is, IPv6 by /64), a loosening from 60 per address. OTP per-address limits stay at 20 codes and 30 tries an hour but log `otp.ip_cap_tripped` once per group an hour (the group as a keyed hash), so they can be raised in Settings at the pilot.
+5. **Q5 Chat limit name.** Chat 429s carry `errors.limit`: `chat_text` or `chat_photo`.
+6. **Q6 Local origins.** `FRONTEND_URLS=http://app.bayanihan.test,http://localhost:5173` (Herd and Vite).
+7. **Q7 Domain.** Still open. Production refuses to boot unless every `FRONTEND_URLS` entry is an `https://` origin with no path, not an IP, `localhost` or `.test` host, not the API host, and on the API host's parent domain.
+
+## How it works
+
+- **Two cookies.** `UseAppSession` runs first in the `api` group: for a frontend request it switches the session cookie to `bayanihan_app_session` and the app lifetime, rebuilds the session store (the manager caches it, and the store and handler keep the name and minutes they were built with), then restores the console's settings after the response. Both cookies are host-only on the API host, HttpOnly, SameSite=Lax, Secure in production. The app and API hosts are the same site, so the browser sends the API cookie on `fetch(..., {credentials: 'include'})`; nothing is widened to the parent domain.
+- **No crossing.** The API's Sanctum guard checks the `web` guard only, so a console (`admin` guard) session is not accepted on the API, and the console never reads the app cookie.
+- **Sign out everywhere.** Sessions are in Redis and can't be listed by user, so `users.session_version` is stored in the session at sign-in and compared on every session request (`EnsureAppSessionCurrent`, Sanctum's `authenticate_session` slot). `POST /auth/tokens/revoke-all` deletes devices and tokens and bumps it in one transaction. Sanctum's own `AuthenticateSession` is not used: app users have no password hash.
+- **Transient token.** On a session Sanctum hands the user a `TransientToken`, which has no `delete()` or `getKey()`. Sign-out, revoke-all, `RejectClosedAccount` and device registration branch on `PersonalAccessToken`; a closed account on a session gets 403 `ACCOUNT_CLOSED` once and the session is ended.
+- **One origin list.** `FRONTEND_URLS` drives CORS `allowed_origins` (exact, with credentials), `sanctum.stateful` (host[:port]) and Reverb's `allowed_origins` (host) unless `REVERB_ALLOWED_ORIGINS` is set; production refuses `*` there.
+- **429 contract.** Every 429 on `/api` has an integer `Retry-After` of at least 1 and the same number in `errors.retry_after`, set in one place (`ApiExceptionRenderer`). CORS exposes `Retry-After`, `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+- **CSRF endpoint limit.** `GET /auth/csrf` has the `auth-csrf` limiter, 120 a minute per address group.
+
+## Risks kept in view
+
+- **Same site.** An app on another site (e.g. `*.pages.dev`) can't use the host-only API cookie (Safari blocks it as third-party); the production guard refuses it, so a Cloudflare Pages fallback needs a custom subdomain.
+- **Proxy chain.** If Cloudflare proxies the API later, `TRUSTED_PROXIES` must list its ranges or every user shares one address again (`docs/ops.md`).
+- **Two response shapes** for `otp/verify`, by caller; both are in the API docs.

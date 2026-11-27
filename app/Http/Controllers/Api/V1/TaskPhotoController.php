@@ -35,7 +35,7 @@ class TaskPhotoController extends Controller
      * @response 409 {"message": "You have reached the limit for this.", "code": "LIMIT_REACHED", "errors": {"limit": "max_task_photos", "max": 4}}
      * @response 409 {"message": "Photos can only be added while the task is open.", "code": "INVALID_TRANSITION", "errors": {"status": "cancelled"}}
      * @response 422 {"message": "The photo field must be a file of type: jpg, jpeg, png, webp.", "code": "VALIDATION_FAILED", "errors": {"photo": ["The photo field must be a file of type: jpg, jpeg, png, webp."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StoreTaskPhotoRequest $request, Task $task, TaskService $tasks): JsonResponse
     {

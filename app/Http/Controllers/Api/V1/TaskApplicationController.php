@@ -50,7 +50,7 @@ class TaskApplicationController extends Controller
      * @response 409 {"message": "This task is no longer taking applications.", "code": "APPLICATIONS_CLOSED", "errors": {"reason": "full"}}
      * @response 409 {"message": "The deadline for this task has passed.", "code": "DEADLINE_PASSED", "errors": {}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["note"]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StoreApplicationRequest $request, Task $task, ApplicationService $applications): JsonResponse
     {
@@ -88,7 +88,7 @@ class TaskApplicationController extends Controller
      * @response 200 {"data": [{"ulid": "01JBG2A7K3M5N7P9Q1R3S5T7V9", "status": "pending", "note": "Kaya ko po ito bukas ng umaga.", "earliest_start_at": "2026-10-29T01:00:00Z", "distance_band": "under_1_km", "category_done": 3, "shortlisted": false, "photos": [], "poster_questions": 0, "worker_questions": 0, "max_questions": 3, "worker": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ben S.", "photo_url": null, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 21}, "created_at": "2026-10-28T05:12:00Z", "decided_at": null}], "meta": {"sort": "best_match", "count": 1, "shortlist_count": 0, "max_shortlist": 5}}
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function index(ApplicantListRequest $request, Task $task): JsonResponse
     {
@@ -120,7 +120,7 @@ class TaskApplicationController extends Controller
      * @response 403 {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
      * @response 409 {"message": "This task can no longer be changed this way.", "code": "INVALID_TRANSITION", "errors": {"status": "assigned"}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function close(Task $task, ApplicationService $applications): TaskResource
     {

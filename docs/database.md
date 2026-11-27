@@ -50,6 +50,7 @@ One row per app user. Private columns (phone, legal name, birth date) are hidden
 | `last_active_at` | TIMESTAMP | Yes | |
 | `reverify_required_at` | TIMESTAMP | Yes | Set when an account idle for 90 days or more that holds points or is tier 2 comes back; it must re-verify its ID before its first cash-out (decision 0003 #4, Phase 9) |
 | `dormant_review_required_at` | TIMESTAMP | Yes | Set when a stamped account's first ID check (no identity on file to compare) is approved — a dormant account (owner decision O6). While set, the payout claim holds each requested cash-out as `held_reason = dormant_review`; cleared only when staff release or refund one of them, which acts on all the user's `dormant_review` cash-outs in the same transaction (O9) |
+| `session_version` | INT UNSIGNED, default 0 | | Stored in a web app session at sign-in (run I1, decision 0011); a session holding another value is ended on its next request (401). Bumped by sign out everywhere (`POST /auth/tokens/revoke-all`), which also deletes the user's tokens and devices. Sessions are in Redis and can't be listed by user, hence the counter |
 | `created_at` / `updated_at` / `deleted_at` | TIMESTAMP | Yes | |
 
 Indexes: `barangay_id`; `status`.
@@ -689,7 +690,7 @@ Indexes: (`status`, `created_at`), (`dedupe_key`).
 
 ### Laravel system tables
 
-Created by Laravel's own migrations: `personal_access_tokens` (Sanctum API tokens for the app), `jobs`, `job_batches`, `failed_jobs` (queue), `cache`, `cache_locks`, `sessions` (admin console) and `password_reset_tokens` (admins only). Laravel Pulse adds `pulse_entries`, `pulse_aggregates` and `pulse_values` (7 days kept by `pulse:trim`; keys matching the scrub list are never stored).
+Created by Laravel's own migrations: `personal_access_tokens` (Sanctum API tokens for the app), `jobs`, `job_batches`, `failed_jobs` (queue), `cache`, `cache_locks`, `sessions` (admin console sessions on `bayanihan-session`, and web app sessions on `bayanihan_app_session` when `SESSION_DRIVER=database`; production keeps both in Redis) and `password_reset_tokens` (admins only). Laravel Pulse adds `pulse_entries`, `pulse_aggregates` and `pulse_values` (7 days kept by `pulse:trim`; keys matching the scrub list are never stored).
 
 ### Database accounts
 

@@ -62,7 +62,7 @@ class PayoutAccountController extends Controller
      * @response 403 scenario="Re-verification pending" {"message": "Please verify your ID again before adding a payout account.", "code": "REVERIFY_REQUIRED", "errors": {}}
      * @response 409 {"message": "You can have at most 3 payout accounts.", "code": "LIMIT_REACHED", "errors": {"limit": "max_payout_accounts", "max": 3}}
      * @response 422 {"message": "You already added this account.", "code": "VALIDATION_FAILED", "errors": {"account_number": ["You already added this account."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StorePayoutAccountRequest $request, PayoutAccountService $accounts): JsonResponse
     {
@@ -88,7 +88,7 @@ class PayoutAccountController extends Controller
      * @response 200 {"data": {"ulid": "01jcc4k8p0r2t4v6x8z0b2d4f6", "channel": "maya", "account_number_masked": "•••• 4567", "is_default": true, "usable_from": "2026-11-13T03:00:00Z", "created_at": "2026-11-12T03:00:00Z"}}
      * @response 403 {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function update(UpdatePayoutAccountRequest $request, PayoutAccount $payoutAccount, PayoutAccountService $accounts): PayoutAccountResource
     {
@@ -112,7 +112,7 @@ class PayoutAccountController extends Controller
      * @response 204 scenario="Deleted"
      * @response 403 {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function destroy(Request $request, PayoutAccount $payoutAccount, PayoutAccountService $accounts): Response
     {

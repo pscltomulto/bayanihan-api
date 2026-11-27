@@ -158,7 +158,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -216,7 +216,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -268,7 +268,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -325,7 +325,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -410,7 +410,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -474,7 +474,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -538,7 +538,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -611,7 +611,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -699,7 +699,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -772,7 +772,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -783,6 +783,53 @@
             "name": "Auth",
             "description": "\nPhone sign-in with a six-digit SMS code, and signing out.",
             "item": [
+                {
+                    "name": "Get a CSRF token",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/auth\/csrf",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/auth\/csrf"
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "For the web app on an allowed origin only: starts its session cookie and\nreturns the token to send as X-CSRF-TOKEN on every POST, PATCH, PUT and\nDELETE. Keep it in memory; sign-in returns a new one. Limit: 120 a\nminute per address.",
+                        "auth": {
+                            "type": "noauth"
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\": {\"csrf_token\": \"Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI\"}}",
+                            "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"message\": \"This action is unauthorized.\", \"code\": \"FORBIDDEN\", \"errors\": {}}",
+                            "name": "Not from an allowed web app origin"
+                        },
+                        {
+                            "header": [],
+                            "code": 429,
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
+                            "name": ""
+                        }
+                    ]
+                },
                 {
                     "name": "Request a sign-in code",
                     "request": {
@@ -832,7 +879,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -861,7 +908,7 @@
                             "mode": "raw",
                             "raw": "{\"phone\":\"09XXXXXXXXX\",\"code\":\"482913\",\"device_name\":\"Redmi Note 12\"}"
                         },
-                        "description": "Checks the latest code for the phone and returns an app token with the\nsigned-in user's profile. A new phone creates the account at tier 0.\nA wrong code counts as an attempt; the code locks after 5. Limits: 10\nattempts per phone and 30 per IP each hour. The token expires 90 days\nafter it was last used.",
+                        "description": "Checks the latest code for the phone and returns an app token with the\nsigned-in user's profile. A new phone creates the account at tier 0.\nA wrong code counts as an attempt; the code locks after 5. Limits: 10\nattempts per phone and 30 per IP each hour. The token expires 90 days\nafter it was last used.\n\nFrom the web app (an allowed origin, with its session cookie and\nX-CSRF-TOKEN) no token is issued: the session is signed in and the answer\ncarries a new csrf_token instead.",
                         "auth": {
                             "type": "noauth"
                         }
@@ -875,9 +922,21 @@
                         },
                         {
                             "header": [],
+                            "code": 200,
+                            "body": "{\"data\": {\"is_new\": false, \"csrf_token\": \"Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI\", \"user\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": null, \"photo_url\": null, \"bio\": null, \"language\": \"fil\", \"barangay\": null, \"tier\": 0, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": false, \"missing\": [\"display_name\", \"photo\", \"barangay\", \"bio\"], \"skills\": [], \"reverify_required\": false, \"can_post\": false, \"post_blocked_reason\": \"tier_too_low\", \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"created_at\": \"2026-10-23T05:12:00Z\"}}}",
+                            "name": "Web app (session cookie)"
+                        },
+                        {
+                            "header": [],
                             "code": 403,
                             "body": "{\"message\": \"This account is closed.\", \"code\": \"ACCOUNT_CLOSED\", \"errors\": {}}",
                             "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 419,
+                            "body": "{\"message\": \"Page expired.\", \"code\": \"PAGE_EXPIRED\", \"errors\": {}}",
+                            "name": "Web app without a valid X-CSRF-TOKEN"
                         },
                         {
                             "header": [],
@@ -894,7 +953,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many wrong codes. Request a new one.\", \"code\": \"OTP_LOCKED\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many wrong codes. Request a new one.\", \"code\": \"OTP_LOCKED\", \"errors\": {\"retry_after\": 240}}",
                             "name": ""
                         }
                     ]
@@ -920,7 +979,7 @@
                             }
                         ],
                         "body": null,
-                        "description": "Deletes the token this request was made with and the push device registered\nwith it. Other devices stay signed in."
+                        "description": "Deletes the token this request was made with and the push device registered\nwith it, or ends the web app's session. Other devices stay signed in."
                     },
                     "response": [
                         {
@@ -938,7 +997,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -964,7 +1023,7 @@
                             }
                         ],
                         "body": null,
-                        "description": "Deletes every token and every push device of the account, including this\none. Use it when a \"New sign-in\" notice wasn't you."
+                        "description": "Deletes every token and every push device of the account and ends every\nweb app session, including this one. Use it when a \"New sign-in\" notice\nwasn't you."
                     },
                     "response": [
                         {
@@ -982,7 +1041,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1120,7 +1179,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1254,7 +1313,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1373,7 +1432,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1452,7 +1511,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1525,7 +1584,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1592,7 +1651,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1639,7 +1698,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1689,7 +1748,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1718,7 +1777,7 @@
                             "mode": "raw",
                             "raw": "{\"fcm_token\":\"fK3x9Qv2RzM:APA91bHq7Lw0Ys5Dt8Nc4Ue1Ia6Ob3Pd9Gf2Hj5Kl8Mn0Bv7Cx4Zs1\",\"platform\":\"android\",\"app_version\":\"1.0.3\"}"
                         },
-                        "description": "Registers or refreshes the FCM token for push notices. At most 5 devices\nper user; a sixth replaces the one seen least recently. A token registered\nto another account moves to this one. Signing out removes the device registered\nwith that token. Suspended users may register."
+                        "description": "Registers or refreshes the FCM token for push notices. At most 5 devices\nper user; a sixth replaces the one seen least recently. A token registered\nto another account moves to this one. Signing out removes the device registered\nwith that token; a web app session links none. Suspended users may register."
                     },
                     "response": [
                         {
@@ -1736,7 +1795,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1780,7 +1839,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1837,7 +1896,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1894,7 +1953,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -1947,7 +2006,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2053,7 +2112,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2198,7 +2257,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2245,7 +2304,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2322,7 +2381,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2407,7 +2466,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2472,7 +2531,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2529,7 +2588,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2634,7 +2693,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2699,7 +2758,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2810,7 +2869,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2880,7 +2939,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -2965,7 +3024,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -3032,7 +3091,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -3090,7 +3149,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -3402,7 +3461,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         },
                         {
@@ -3519,7 +3578,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         },
                         {
@@ -3596,7 +3655,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -3657,7 +3716,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -3715,7 +3774,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -3801,7 +3860,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -3965,7 +4024,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -4068,7 +4127,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -4136,7 +4195,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -4206,7 +4265,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -4264,7 +4323,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]
@@ -4328,7 +4387,7 @@
                         {
                             "header": [],
                             "code": 429,
-                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {}}",
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
                             "name": ""
                         }
                     ]

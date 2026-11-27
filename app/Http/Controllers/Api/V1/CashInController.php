@@ -46,7 +46,7 @@ class CashInController extends Controller
      * @response 409 scenario="Daily maximum" {"message": "You can buy at most 20000 points a day.", "code": "LIMIT_REACHED", "errors": {"limit": "cash_in_daily_max", "max": 20000}}
      * @response 409 scenario="Too many unpaid checkouts" {"message": "You can have at most 3 unpaid checkouts. A cancelled or declined checkout counts until shortly after it expires.", "code": "LIMIT_REACHED", "errors": {"limit": "max_pending_cash_ins", "max": 3}}
      * @response 422 {"message": "The points field must be at least 50.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field must be at least 50."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      * @response 502 {"message": "The payment provider could not be reached. Please try again.", "code": "PAYMENT_PROVIDER_UNAVAILABLE", "errors": {}}
      * @response 503 {"message": "Cash-ins and cash-outs are not available yet.", "code": "PAYMENTS_NOT_LIVE", "errors": {}}
      */

@@ -43,7 +43,7 @@ class TaskMessageController extends Controller
      * @response 200 {"data": [{"ulid": "01JBH0V3S1T5W7X9Y1Z3A5B7C9", "from": "worker", "type": "text", "body": "Andito na po ako sa gate.", "image_url": null, "created_at": "2026-11-04T01:02:00Z"}, {"ulid": "01JBH0T9P7Q3R5S7T9V1W3X5Y7", "from": "system", "type": "system", "body": "Ben started the task.", "image_url": null, "created_at": "2026-11-04T01:00:00Z"}], "meta": {"next_cursor": null, "per_page": 30, "unread_count": 1, "locked_at": null}}
      * @response 403 scenario="Open task" {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
      * @response 404 {"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function index(ChatMessageListRequest $request, Task $task, ChatService $chat): JsonResponse
     {
@@ -97,7 +97,7 @@ class TaskMessageController extends Controller
      * @response 409 {"message": "The chat opens when a worker is picked.", "code": "CHAT_NOT_OPEN", "errors": {}}
      * @response 409 {"message": "This chat is closed.", "code": "CHAT_LOCKED", "errors": {"locked_at": "2026-11-11T07:00:00Z"}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["body"]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StoreChatMessageRequest $request, Task $task, ChatService $chat): JsonResponse
     {

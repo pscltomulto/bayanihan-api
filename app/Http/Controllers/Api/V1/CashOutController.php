@@ -48,7 +48,7 @@ class CashOutController extends Controller
      * @response 409 scenario="New payout account" {"message": "This payout account can be used for cash-outs a little later.", "code": "PAYOUT_ACCOUNT_COOLING_DOWN", "errors": {"available_at": "2026-11-13T03:00:00Z"}}
      * @response 409 scenario="Key reused with another body" {"message": "This idempotency key was already used for a different operation.", "code": "IDEMPOTENCY_CONFLICT", "errors": {}}
      * @response 422 {"message": "Choose one of your payout accounts.", "code": "VALIDATION_FAILED", "errors": {"payout_account": ["Choose one of your payout accounts."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      * @response 503 {"message": "Cash-ins and cash-outs are not available yet.", "code": "PAYMENTS_NOT_LIVE", "errors": {}}
      */
     public function store(StoreCashOutRequest $request, CashOutService $cashOuts): JsonResponse

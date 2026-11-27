@@ -40,7 +40,7 @@ class TaskRatingController extends Controller
      * @response 409 scenario="Rated differently before" {"message": "You already rated this task.", "code": "ALREADY_RATED", "errors": {"rated_at": "2026-11-05T07:00:00Z"}}
      * @response 409 scenario="Window closed" {"message": "Rating for this task has closed.", "code": "RATING_CLOSED", "errors": {"rate_until": "2026-11-19T07:00:00Z"}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["comment"]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StoreRatingRequest $request, Task $task, RatingService $ratings): RatingResource
     {

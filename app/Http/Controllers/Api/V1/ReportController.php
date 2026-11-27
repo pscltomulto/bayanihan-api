@@ -39,7 +39,7 @@ class ReportController extends Controller
      * @response 200 scenario="Reported before" {"data": {"type": "task", "target": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": "scam", "status": "open", "created_at": "2026-11-04T07:00:00Z"}}
      * @response 403 scenario="Suspended" {"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}
      * @response 422 {"message": "The selected target is invalid.", "code": "VALIDATION_FAILED", "errors": {"target": ["The selected target is invalid."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StoreReportRequest $request, ReportService $reports): JsonResponse
     {

@@ -41,7 +41,7 @@ class TaskDisputeController extends Controller
      * @response 409 scenario="Wrong status" {"message": "A problem can be reported once a worker is picked and until the task is complete.", "code": "INVALID_TRANSITION", "errors": {"status": "completed"}}
      * @response 409 scenario="Release time passed" {"message": "The points were already due for release; a problem can no longer be reported.", "code": "DISPUTE_WINDOW_CLOSED", "errors": {"auto_release_at": "2026-11-05T07:00:00Z"}}
      * @response 422 {"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["statement"]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function store(StoreDisputeRequest $request, Task $task, DisputeService $disputes): DisputeResource
     {

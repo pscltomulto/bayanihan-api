@@ -32,7 +32,7 @@ class AuthController extends Controller
      *
      * @response 200 {"data": {"csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI"}}
      * @response 403 scenario="Not from an allowed web app origin" {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 42}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function csrf(Request $request): JsonResponse
     {
@@ -56,7 +56,7 @@ class AuthController extends Controller
      *
      * @response 202 {"data": {"expires_in": 300, "resend_in": 60}}
      * @response 422 {"message": "Enter a Philippine mobile number, e.g. 09XXXXXXXXX.", "code": "VALIDATION_FAILED", "errors": {"phone": ["Enter a Philippine mobile number, e.g. 09XXXXXXXXX."]}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function requestOtp(RequestOtpRequest $request, OtpService $otp): JsonResponse
     {
@@ -76,6 +76,10 @@ class AuthController extends Controller
      * attempts per phone and 30 per IP each hour. The token expires 90 days
      * after it was last used.
      *
+     * From the web app (an allowed origin, with its session cookie and
+     * X-CSRF-TOKEN) no token is issued: the session is signed in and the answer
+     * carries a new csrf_token instead.
+     *
      * @unauthenticated
      *
      * @bodyParam phone string required The same phone the code was sent to, in any supported format. Example: 09XXXXXXXXX
@@ -83,10 +87,12 @@ class AuthController extends Controller
      * @bodyParam device_name string Names the token, e.g. the phone model: letters, numbers, spaces and . _ ( ) -, at most 40 characters. Example: Redmi Note 12
      *
      * @response 200 {"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}
+     * @response 200 scenario="Web app (session cookie)" {"data": {"is_new": false, "csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI", "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}
+     * @response 419 scenario="Web app without a valid X-CSRF-TOKEN" {"message": "Page expired.", "code": "PAGE_EXPIRED", "errors": {}}
      * @response 403 {"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}
      * @response 422 {"message": "That code is not right.", "code": "OTP_INVALID", "errors": {"attempts_left": 3}}
      * @response 422 {"message": "That code has expired. Request a new one.", "code": "OTP_EXPIRED", "errors": {}}
-     * @response 429 {"message": "Too many wrong codes. Request a new one.", "code": "OTP_LOCKED", "errors": {}}
+     * @response 429 {"message": "Too many wrong codes. Request a new one.", "code": "OTP_LOCKED", "errors": {"retry_after": 240}}
      */
     public function verifyOtp(VerifyOtpRequest $request, AuthService $auth): JsonResponse
     {
@@ -105,13 +111,13 @@ class AuthController extends Controller
      * Sign out
      *
      * Deletes the token this request was made with and the push device registered
-     * with it. Other devices stay signed in.
+     * with it, or ends the web app's session. Other devices stay signed in.
      *
      * @authenticated
      *
      * @response 204 scenario="Signed out"
      * @response 401 {"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function destroyToken(Request $request, AuthService $auth): Response
     {
@@ -125,14 +131,15 @@ class AuthController extends Controller
     /**
      * Sign out everywhere
      *
-     * Deletes every token and every push device of the account, including this
-     * one. Use it when a "New sign-in" notice wasn't you.
+     * Deletes every token and every push device of the account and ends every
+     * web app session, including this one. Use it when a "New sign-in" notice
+     * wasn't you.
      *
      * @authenticated
      *
      * @response 204 scenario="Signed out on every device"
      * @response 401 {"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}
-     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {}}
+     * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function revokeAllTokens(Request $request, AuthService $auth): Response
     {
