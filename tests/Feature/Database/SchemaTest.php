@@ -53,7 +53,7 @@ function expectedSchema(): array
             'bio' => 'varchar(300)?', 'language' => 'varchar(5)', 'tier' => 'tinyint unsigned',
             'legal_name' => 'varchar(120)?', 'birth_date' => 'date?', 'status' => 'varchar(32)',
             'suspended_reason' => 'varchar(255)?', 'last_active_at' => $tsN, 'reverify_required_at' => $tsN,
-            'dormant_review_required_at' => $tsN,
+            'dormant_review_required_at' => $tsN, 'session_version' => 'int unsigned',
             ...$createdUpdatedDeletedN,
         ], unique: [['ulid'], ['phone']], index: [['barangay_id'], ['status']]),
 
