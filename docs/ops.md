@@ -48,6 +48,25 @@ Set `zend.exception_ignore_args = On` in the production `php.ini` (CLI and FPM).
 
 Set `TRUSTED_PROXIES` to the load balancer's addresses or ranges (comma-separated). Production refuses to boot when it is empty or contains `*`, `**` or a range ending in `/0` (`0.0.0.0/0`, `::/0`): each of these trusts any client's `X-Forwarded-For`, so a client could pick its own address and walk past every per-address limiter. The origin must accept traffic from the proxy only (firewall or security group), or a client reaching it directly could send the header from an address in the trusted range.
 
+## Web app origins and Reverb
+
+`FRONTEND_URLS` lists the web app's origins, comma-separated (e.g. `https://app.example.ph`). CORS, Sanctum's cookie sign-in and Reverb's allowed origins all derive from it. Production refuses to boot unless every entry is an `https://` origin with no path, on the same parent domain as the `APP_URL` host (`app.example.ph` with `api.example.ph`), and not the API host itself. The app session cookie is host-only on the API host and is sent only between same-site hosts: an app on another site (for example a `*.pages.dev` address) can't sign in, and Safari would block it anyway. Use a custom subdomain.
+
+Reverb runs on the API host behind nginx, which proxies the WebSocket upgrade to `reverb:start`:
+
+```nginx
+location /app {
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "Upgrade";
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_pass http://127.0.0.1:8080;
+}
+```
+
+Leave `REVERB_ALLOWED_ORIGINS` empty to accept sockets from the `FRONTEND_URLS` hosts only; production refuses `*`. The web app authorises private channels at `POST /api/broadcasting/auth` with its session cookie and `X-CSRF-TOKEN`.
+
 ## Horizon writes
 
 Retrying, forgetting or deleting a failed job and changing monitored tags are owner-only and need a password confirmed in the last 15 minutes. Horizon's own screens don't ask for it: they answer with a bare 423. Open `/admin/user/confirm-password` and confirm the password first, then go back to `/horizon` and retry within 15 minutes.
