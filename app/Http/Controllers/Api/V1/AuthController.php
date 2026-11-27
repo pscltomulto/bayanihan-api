@@ -117,7 +117,7 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $auth->signOut($user);
+        $auth->signOut($user, $request->hasSession() ? $request->session() : null);
 
         return response()->noContent();
     }
@@ -138,7 +138,7 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $auth->revokeAll($user);
+        $auth->revokeAll($user, $request->hasSession() ? $request->session() : null);
 
         return response()->noContent();
     }

@@ -6,6 +6,7 @@ use App\Enums\Language;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Exceptions\Domain\AccountClosed;
+use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Models\UserStats;
 use App\Notifications\NewSignIn;
@@ -94,24 +95,44 @@ class AuthService
 
     /**
      * Delete the token this request was made with; its device goes with it
-     * (devices.personal_access_token_id cascades).
+     * (devices.personal_access_token_id cascades). A web app session is ended
+     * instead.
      */
-    public function signOut(User $user): void
+    public function signOut(User $user, ?Session $session): void
     {
-        // The API authenticates by bearer token only (no stateful SPA sessions).
-        $user->currentAccessToken()->delete();
+        $token = $user->currentAccessToken();
+
+        if ($token instanceof PersonalAccessToken) {
+            $token->delete();
+
+            return;
+        }
+
+        $this->endSession($session);
     }
 
     /**
      * Sign out every device, including the one making the request, and forget
      * every push device so no notice reaches a phone that is no longer theirs.
+     * Bumping session_version ends every web app session on its next request.
      */
-    public function revokeAll(User $user): void
+    public function revokeAll(User $user, ?Session $session): void
     {
         DB::transaction(function () use ($user): void {
             $user->devices()->delete();
             $user->tokens()->delete();
+            $user->increment('session_version');
         });
+
+        if (! $user->currentAccessToken() instanceof PersonalAccessToken) {
+            $this->endSession($session);
+        }
+    }
+
+    public function endSession(?Session $session): void
+    {
+        Auth::guard('web')->logout();
+        $session?->invalidate();
     }
 
     /**
