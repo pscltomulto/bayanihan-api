@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I1 Browser Access Plan</title>
+<style>
+  :root { --bg:#14120f; --panel:#1d1a16; --line:#3a332a; --text:#ece4d6; --muted:#a89c88; --gold:#d6b46a; --ok:#7fb98a; --warn:#e0a85a; --neg:#e07a6a; --blue:#8fb3e0; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 10px; color: var(--gold); }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .muted { color: var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align: top; overflow-wrap:anywhere; }
+  th { color: var(--muted); font-weight:600; }
+  .wrap { overflow-x:auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  code { background:#2a251f; padding:1px 5px; border-radius:4px; }
+  pre { background:#0f0d0b; border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:6px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .b-new { border-color: var(--ok); color: var(--ok); } .b-chg { border-color: var(--blue); color: var(--blue); }
+  .q { border-left: 3px solid var(--warn); }
+  .rec { color: var(--ok); font-weight:600; }
+  .warn { color: var(--warn); } .neg { color: var(--neg); } .ok { color: var(--ok); }
+  ol li, ul li { margin-bottom: 5px; }
+  details { margin: 4px 0; } summary { cursor: pointer; color: var(--gold); font-size:13.5px; }
+  details ul { margin:6px 0 4px; padding-left:20px; font-size:13.5px; }
+  svg text { font-family: ui-sans-serif, system-ui, sans-serif; }
+  .svgwrap { overflow-x:auto; background:#0f0d0b; border:1px solid var(--line); border-radius:10px; padding:8px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>I1 — Let the app sign in from a browser</h1>
+<p class="muted">Plan for owner review · branch <code>team/i1</code> · 2026-11-27 · full task list: <code>.claude/state/i1/plan.md</code>. Addresses, phone numbers and codes below are made up. <code>example.ph</code> stands for the domain you haven't chosen yet.</p>
+
+<div class="card">
+  <h3 style="margin-top:0">In one paragraph</h3>
+  <p>Today the API only hands out a long password-like <b>token</b>, which a phone app keeps safely but a web page would have to keep where any injected script could read it. You decided the new app (at <code>app.example.ph</code>) should sign in with a <b>cookie</b> instead, the way a normal website does. This phase makes the API at <code>api.example.ph</code> accept the app's address and nothing else, start a cookie session after the SMS code, end it on "Sign out" and "Sign out everywhere", keep it working for weeks on a phone, and keep the <b>staff console's</b> 30-minute, two-factor session completely separate. It also makes every "too many tries" answer say <b>how many seconds to wait</b> in a way the app can read, and checks that people sharing one mobile-network address aren't locked out of sign-in.</p>
+  <p class="muted" style="margin-bottom:0">No money code changes. No new packages. The real domain isn't needed to build or test: everything reads two settings (<code>APP_URL</code>, <code>FRONTEND_URLS</code>), and the live server refuses to start until they hold real <code>https://</code> addresses.</p>
+</div>
+
+<h2>What changes for whom</h2>
+<div class="grid2">
+  <div class="card"><h3 style="margin-top:0">The app (browser)</h3><ul>
+    <li>Gets a cookie it can't read or leak; no token stored on the phone.</li>
+    <li>Fetches a one-time form key first and sends it on every change (stops other sites from acting as the user).</li>
+    <li>Stays signed in for 30 days after last use (Q1).</li>
+  </ul></div>
+  <div class="card"><h3 style="margin-top:0">Staff console</h3><ul>
+    <li>Unchanged: own cookie, 2FA, ends after 30 minutes idle.</li>
+    <li>A console cookie never works on the app's API, and an app cookie never opens the console.</li>
+  </ul></div>
+  <div class="card"><h3 style="margin-top:0">Other callers</h3><ul>
+    <li>Tests, the API docs "try it" button and any future native app keep using tokens exactly as today (Q3).</li>
+  </ul></div>
+</div>
+
+<h2>Sign-in, step by step</h2>
+<div class="svgwrap">
+<svg viewBox="0 0 980 600" width="980" height="600" role="img" aria-label="Sign-in sequence between the browser app and the API">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#d6b46a"/></marker>
+  <marker id="r" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#7fb98a"/></marker></defs>
+  <rect x="40" y="10" width="220" height="40" rx="8" fill="#1d1a16" stroke="#3a332a"/><text x="150" y="35" fill="#ece4d6" text-anchor="middle" font-size="14">App · app.example.ph</text>
+  <rect x="700" y="10" width="240" height="40" rx="8" fill="#1d1a16" stroke="#3a332a"/><text x="820" y="35" fill="#ece4d6" text-anchor="middle" font-size="14">API · api.example.ph</text>
+  <line x1="150" y1="50" x2="150" y2="590" stroke="#3a332a" stroke-dasharray="4 4"/>
+  <line x1="820" y1="50" x2="820" y2="590" stroke="#3a332a" stroke-dasharray="4 4"/>
+
+  <text x="20" y="85" fill="#a89c88" font-size="12">1</text>
+  <line x1="150" y1="90" x2="815" y2="90" stroke="#d6b46a" marker-end="url(#a)"/><text x="485" y="82" fill="#ece4d6" font-size="13" text-anchor="middle">GET /api/v1/auth/csrf</text>
+  <line x1="820" y1="115" x2="155" y2="115" stroke="#7fb98a" marker-end="url(#r)"/><text x="485" y="133" fill="#7fb98a" font-size="12.5" text-anchor="middle">200 · form key in body · sets app cookie (signed out)</text>
+
+  <text x="20" y="175" fill="#a89c88" font-size="12">2</text>
+  <line x1="150" y1="180" x2="815" y2="180" stroke="#d6b46a" marker-end="url(#a)"/><text x="485" y="172" fill="#ece4d6" font-size="13" text-anchor="middle">POST /auth/otp/request · phone · form key · device id</text>
+  <line x1="820" y1="205" x2="155" y2="205" stroke="#7fb98a" marker-end="url(#r)"/><text x="485" y="223" fill="#7fb98a" font-size="12.5" text-anchor="middle">202 · SMS sent · resend in 60 s</text>
+
+  <text x="20" y="265" fill="#a89c88" font-size="12">3</text>
+  <line x1="150" y1="270" x2="815" y2="270" stroke="#d6b46a" marker-end="url(#a)"/><text x="485" y="262" fill="#ece4d6" font-size="13" text-anchor="middle">POST /auth/otp/verify · phone · 6-digit code · form key</text>
+  <line x1="820" y1="295" x2="155" y2="295" stroke="#7fb98a" marker-end="url(#r)"/><text x="485" y="313" fill="#7fb98a" font-size="12.5" text-anchor="middle">200 · user · NEW form key · cookie replaced (signed in) · no token</text>
+
+  <text x="20" y="355" fill="#a89c88" font-size="12">4</text>
+  <line x1="150" y1="360" x2="815" y2="360" stroke="#d6b46a" marker-end="url(#a)"/><text x="485" y="352" fill="#ece4d6" font-size="13" text-anchor="middle">GET /api/v1/me (cookie only)</text>
+  <line x1="820" y1="385" x2="155" y2="385" stroke="#7fb98a" marker-end="url(#r)"/><text x="485" y="403" fill="#7fb98a" font-size="12.5" text-anchor="middle">200 · profile</text>
+
+  <text x="20" y="445" fill="#a89c88" font-size="12">5</text>
+  <line x1="150" y1="450" x2="815" y2="450" stroke="#d6b46a" marker-end="url(#a)"/><text x="485" y="442" fill="#ece4d6" font-size="13" text-anchor="middle">DELETE /auth/token  (or POST /auth/tokens/revoke-all)</text>
+  <line x1="820" y1="475" x2="155" y2="475" stroke="#7fb98a" marker-end="url(#r)"/><text x="485" y="493" fill="#7fb98a" font-size="12.5" text-anchor="middle">204 · session ended (everywhere: all phones and browsers)</text>
+
+  <text x="20" y="535" fill="#a89c88" font-size="12">✕</text>
+  <line x1="150" y1="540" x2="815" y2="540" stroke="#e07a6a" stroke-dasharray="6 3" marker-end="url(#a)"/><text x="485" y="532" fill="#e07a6a" font-size="13" text-anchor="middle">any change sent without the form key, or from another website</text>
+  <line x1="820" y1="565" x2="155" y2="565" stroke="#e07a6a" marker-end="url(#r)"/><text x="485" y="583" fill="#e07a6a" font-size="12.5" text-anchor="middle">419 refused · other sites can't even read the answer</text>
+</svg>
+</div>
+
+<h2>Endpoints the app uses</h2>
+<div class="card wrap">
+<table>
+<tr><th>Endpoint</th><th></th><th>Request (from app.example.ph)</th><th>Answer</th></tr>
+<tr><td><code>GET /api/v1/auth/csrf</code></td><td><span class="badge b-new">new</span></td><td>No body. Sent with cookies.</td><td><pre>200 {"data":{"csrf_token":"q8Zr…Tn4c"}}
+Set-Cookie: bayanihan_app_session=…; HttpOnly; Secure; SameSite=Lax</pre></td></tr>
+<tr><td><code>POST /api/v1/auth/otp/request</code></td><td><span class="badge b-chg">needs key</span></td><td><pre>X-CSRF-TOKEN: q8Zr…Tn4c
+X-Device-Id: 3f9c2a7e-device-01
+{"phone":"09170000001"}</pre></td><td><pre>202 {"data":{"expires_in":300,"resend_in":60}}</pre></td></tr>
+<tr><td><code>POST /api/v1/auth/otp/verify</code></td><td><span class="badge b-chg">changed</span></td><td><pre>X-CSRF-TOKEN: q8Zr…Tn4c
+{"phone":"09170000001","code":"482913",
+ "device_name":"Chrome on Android"}</pre></td><td><pre>200 {"data":{"is_new":false,
+  "csrf_token":"Ld02…9xKa",
+  "user":{"ulid":"01JB3X…","display_name":"Liza R.", …}}}</pre><span class="muted">No <code>token</code>. Callers that aren't the app still get one, as today.</span></td></tr>
+<tr><td><code>GET /api/v1/me</code></td><td><span class="badge">same</span></td><td>Cookie only.</td><td><pre>200 {"data":{…profile…}}</pre></td></tr>
+<tr><td><code>DELETE /api/v1/auth/token</code></td><td><span class="badge b-chg">changed</span></td><td><code>X-CSRF-TOKEN</code></td><td><pre>204</pre><span class="muted">Ends this browser's session.</span></td></tr>
+<tr><td><code>POST /api/v1/auth/tokens/revoke-all</code></td><td><span class="badge b-chg">changed</span></td><td><code>X-CSRF-TOKEN</code></td><td><pre>204</pre><span class="muted">Ends every session and token of the account, deletes push devices.</span></td></tr>
+<tr><td><code>POST /api/broadcasting/auth</code></td><td><span class="badge b-chg">changed</span></td><td><pre>X-CSRF-TOKEN: Ld02…9xKa
+channel_name=private-task.01JC…{task}.01JB…{worker}
+socket_id=1234.5678</pre></td><td><pre>200 {"auth":"app-key:5f1c…"}</pre><span class="muted">Live chat; poster and chosen worker only.</span></td></tr>
+<tr><td>Any limit hit</td><td><span class="badge b-chg">changed</span></td><td>—</td><td><pre>429  Retry-After: 42
+{"message":"Too many requests.","code":"TOO_MANY_REQUESTS",
+ "errors":{"retry_after":42,"limit":"chat_text"}}</pre><span class="muted"><code>limit</code> on chat only (Q5). The header is readable by the app.</span></td></tr>
+<tr><td>Missing or wrong form key</td><td><span class="badge b-new">new</span></td><td>—</td><td><pre>419 {"message":"Page expired.","code":"PAGE_EXPIRED","errors":{}}</pre><span class="muted">The app fetches a new key and tries once more.</span></td></tr>
+</table>
+</div>
+
+<h2>Things that are refused (each one gets a test)</h2>
+<div class="card"><ul>
+<li><span class="neg">✕</span> A page on any other address calling the API: the browser gets no permission to read the answer, and it never becomes a cookie session.</li>
+<li><span class="neg">✕</span> A change (POST, PATCH, DELETE) without the form key, or with another session's key → 419.</li>
+<li><span class="neg">✕</span> A cookie after "Sign out" or "Sign out everywhere" → 401.</li>
+<li><span class="neg">✕</span> A closed account's cookie → 403 "account closed", then signed out. A suspended account can still look but not act, as today.</li>
+<li><span class="neg">✕</span> A staff console session used on the app's API → 401; an app session opening <code>/admin</code> → sent to the staff sign-in.</li>
+<li><span class="neg">✕</span> Live chat channel for a task you're not on → 403.</li>
+<li><span class="neg">✕</span> In production: starting with the app address missing, on <code>http://</code>, a wildcard, <code>localhost</code>, or a domain different from the API's.</li>
+</ul></div>
+
+<h2>The plan (8 tasks, one commit each, tests written first)</h2>
+<div class="card wrap">
+<table>
+<tr><th>#</th><th>Task</th><th>Done when</th></tr>
+<tr><td>1</td><td>App address setting, browser permissions (CORS), live-server safety checks</td><td>only the app's address is allowed, with cookies; the wait time is readable; production refuses unsafe settings</td></tr>
+<tr><td>2</td><td>Cookie sessions on the API with their own cookie; the form-key endpoint</td><td>app cookie and staff cookie never mix; a change without the key is refused</td></tr>
+<tr><td>3</td><td>The SMS code starts a session for the app</td><td>code → <code>/me</code> answers from the cookie; no token created; the session id changes at sign-in</td></tr>
+<tr><td>4</td><td>Sign out, sign out everywhere, closed and suspended accounts for sessions</td><td>each ends or limits the session as listed above; staff and app sessions can't cross</td></tr>
+<tr><td>5</td><td>Live chat permission for the cookie</td><td>poster and worker join the task channel from the app; strangers can't; other websites can't connect</td></tr>
+<tr><td>6</td><td>One "wait N seconds" answer on every limit</td><td>every limit's 429 has the header and <code>retry_after</code>; chat says which limit</td></tr>
+<tr><td>7</td><td>Shared mobile-network addresses</td><td>the real phone address is used behind our proxy; health and sign-in limits checked; lockouts are logged</td></tr>
+<tr><td>8</td><td>API docs, database doc, spec lines, decision record</td><td>docs describe the browser sign-in and the 429 answer; all checks green</td></tr>
+</table>
+</div>
+
+<h2>Shared mobile-network addresses (carrier NAT)</h2>
+<div class="card">
+<p>Smart and Globe put many phones behind one public address. Limits counted per address could then lock out a whole neighbourhood. Today:</p>
+<div class="wrap"><table>
+<tr><th>Limit</th><th>Today</th><th>Recommended (Q4 A)</th></tr>
+<tr><td>Health check</td><td>60 a minute per address</td><td class="warn">300 a minute per address (looser; it checks nothing and the app won't poll it)</td></tr>
+<tr><td>SMS codes per address</td><td>20 an hour</td><td>unchanged, but logged when hit; you can raise it in Settings at the pilot</td></tr>
+<tr><td>Code tries per address</td><td>30 an hour</td><td>unchanged, logged when hit</td></tr>
+<tr><td>Per phone / per install / whole system</td><td>3 an hour / 5 an hour / 300 an hour</td><td>unchanged (these do the real protecting)</td></tr>
+</table></div>
+<p class="muted" style="margin-bottom:0">We also prove the API sees the phone's real address through our web server and ignores a faked one.</p>
+</div>
+
+<h2>Questions for you (answer by number, or "all recommended")</h2>
+<div class="card q"><b>Q1 · How long does the app stay signed in?</b><br><span class="rec">A · 30 days since last use (recommended)</span> · B · 90 days, like today's tokens · C · 14 days. The staff console stays at 30 minutes idle regardless.</div>
+<div class="card q"><b>Q2 · Where does the app get its form key?</b><br><span class="rec">A · in the answer to <code>/auth/csrf</code>, kept in memory (recommended — no cookie is shared with the app's address)</span> · B · Laravel's standard readable cookie shared across <code>*.example.ph</code>.</div>
+<div class="card q"><b>Q3 · Keep token sign-in for callers that aren't the app?</b><br><span class="rec">A · yes, unchanged (recommended — docs "try it", tests, a future native app)</span> · B · switch it off on the live server once the app launches.</div>
+<div class="card q"><b>Q4 · Shared mobile addresses</b><br><span class="rec">A · health to 300/min, sign-in address limits unchanged but logged (recommended)</span> · B · also raise sign-in address limits now to 60 codes / 90 tries an hour · C · change nothing.</div>
+<div class="card q"><b>Q5 · Should a chat "too many" say which limit?</b><br><span class="rec">A · yes: "30 texts a minute" vs "20 photos an hour" (recommended)</span> · B · wait time only.</div>
+<div class="card q"><b>Q6 · Local test addresses</b><br><span class="rec">A · <code>app.bayanihan.test</code> + <code>api.bayanihan.test</code>, plus <code>localhost:5173</code> for the app's dev server (recommended)</span> · B · localhost ports only.</div>
+<div class="card q"><b>Q7 · Domain</b><br>Not needed to build this. Before going live, the app and API must be two names under one domain you own (e.g. <code>app.</code> and <code>api.</code>); a free <code>*.pages.dev</code> address for the app would not work with cookies on iPhone.</div>
+
+<h2>Risks</h2>
+<div class="card"><ul>
+<li><b>Cookie mix-ups with the console.</b> If the app's answers ever wrote the console's cookie, staff who also use the app would be signed out or get errors. Tests mix both in one browser.</li>
+<li><b>The safety check against other websites is off in tests by default.</b> We switch it on for the API, so a missing key really fails in tests.</li>
+<li><b>Hidden crashes.</b> Three places assume a token and would crash with a cookie; each gets a test.</li>
+<li><b>Looser limits</b> (Q4): stated, small, and reversible in Settings.</li>
+<li><b>A future CDN in front of the API</b> must be listed as a trusted proxy, or everyone shares one address again; written into the ops guide.</li>
+</ul></div>
+
+<h2>Doc fixes found while planning</h2>
+<div class="card"><ul>
+<li>The database doc calls the sessions table "admin console" only; it will hold app sessions too. A new <code>users.session_version</code> column is added for "sign out everywhere".</li>
+<li>The app's decision 0012 says today's tokens never expire; they actually expire after 90 days unused.</li>
+<li>The spec says app accounts and tokens can never reach the console; it will add "and app sessions".</li>
+</ul></div>
+
+</main>
+</body>
+</html>
