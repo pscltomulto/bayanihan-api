@@ -50,7 +50,7 @@ it('builds https signed evidence links in production that still verify', functio
     R::evidenceRows($dispute, $poster, 1);
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true, 'session.driver' => 'redis', 'session.app_cookie' => '__Host-bayanihan_app_session']);
     (new AppServiceProvider($this->app))->boot();
     $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
 

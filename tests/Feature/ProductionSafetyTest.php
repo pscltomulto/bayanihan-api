@@ -19,7 +19,7 @@ it('refuses to boot in production with APP_DEBUG on', function () {
 it('boots in production with APP_DEBUG off', function () {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true, 'session.driver' => 'redis', 'session.app_cookie' => '__Host-bayanihan_app_session']);
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
 });
@@ -66,7 +66,7 @@ it('boots outside production with the log push driver and no credentials', funct
 it('allows the fcm push driver in production', function () {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true, 'session.driver' => 'redis', 'session.app_cookie' => '__Host-bayanihan_app_session']);
 
     (new AppServiceProvider($this->app))->boot();
 
@@ -154,7 +154,7 @@ it('refuses to boot in production with payments live on the fake driver', functi
 it('boots in production with payments not live on the fake driver', function () {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.payments_live' => false, 'bayanihan.payments.driver' => 'fake', 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.payments_live' => false, 'bayanihan.payments.driver' => 'fake', 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true, 'session.driver' => 'redis', 'session.app_cookie' => '__Host-bayanihan_app_session']);
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(LogicException::class);
 });
@@ -177,12 +177,14 @@ function routeNamesBootedIn(string $env): array
     $process = new Process([PHP_BINARY, base_path('artisan'), 'route:list', '--json'], base_path(), [
         'APP_ENV' => $env,
         'APP_DEBUG' => 'false',
-        'APP_URL' => 'https://bayanihan.example',
+        'APP_URL' => 'https://api.bayanihan.example',
         'PUSH_DRIVER' => 'fcm',
         'FCM_PROJECT_ID' => PushFixtures::PROJECT,
         'FCM_CREDENTIALS' => (string) config('bayanihan.push.fcm.credentials'),
         'TRUSTED_PROXIES' => '10.0.0.0/8',
         'FRONTEND_URLS' => 'https://app.bayanihan.example',
+        'SESSION_DRIVER' => 'redis',
+        'APP_SESSION_COOKIE' => '__Host-bayanihan_app_session',
         'SESSION_SECURE_COOKIE' => 'true',
         'PAYMENTS_LIVE' => 'false',
         'PAYMENTS_DRIVER' => 'fake',
@@ -226,7 +228,7 @@ it('refuses to boot in production with backups enabled and :dataset archive pass
 it('boots in production with backups enabled and an archive password, or with backups disabled', function (bool $enabled, ?string $password) {
     PushFixtures::configure();
     $this->app['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.ops.backups.enabled' => $enabled, 'backup.backup.password' => $password, 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'bayanihan.ops.backups.enabled' => $enabled, 'backup.backup.password' => $password, 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true, 'session.driver' => 'redis', 'session.app_cookie' => '__Host-bayanihan_app_session']);
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
 })->with([
@@ -243,7 +245,7 @@ function productionBootWarnings(?string $dsn): array
 {
     PushFixtures::configure();
     app()['env'] = 'production';
-    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'sentry.dsn' => $dsn, 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true]);
+    config(['app.debug' => false, 'bayanihan.trusted_proxies' => ['10.0.0.0/8'], 'sentry.dsn' => $dsn, 'app.url' => 'https://api.example.ph', 'bayanihan.frontend_urls' => ['https://app.example.ph'], 'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'], 'session.secure' => true, 'session.driver' => 'redis', 'session.app_cookie' => '__Host-bayanihan_app_session']);
     $warnings = [];
     Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$warnings) {
         if ($logged->level === 'warning') {
@@ -286,6 +288,9 @@ function bootFrontendProduction(array $config = []): void
         'bayanihan.frontend_urls' => ['https://app.example.ph'],
         'reverb.apps.apps.0.allowed_origins' => ['app.example.ph'],
         'session.secure' => true,
+        'session.driver' => 'redis',
+        'session.domain' => null,
+        'session.app_cookie' => '__Host-bayanihan_app_session',
     ]);
 
     (new AppServiceProvider(app()))->boot();
@@ -344,3 +349,52 @@ it('boots outside production with the local http frontend origins', function () 
 
     expect(fn () => (new AppServiceProvider($this->app))->boot())->not->toThrow(RuntimeException::class);
 });
+
+/*
+| Fix round 1: the session store, cookie scope and API host shape production
+| needs for the app session to last its 30 days and stay host-only.
+*/
+
+it('refuses to boot in production when sessions are not in Redis (:dataset)', function (string $driver) {
+    expect(fn () => bootFrontendProduction(['session.driver' => $driver]))
+        ->toThrow(RuntimeException::class, 'SESSION_DRIVER');
+})->with(['database', 'file', 'array', 'cookie']);
+
+it('refuses to boot in production when the session cookie has a Domain (:dataset)', function (string $domain) {
+    expect(fn () => bootFrontendProduction(['session.domain' => $domain]))
+        ->toThrow(RuntimeException::class, 'SESSION_DOMAIN');
+})->with(['the parent domain' => ['.example.ph'], 'the API host' => ['api.example.ph']]);
+
+it('refuses to boot in production when the app session cookie is :dataset', function (string $name) {
+    expect(fn () => bootFrontendProduction(['session.app_cookie' => $name]))
+        ->toThrow(RuntimeException::class, 'APP_SESSION_COOKIE');
+})->with([
+    'the console cookie' => ['bayanihan-session'],
+    'without the __Host- prefix' => ['bayanihan_app_session'],
+    'with a __Secure- prefix only' => ['__Secure-bayanihan_app_session'],
+]);
+
+it('refuses to boot in production when APP_URL is an apex domain (:dataset)', function (string $api, string $app) {
+    expect(fn () => bootFrontendProduction(['app.url' => $api, 'bayanihan.frontend_urls' => [$app], 'reverb.apps.apps.0.allowed_origins' => [(string) parse_url($app, PHP_URL_HOST)]]))
+        ->toThrow(RuntimeException::class, 'APP_URL');
+})->with([
+    'a two-label domain' => ['https://bayanihan.ph', 'https://app.bayanihan.ph'],
+    'a domain under com.ph' => ['https://bayanihan.com.ph', 'https://app.bayanihan.com.ph'],
+]);
+
+it('boots in production with the API under a second-level suffix', function () {
+    expect(fn () => bootFrontendProduction([
+        'app.url' => 'https://api.bayanihan.com.ph',
+        'bayanihan.frontend_urls' => ['https://app.bayanihan.com.ph'],
+        'reverb.apps.apps.0.allowed_origins' => ['app.bayanihan.com.ph'],
+    ]))->not->toThrow(RuntimeException::class);
+});
+
+it('refuses to boot in production when Reverb allows a host that is not a frontend host (:dataset)', function (array $origins) {
+    expect(fn () => bootFrontendProduction(['reverb.apps.apps.0.allowed_origins' => $origins]))
+        ->toThrow(RuntimeException::class, 'REVERB_ALLOWED_ORIGINS');
+})->with([
+    'another host' => [['ws.example.ph']],
+    'one extra host' => [['app.example.ph', 'evil.example']],
+    'a wildcard host' => [['*.example.ph']],
+]);

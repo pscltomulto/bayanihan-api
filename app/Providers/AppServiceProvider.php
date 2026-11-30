@@ -46,6 +46,7 @@ use App\Services\Push\FcmPushSender;
 use App\Services\Push\LogPushSender;
 use App\Services\Push\PushSender;
 use App\Services\WalletService;
+use App\Support\FrontendOrigins;
 use App\Support\Observability\IdentifySentryUser;
 use App\Support\Observability\PulseUsers;
 use App\Support\Observability\RedactingLogManager;
@@ -198,13 +199,21 @@ class AppServiceProvider extends ServiceProvider
     /**
      * The app session cookie is host-only on the API host, so the browser sends
      * it only when the app and the API are the same site: https hosts under the
-     * API host's parent domain (decision 0011).
+     * API host's parent domain (decision 0011). Sessions must sit in Redis:
+     * the database and file drivers collect garbage with the console's
+     * 120-minute lifetime and would end 30-day app sessions early.
      */
     private function guardProductionFrontend(): void
     {
         $urls = config('bayanihan.frontend_urls');
         $apiHost = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
-        $parent = substr($apiHost, strpos($apiHost, '.') + 1);
+        $labels = explode('.', $apiHost);
+        $parent = implode('.', array_slice($labels, 1));
+
+        // No public suffix list here: a second-level suffix like com.ph is the common case to catch.
+        if (count($labels) < 3 || (count($labels) === 3 && in_array($labels[1], ['com', 'net', 'org', 'edu', 'gov', 'co', 'ac'], true))) {
+            throw new RuntimeException('APP_URL must be a subdomain (e.g. https://api.example.ph) in production, so the app can share its parent domain.');
+        }
 
         if (! is_array($urls) || $urls === []) {
             throw new RuntimeException('FRONTEND_URLS must list the app origins in production.');
@@ -222,7 +231,6 @@ class AppServiceProvider extends ServiceProvider
                 && filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) === false
                 && $host !== 'localhost' && ! str_ends_with($host, '.localhost') && ! str_ends_with($host, '.test')
                 && $host !== $apiHost
-                && str_contains($apiHost, '.')
                 && ($host === $parent || str_ends_with($host, '.'.$parent));
 
             if (! $valid) {
@@ -230,12 +238,29 @@ class AppServiceProvider extends ServiceProvider
             }
         }
 
-        if (in_array('*', (array) config('reverb.apps.apps.0.allowed_origins'), true)) {
-            throw new RuntimeException('REVERB_ALLOWED_ORIGINS must not be * in production.');
+        $frontendHosts = FrontendOrigins::hosts($urls);
+
+        if (array_diff((array) config('reverb.apps.apps.0.allowed_origins'), $frontendHosts) !== []) {
+            throw new RuntimeException('REVERB_ALLOWED_ORIGINS must be empty or list only FRONTEND_URLS hosts in production.');
         }
 
         if (config('session.secure') !== true) {
             throw new RuntimeException('SESSION_SECURE_COOKIE must be true in production.');
+        }
+
+        if (config('session.driver') !== 'redis') {
+            throw new RuntimeException('SESSION_DRIVER must be redis in production.');
+        }
+
+        if (filled(config('session.domain'))) {
+            throw new RuntimeException('SESSION_DOMAIN must be empty in production: session cookies stay host-only.');
+        }
+
+        $appCookie = (string) config('session.app_cookie');
+
+        // __Host- makes the browser refuse the cookie unless it is Secure, host-only and on /, so a sibling subdomain can't plant one.
+        if ($appCookie === config('session.cookie') || ! str_starts_with($appCookie, '__Host-')) {
+            throw new RuntimeException('APP_SESSION_COOKIE must start with __Host- and differ from the console cookie in production.');
         }
     }
 
