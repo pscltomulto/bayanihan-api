@@ -18,7 +18,7 @@ return [
     |
     */
 
-    'stateful' => FrontendOrigins::statefulHosts(FrontendOrigins::parse(env('FRONTEND_URLS', FrontendOrigins::LOCAL_DEFAULT))),
+    'stateful' => FrontendOrigins::statefulHosts(FrontendOrigins::resolve(env('FRONTEND_URLS'), env('APP_ENV'))),
 
     /*
     |--------------------------------------------------------------------------

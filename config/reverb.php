@@ -85,7 +85,7 @@ return [
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
                 'allowed_origins' => FrontendOrigins::parse(env('REVERB_ALLOWED_ORIGINS'))
-                    ?: FrontendOrigins::hosts(FrontendOrigins::parse(env('FRONTEND_URLS', FrontendOrigins::LOCAL_DEFAULT))),
+                    ?: FrontendOrigins::hosts(FrontendOrigins::resolve(env('FRONTEND_URLS'), env('APP_ENV'))),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),

@@ -208,3 +208,17 @@ it('documents FRONTEND_URLS in .env.example with the local default', function ()
     expect((string) file_get_contents(base_path('.env.example')))
         ->toMatch('/^FRONTEND_URLS=http:\/\/app\.bayanihan\.test,http:\/\/localhost:5173$/m');
 });
+
+it('falls back to the local origins only on local and testing (:dataset)', function (string $env, array $expected) {
+    $vars = ['APP_ENV' => $env, 'FRONTEND_URLS' => null, 'REVERB_ALLOWED_ORIGINS' => null];
+
+    expect(configWithEnv('cors.php', $vars)['allowed_origins'])->toBe($expected)
+        ->and(configWithEnv('bayanihan.php', $vars)['frontend_urls'])->toBe($expected)
+        ->and(configWithEnv('sanctum.php', $vars)['stateful'])->toBe($expected === [] ? [] : ['app.bayanihan.test', 'localhost:5173'])
+        ->and(configWithEnv('reverb.php', $vars)['apps']['apps'][0]['allowed_origins'])->toBe($expected === [] ? [] : ['app.bayanihan.test', 'localhost']);
+})->with([
+    'local' => ['local', [Browser::APP_ORIGIN, Browser::VITE_ORIGIN]],
+    'testing' => ['testing', [Browser::APP_ORIGIN, Browser::VITE_ORIGIN]],
+    'staging' => ['staging', []],
+    'production' => ['production', []],
+]);

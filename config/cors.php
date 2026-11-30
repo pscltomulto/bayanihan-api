@@ -19,7 +19,7 @@ return [
 
     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
-    'allowed_origins' => FrontendOrigins::parse(env('FRONTEND_URLS', FrontendOrigins::LOCAL_DEFAULT)),
+    'allowed_origins' => FrontendOrigins::resolve(env('FRONTEND_URLS'), env('APP_ENV')),
 
     'allowed_origins_patterns' => [],
 

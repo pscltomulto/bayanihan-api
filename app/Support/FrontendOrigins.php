@@ -5,11 +5,23 @@ namespace App\Support;
 /**
  * FRONTEND_URLS (comma-separated origins) is the one list every origin check
  * derives from: CORS, Sanctum's stateful hosts and Reverb's allowed origins.
- * Config files call these at load time, so they read only their argument.
+ * Config files call these at load time with env() values; the class itself
+ * reads no environment, so a cached config keeps working.
  */
 final class FrontendOrigins
 {
-    public const LOCAL_DEFAULT = 'http://app.bayanihan.test,http://localhost:5173';
+    private const LOCAL_DEFAULT = 'http://app.bayanihan.test,http://localhost:5173';
+
+    /**
+     * FRONTEND_URLS, or the local origins when unset on local and testing.
+     * Anywhere else an unset value means no frontend at all.
+     *
+     * @return list<string>
+     */
+    public static function resolve(?string $frontendUrls, ?string $appEnv): array
+    {
+        return self::parse($frontendUrls ?? (in_array($appEnv, ['local', 'testing'], true) ? self::LOCAL_DEFAULT : ''));
+    }
 
     /**
      * @return list<string>
