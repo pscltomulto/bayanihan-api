@@ -179,6 +179,7 @@ it('starts no session for a request from an origin that is not a frontend', func
 
     $response = $browser->get(Browser::CSRF_URL);
 
+    assertErrorShape($response, 403, 'NOT_A_WEB_APP_ORIGIN');
     expect(Browser::setCookieNames($response))->not->toContain(Browser::APP_COOKIE)
         ->and(Browser::setCookieNames($response))->not->toContain($this->adminCookie);
 });

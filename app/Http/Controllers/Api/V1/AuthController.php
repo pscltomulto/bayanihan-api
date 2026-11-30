@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\Domain\NotAWebAppOrigin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\RequestOtpRequest;
 use App\Http\Requests\Api\V1\VerifyOtpRequest;
@@ -31,12 +32,14 @@ class AuthController extends Controller
      * @unauthenticated
      *
      * @response 200 {"data": {"csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI"}}
-     * @response 403 scenario="Not from an allowed web app origin" {"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}
+     * @response 403 scenario="Not from an allowed web app origin" {"message": "This request does not come from the web app.", "code": "NOT_A_WEB_APP_ORIGIN", "errors": {}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}
      */
     public function csrf(Request $request): JsonResponse
     {
-        abort_unless($request->hasSession(), 403);
+        if (! $request->hasSession()) {
+            throw new NotAWebAppOrigin;
+        }
 
         return response()->json(['data' => ['csrf_token' => $request->session()->token()]]);
     }
