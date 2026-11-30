@@ -90,10 +90,10 @@ it('rotates the CSRF token at sign-in and refuses the old one on the next write'
     expect($after)->not->toBe($before);
 
     $browser->csrfToken = $before;
-    assertErrorShape($browser->json('POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-1', 'platform' => 'android']), 419, 'PAGE_EXPIRED');
+    assertErrorShape($browser->json('DELETE', '/api/v1/auth/token'), 419, 'PAGE_EXPIRED');
 
     $browser->csrfToken = $after;
-    $browser->json('POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-1', 'platform' => 'android'])->assertCreated();
+    $browser->json('DELETE', '/api/v1/auth/token')->assertNoContent();
 });
 
 // --- Session fixation --------------------------------------------------------------------------

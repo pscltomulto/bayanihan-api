@@ -159,13 +159,26 @@ it('lets a suspended user read on a session and refuses writes with 403 ACCOUNT_
     assertErrorShape($browser->json('POST', '/api/v1/tasks', []), 403, 'ACCOUNT_SUSPENDED');
 });
 
-it('registers a push device on a session with 201 and no token link', function () {
+it('refuses push device registration on a session with 403 WEB_PUSH_NOT_AVAILABLE', function () {
     $user = User::factory()->create();
     $browser = signedInBrowser($user);
 
-    $browser->json('POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-token-browser', 'platform' => 'android'])->assertCreated();
+    assertErrorShape($browser->json('POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-token-browser', 'platform' => 'android']), 403, 'WEB_PUSH_NOT_AVAILABLE');
 
-    expect(Device::query()->where('user_id', $user->id)->sole()->personal_access_token_id)->toBeNull();
+    expect(Device::query()->where('user_id', $user->id)->exists())->toBeFalse();
+});
+
+it('leaves a token\'s push device linked to its token when a session sends the same FCM token', function () {
+    $user = User::factory()->create();
+    $token = AuthFixtures::token($user);
+    tokenCall($user, 'POST', '/api/v1/me/devices', $token, ['fcm_token' => 'fcm-token-shared', 'platform' => 'android'])->assertCreated();
+    $tokenId = Device::query()->where('fcm_token', 'fcm-token-shared')->sole()->personal_access_token_id;
+    $browser = signedInBrowser($user);
+
+    assertErrorShape($browser->json('POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-token-shared', 'platform' => 'android']), 403, 'WEB_PUSH_NOT_AVAILABLE');
+
+    expect($tokenId)->not->toBeNull()
+        ->and(Device::query()->where('fcm_token', 'fcm-token-shared')->sole()->personal_access_token_id)->toBe($tokenId);
 });
 
 // --- TransientToken paths (risk D4) ------------------------------------------------------------
@@ -185,13 +198,13 @@ it('TransientToken: signs out with 204, not 500', function () {
     $this->deleteJson('/api/v1/auth/token')->assertNoContent();
 });
 
-it('TransientToken: registers a device with 201 and no token link, not 500', function () {
+it('TransientToken: refuses device registration with 403 WEB_PUSH_NOT_AVAILABLE, not 500', function () {
     $user = User::factory()->create();
     $this->actingAs($user, 'web');
 
-    $this->postJson('/api/v1/me/devices', ['fcm_token' => 'fcm-token-transient', 'platform' => 'android'])->assertCreated();
+    assertErrorShape($this->postJson('/api/v1/me/devices', ['fcm_token' => 'fcm-token-transient', 'platform' => 'android']), 403, 'WEB_PUSH_NOT_AVAILABLE');
 
-    expect(Device::query()->where('user_id', $user->id)->sole()->personal_access_token_id)->toBeNull();
+    expect(Device::query()->where('user_id', $user->id)->exists())->toBeFalse();
 });
 
 it('TransientToken: signs out everywhere with 204 and bumps session_version', function () {
@@ -292,13 +305,15 @@ it('ends the app session after 30 days and a minute idle', function () {
 
 it('shares a user\'s limiter budget between their session and their token', function () {
     $user = User::factory()->create();
-    $token = AuthFixtures::token($user);
     $browser = signedInBrowser($user);
 
-    foreach (range(1, 5) as $i) {
-        $browser->json('POST', '/api/v1/me/devices', ['fcm_token' => "fcm-browser-{$i}", 'platform' => 'android'])->assertCreated();
-        tokenCall($user, 'POST', '/api/v1/me/devices', $token, ['fcm_token' => "fcm-token-{$i}", 'platform' => 'android'])->assertCreated();
+    foreach (range(1, 9) as $i) {
+        tokenCall($user, 'DELETE', '/api/v1/auth/token', AuthFixtures::token($user))->assertNoContent();
     }
 
-    AuthFixtures::assertThrottled($browser->json('POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-browser-11', 'platform' => 'android']));
+    $browser->json('DELETE', '/api/v1/auth/token')->assertNoContent();
+    $browser->csrf()->assertOk();
+    $browser->signIn($user)->assertOk();
+
+    AuthFixtures::assertThrottled($browser->json('DELETE', '/api/v1/auth/token'));
 });
