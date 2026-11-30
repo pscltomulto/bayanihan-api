@@ -227,3 +227,24 @@ it('keeps the app session id stable across requests of one browser', function ()
     expect($id)->not->toBeNull()
         ->and($browser->sessionId())->toBe($id);
 });
+
+it('gives a cookieless write refused for CSRF only a guest session', function () {
+    $this->freezeSecond();
+
+    $response = otpRequest(new Browser);
+
+    assertErrorShape($response, 419, 'PAGE_EXPIRED');
+    expect(Browser::setCookie($response, Browser::APP_COOKIE)?->getExpiresTime())->toBe(now()->addMinutes(120)->getTimestamp());
+});
+
+it('keeps a signed-in session at 30 days when one of its writes is refused for CSRF', function () {
+    $this->freezeSecond();
+    $browser = new Browser;
+    $browser->signIn(User::factory()->create())->assertOk();
+
+    $response = $browser->copy()->withoutCsrfToken()->json('DELETE', '/api/v1/auth/token');
+
+    assertErrorShape($response, 419, 'PAGE_EXPIRED');
+    expect(Browser::setCookie($response, Browser::APP_COOKIE)?->getExpiresTime())->toBe(now()->addDays(30)->getTimestamp());
+    $browser->get('/api/v1/me')->assertOk();
+});

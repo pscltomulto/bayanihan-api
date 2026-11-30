@@ -25,6 +25,10 @@ class UseAppSession
 
         config(['session.cookie' => config('session.app_cookie'), 'session.lifetime' => config('session.app_lifetime')]);
         $this->rebuildSessionStore();
+        // The store is built now, so its handler keeps the 30 days a signed-in session needs to be read;
+        // anything saved without ValidateApiCsrfToken promoting it gets a guest cookie.
+        app('session')->driver();
+        config(['session.lifetime' => config('session.app_guest_lifetime')]);
 
         try {
             return $next($request);
