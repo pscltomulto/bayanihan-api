@@ -269,3 +269,17 @@ it('puts no retry_after on errors other than 429 (:dataset)', function (Closure 
     '422 validation' => [fn () => test()->postJson(AuthFixtures::OTP_REQUEST, ['phone' => 'nope'], ['X-Device-Id' => AuthFixtures::device()]), 422],
     '422 OTP_INVALID' => [fn () => test()->postJson(AuthFixtures::OTP_VERIFY, ['phone' => '+639171234567', 'code' => '000000']), 422],
 ]);
+
+it('answers a locked code that has since expired with OTP_EXPIRED, not a 1-second OTP_LOCKED', function () {
+    AuthFixtures::issueCode('+639171234567', '123456');
+
+    foreach (range(1, 5) as $i) {
+        otpTry('+639171234567', '000000')->assertStatus(422);
+    }
+
+    $this->travel(6)->minutes();
+    $response = otpTry('+639171234567', '123456');
+
+    assertErrorShape($response, 422, 'OTP_EXPIRED');
+    expect($response->headers->has('Retry-After'))->toBeFalse();
+});

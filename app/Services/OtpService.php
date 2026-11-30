@@ -114,12 +114,12 @@ class OtpService
                 return new OtpInvalid;
             }
 
-            if ($otp->attempts >= self::MAX_ATTEMPTS) {
-                return new OtpLocked(max(1, (int) now()->diffInSeconds($otp->expires_at, absolute: false)));
-            }
-
             if (! $otp->expires_at->isFuture()) {
                 return new OtpExpired;
+            }
+
+            if ($otp->attempts >= self::MAX_ATTEMPTS) {
+                return new OtpLocked(max(1, (int) now()->diffInSeconds($otp->expires_at, absolute: false)));
             }
 
             if (! Hash::check($code, $otp->code_hash)) {
