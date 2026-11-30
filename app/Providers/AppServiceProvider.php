@@ -211,7 +211,7 @@ class AppServiceProvider extends ServiceProvider
         $parent = implode('.', array_slice($labels, 1));
 
         // No public suffix list here: a second-level suffix like com.ph is the common case to catch.
-        if (count($labels) < 3 || (count($labels) === 3 && in_array($labels[1], ['com', 'net', 'org', 'edu', 'gov', 'co', 'ac'], true))) {
+        if (count($labels) < 3 || (count($labels) === 3 && in_array($labels[1], ['com', 'net', 'org', 'edu', 'gov', 'mil', 'ngo', 'co', 'ac', 'i'], true))) {
             throw new RuntimeException('APP_URL must be a subdomain (e.g. https://api.example.ph) in production, so the app can share its parent domain.');
         }
 
@@ -250,6 +250,10 @@ class AppServiceProvider extends ServiceProvider
 
         if (config('session.driver') !== 'redis') {
             throw new RuntimeException('SESSION_DRIVER must be redis in production.');
+        }
+
+        if (config('session.path') !== '/') {
+            throw new RuntimeException('SESSION_PATH must be / in production: a __Host- cookie needs Path=/.');
         }
 
         if (filled(config('session.domain'))) {

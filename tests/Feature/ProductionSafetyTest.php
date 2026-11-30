@@ -290,6 +290,7 @@ function bootFrontendProduction(array $config = []): void
         'session.secure' => true,
         'session.driver' => 'redis',
         'session.domain' => null,
+        'session.path' => '/',
         'session.app_cookie' => '__Host-bayanihan_app_session',
     ]);
 
@@ -380,6 +381,9 @@ it('refuses to boot in production when APP_URL is an apex domain (:dataset)', fu
 })->with([
     'a two-label domain' => ['https://bayanihan.ph', 'https://app.bayanihan.ph'],
     'a domain under com.ph' => ['https://bayanihan.com.ph', 'https://app.bayanihan.com.ph'],
+    'a domain under mil.ph' => ['https://bayanihan.mil.ph', 'https://app.bayanihan.mil.ph'],
+    'a domain under ngo.ph' => ['https://bayanihan.ngo.ph', 'https://app.bayanihan.ngo.ph'],
+    'a domain under i.ph' => ['https://bayanihan.i.ph', 'https://app.bayanihan.i.ph'],
 ]);
 
 it('boots in production with the API under a second-level suffix', function () {
@@ -398,3 +402,8 @@ it('refuses to boot in production when Reverb allows a host that is not a fronte
     'one extra host' => [['app.example.ph', 'evil.example']],
     'a wildcard host' => [['*.example.ph']],
 ]);
+
+it('refuses to boot in production when the session cookie path is not / (:dataset)', function (string $path) {
+    expect(fn () => bootFrontendProduction(['session.path' => $path]))
+        ->toThrow(RuntimeException::class, 'SESSION_PATH');
+})->with(['/api', '/admin/']);
