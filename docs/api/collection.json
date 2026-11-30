@@ -819,7 +819,7 @@
                         {
                             "header": [],
                             "code": 403,
-                            "body": "{\"message\": \"This action is unauthorized.\", \"code\": \"FORBIDDEN\", \"errors\": {}}",
+                            "body": "{\"message\": \"This request does not come from the web app.\", \"code\": \"NOT_A_WEB_APP_ORIGIN\", \"errors\": {}}",
                             "name": "Not from an allowed web app origin"
                         },
                         {
@@ -1777,7 +1777,7 @@
                             "mode": "raw",
                             "raw": "{\"fcm_token\":\"fK3x9Qv2RzM:APA91bHq7Lw0Ys5Dt8Nc4Ue1Ia6Ob3Pd9Gf2Hj5Kl8Mn0Bv7Cx4Zs1\",\"platform\":\"android\",\"app_version\":\"1.0.3\"}"
                         },
-                        "description": "Registers or refreshes the FCM token for push notices. At most 5 devices\nper user; a sixth replaces the one seen least recently. A token registered\nto another account moves to this one. Signing out removes the device registered\nwith that token; a web app session links none. Suspended users may register."
+                        "description": "Registers or refreshes the FCM token for push notices. At most 5 devices\nper user; a sixth replaces the one seen least recently. A token registered\nto another account moves to this one. Signing out removes the device registered\nwith that token. Suspended users may register. The web app (session cookie)\ncan't register: web push is not available yet."
                     },
                     "response": [
                         {
@@ -1785,6 +1785,12 @@
                             "code": 201,
                             "body": "{\"data\": {\"platform\": \"android\", \"app_version\": \"1.0.3\", \"last_seen_at\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"message\": \"Push notifications are not available in the web app yet.\", \"code\": \"WEB_PUSH_NOT_AVAILABLE\", \"errors\": {}}",
+                            "name": "From the web app"
                         },
                         {
                             "header": [],

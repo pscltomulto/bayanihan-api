@@ -77,7 +77,8 @@ endpoints:
         Registers or refreshes the FCM token for push notices. At most 5 devices
         per user; a sixth replaces the one seen least recently. A token registered
         to another account moves to this one. Signing out removes the device registered
-        with that token; a web app session links none. Suspended users may register.
+        with that token. Suspended users may register. The web app (session cookie)
+        can't register: web push is not available yet.
       authenticated: true
       deprecated: false
     headers:
@@ -134,6 +135,12 @@ endpoints:
         content: '{"data": {"platform": "android", "app_version": "1.0.3", "last_seen_at": "2026-10-23T05:12:00Z"}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "Push notifications are not available in the web app yet.", "code": "WEB_PUSH_NOT_AVAILABLE", "errors": {}}'
+        headers: []
+        description: 'From the web app'
       -
         custom: []
         status: 422

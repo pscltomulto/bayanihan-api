@@ -2086,16 +2086,16 @@ paths:
               schema:
                 type: object
                 example:
-                  message: 'This action is unauthorized.'
-                  code: FORBIDDEN
+                  message: 'This request does not come from the web app.'
+                  code: NOT_A_WEB_APP_ORIGIN
                   errors: {  }
                 properties:
                   message:
                     type: string
-                    example: 'This action is unauthorized.'
+                    example: 'This request does not come from the web app.'
                   code:
                     type: string
-                    example: FORBIDDEN
+                    example: NOT_A_WEB_APP_ORIGIN
                   errors:
                     type: object
                     properties: {  }
@@ -4833,7 +4833,7 @@ paths:
     post:
       summary: 'Register a push device'
       operationId: registerAPushDevice
-      description: "Registers or refreshes the FCM token for push notices. At most 5 devices\nper user; a sixth replaces the one seen least recently. A token registered\nto another account moves to this one. Signing out removes the device registered\nwith that token; a web app session links none. Suspended users may register."
+      description: "Registers or refreshes the FCM token for push notices. At most 5 devices\nper user; a sixth replaces the one seen least recently. A token registered\nto another account moves to this one. Signing out removes the device registered\nwith that token. Suspended users may register. The web app (session cookie)\ncan't register: web push is not available yet."
       parameters: []
       responses:
         201:
@@ -4860,6 +4860,26 @@ paths:
                       last_seen_at:
                         type: string
                         example: '2026-10-23T05:12:00Z'
+        403:
+          description: 'From the web app'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Push notifications are not available in the web app yet.'
+                  code: WEB_PUSH_NOT_AVAILABLE
+                  errors: {  }
+                properties:
+                  message:
+                    type: string
+                    example: 'Push notifications are not available in the web app yet.'
+                  code:
+                    type: string
+                    example: WEB_PUSH_NOT_AVAILABLE
+                  errors:
+                    type: object
+                    properties: {  }
         422:
           description: ''
           content:

@@ -44,7 +44,7 @@ endpoints:
       -
         custom: []
         status: 403
-        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
+        content: '{"message": "This request does not come from the web app.", "code": "NOT_A_WEB_APP_ORIGIN", "errors": {}}'
         headers: []
         description: 'Not from an allowed web app origin'
       -
