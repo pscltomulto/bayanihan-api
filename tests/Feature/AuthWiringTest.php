@@ -16,6 +16,6 @@ it('sends admin guests to the admin login', function () {
     $this->get('/admin')->assertRedirect(route('admin.login'));
 });
 
-it('requires a token on broadcasting auth', function () {
+it('answers 401 on broadcasting auth without a token or a web app session', function () {
     assertErrorShape($this->postJson('/api/broadcasting/auth'), 401, 'UNAUTHENTICATED');
 });

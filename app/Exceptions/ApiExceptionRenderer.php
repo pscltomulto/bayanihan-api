@@ -78,7 +78,6 @@ class ApiExceptionRenderer
         }
 
         if ($status === 429) {
-            // One number for the header and the body, so a script that can only read one of them gets the same wait.
             $retryAfter = max(1, (int) ($headers['Retry-After'] ?? 60));
             $headers['Retry-After'] = (string) $retryAfter;
             $errors = ['retry_after' => $retryAfter] + $errors;
