@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\OtpCode;
+use App\Models\User;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\AuthFixtures;
 use Tests\Support\Browser;
@@ -11,7 +12,8 @@ use Tests\Support\Browser;
 | Contract:
 | - GET /api/v1/auth/csrf answers {"data":{"csrf_token": <40 chars>}} and
 |   starts the app session: cookie bayanihan_app_session, HttpOnly,
-|   SameSite=Lax, host-only (no Domain), 30 days (owner Q1). It sets no
+|   SameSite=Lax, host-only (no Domain), 120 minutes until signed in and
+|   30 days after (owner Q1; fix round 1). It sets no
 |   XSRF-TOKEN cookie (owner Q2: the token travels in the body) and never the
 |   console's cookie.
 | - Writes from the app origin need X-CSRF-TOKEN matching the session; a
@@ -48,7 +50,7 @@ it('answers GET /auth/csrf from the app origin with a 40 character token', funct
         ->and($response->json('data.csrf_token'))->toBeString()->toHaveLength(40);
 });
 
-it('starts the app session on its own cookie: HttpOnly, SameSite=Lax, host-only, for 30 days', function () {
+it('starts the app session on its own cookie: HttpOnly, SameSite=Lax, host-only, for 120 minutes before sign-in', function () {
     $this->freezeSecond();
 
     $response = (new Browser)->csrf()->assertOk();
@@ -59,7 +61,38 @@ it('starts the app session on its own cookie: HttpOnly, SameSite=Lax, host-only,
         ->and($cookie->getSameSite())->toBe('lax')
         ->and($cookie->getDomain())->toBeNull()
         ->and($cookie->getPath())->toBe('/')
-        ->and($cookie->getExpiresTime())->toBe(now()->addDays(30)->getTimestamp());
+        ->and($cookie->getExpiresTime())->toBe(now()->addMinutes(120)->getTimestamp());
+});
+
+it('gives the app session its 30 days once signed in, and keeps them on the next request', function () {
+    $this->freezeSecond();
+    $browser = new Browser;
+
+    $signIn = $browser->signIn(User::factory()->create())->assertOk();
+    $next = $browser->get('/api/v1/me')->assertOk();
+
+    expect(Browser::setCookie($signIn, Browser::APP_COOKIE)?->getExpiresTime())->toBe(now()->addDays(30)->getTimestamp())
+        ->and(Browser::setCookie($next, Browser::APP_COOKIE)?->getExpiresTime())->toBe(now()->addDays(30)->getTimestamp());
+});
+
+it('falls back to 120 minutes after the browser signs out', function () {
+    $this->freezeSecond();
+    $browser = new Browser;
+    $browser->signIn(User::factory()->create())->assertOk();
+
+    $response = $browser->json('DELETE', '/api/v1/auth/token')->assertNoContent();
+
+    expect(Browser::setCookie($response, Browser::APP_COOKIE)?->getExpiresTime())->toBe(now()->addMinutes(120)->getTimestamp());
+});
+
+it('gives cookieless requests with a spoofed app Origin only guest sessions', function () {
+    $this->freezeSecond();
+
+    foreach (range(1, 3) as $i) {
+        $response = (new Browser)->get(Browser::CSRF_URL)->assertOk();
+
+        expect(Browser::setCookie($response, Browser::APP_COOKIE)?->getExpiresTime())->toBe(now()->addMinutes(120)->getTimestamp(), "request {$i}");
+    }
 });
 
 it('sets neither an XSRF-TOKEN cookie nor the console cookie on GET /auth/csrf', function () {

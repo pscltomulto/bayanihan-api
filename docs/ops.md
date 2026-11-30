@@ -71,6 +71,10 @@ location /app {
 
 Leave `REVERB_ALLOWED_ORIGINS` empty to accept sockets from the `FRONTEND_URLS` hosts only; production refuses `*`. The web app authorises private channels at `POST /api/broadcasting/auth` with its session cookie and `X-CSRF-TOKEN`.
 
+## Sessions in Redis
+
+Production refuses any session driver but `redis`: the database and file drivers collect garbage using the console's 120-minute lifetime and would end 30-day app sessions early. A web app session that has not signed in lives 120 minutes; it gets 30 days once signed in. Give sessions their own Redis connection or database (`SESSION_CONNECTION`, a `database.redis` entry with its own `database` number or server) with `maxmemory` set and `maxmemory-policy volatile-ttl`, so a flood of guest sessions can't evict rate-limit counters, cache entries or queued jobs. `SESSION_DOMAIN` must stay empty and `APP_SESSION_COOKIE` must start with `__Host-`.
+
 ## Horizon writes
 
 Retrying, forgetting or deleting a failed job and changing monitored tags are owner-only and need a password confirmed in the last 15 minutes. Horizon's own screens don't ask for it: they answer with a bare 423. Open `/admin/user/confirm-password` and confirm the password first, then go back to `/horizon` and retry within 15 minutes.
