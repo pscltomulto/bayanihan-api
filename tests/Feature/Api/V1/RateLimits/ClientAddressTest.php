@@ -217,3 +217,15 @@ it('logs no otp.ip_cap_tripped when a per phone limit refuses', function () {
 
     expect(ipCapTrips($logged))->toBe([]);
 });
+
+it('keys the trip log\'s address group with a purpose key, not APP_KEY itself', function () {
+    addressLimits(['otp_per_ip_hour' => 1]);
+    $logged = captureLogs();
+
+    codeFrom(1, '203.0.113.7')->assertStatus(202);
+    AuthFixtures::assertThrottled(codeFrom(2, '203.0.113.7'));
+
+    $group = ipCapTrips($logged)[0]->context['group'] ?? null;
+    expect($group)->toBeString()
+        ->and($group)->not->toBe(substr(hash_hmac('sha256', 'otp:ip:203.0.113.7', (string) config('app.key')), 0, 16));
+});

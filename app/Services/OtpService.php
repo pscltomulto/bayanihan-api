@@ -224,7 +224,7 @@ class OtpService
         if (Cache::add("{$key}:warned", true, $retryAfter)) {
             Log::warning('otp.ip_cap_tripped', [
                 'cap' => str_starts_with($key, self::VERIFY_IP_PREFIX) ? 'verify' : 'request',
-                'group' => substr(hash_hmac('sha256', $key, (string) config('app.key')), 0, 16),
+                'group' => substr(hash_hmac('sha256', $key, hash_hmac('sha256', 'otp.ip_cap_tripped', (string) config('app.key'))), 0, 16),
                 'limit' => $max,
                 'retry_after' => $retryAfter,
             ]);
