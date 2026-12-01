@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run I1b plan</title>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--ink:#1d1f1e;--muted:#5c635f;--line:#dcdcd4;--accent:#0f6b4f;--accent-soft:#e3f1eb;--warn:#8a4b00;--warn-soft:#fbefdc;--bad:#a12a2a;--bad-soft:#f8e3e3;--code:#f1f0ea;--r:10px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141615;--card:#1d201f;--ink:#e8eae6;--muted:#a3aba6;--line:#333836;--accent:#5cc79f;--accent-soft:#1c3129;--warn:#f0b160;--warn-soft:#352816;--bad:#f08a8a;--bad-soft:#3a1e1e;--code:#252927}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.7rem;margin:0 0 6px}h2{font-size:1.25rem;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}h3{font-size:1.02rem;margin:22px 0 8px}
+p,li{max-width:72ch}.lede{color:var(--muted)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86rem}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto;margin:6px 0 12px;white-space:pre}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:12px 0}
+.toc{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}.toc a{display:inline-block;padding:4px 10px;border:1px solid var(--line);border-radius:99px;color:var(--ink);text-decoration:none;font-size:.9rem;background:var(--card)}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.92rem;background:var(--card)}th,td{border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}th{background:var(--code)}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.q{border-left:4px solid var(--accent)}.q b.n{color:var(--accent)}
+.flow{display:flex;flex-direction:column;gap:6px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.arrow{color:var(--muted);padding-left:16px}
+.branch{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media (max-width:600px){.branch{grid-template-columns:1fr}}
+.mock{border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:.92rem}
+.mock .h{padding:8px 12px;border-bottom:1px solid var(--line);font-weight:600}
+.mock dl{display:grid;grid-template-columns:minmax(120px,190px) 1fr;margin:0}
+.mock dt,.mock dd{margin:0;padding:8px 12px;border-bottom:1px solid var(--line)}.mock dt{color:var(--muted)}
+ol.tasks>li{margin-bottom:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Run I1b: reference lists and consent</h1>
+<p class="lede">API work the PWA's sign-in screens (U1) need: the barangay and category lists (gap P4) and recording consent (gap P5). Owner-approved as Q4 and Q5 of the app's I4 plan. Branch <code>team/i1b</code>. Nothing is built until this page is approved. Fake Dumaguete data only.</p>
+<nav aria-label="Sections"><ul class="toc">
+<li><a href="#endpoints">Endpoints</a></li><li><a href="#examples">Examples</a></li><li><a href="#flow">Consent flow</a></li><li><a href="#schema">Schema</a></li><li><a href="#console">Console</a></li><li><a href="#tasks">Tasks</a></li><li><a href="#questions">Owner questions</a></li><li><a href="#risks">Risks</a></li><li><a href="#app">Notes for the app</a></li>
+</ul></nav>
+
+<h2 id="endpoints">Endpoints</h2>
+<div class="tbl"><table>
+<thead><tr><th>Method and path</th><th>Who</th><th>Limit</th><th>Body</th><th>Success</th><th>Errors</th></tr></thead>
+<tbody>
+<tr><td><code>GET /api/v1/barangays</code> <span class="tag">new</span></td><td>Signed in (suspended OK)</td><td><code>api-reads</code> 120/min</td><td>none</td><td>200 active barangays <code>{key, name}</code> by name; 304 on matching <code>If-None-Match</code></td><td>401 UNAUTHENTICATED, 403 ACCOUNT_CLOSED, 429 TOO_MANY_REQUESTS</td></tr>
+<tr><td><code>GET /api/v1/categories</code> <span class="tag">new</span></td><td>Signed in (suspended OK)</td><td><code>api-reads</code> 120/min</td><td>none</td><td>200 active categories <code>{key, label, icon}</code>, label in the user's language, by sort order; 304</td><td>401, 403 ACCOUNT_CLOSED, 429</td></tr>
+<tr><td><code>POST /api/v1/me/consents</code> <span class="tag">new</span></td><td>Signed in (suspended OK)</td><td><code>profile-writes</code> 30/h</td><td><code>terms_version</code>, <code>privacy_version</code></td><td>200 my profile (with <code>consent.required: false</code>); repeating is a no-op</td><td>422 VALIDATION_FAILED (missing or out-of-date version), 401, 403 ACCOUNT_CLOSED, CSRF refusal on a web session, 429</td></tr>
+<tr><td><code>GET /api/v1/me</code> <span class="tag warn">changed</span></td><td>Signed in</td><td>unchanged</td><td>none</td><td>adds <code>consent: {required, terms_version, privacy_version, accepted_at}</code> (also inside <code>otp/verify</code>'s <code>user</code>)</td><td>unchanged</td></tr>
+<tr><td><code>POST /api/v1/me/verification</code> <span class="tag warn">changed</span></td><td>Tier 1, active</td><td>unchanged</td><td>adds required <code>id_consent_version</code></td><td>201 pending; the ID consent is stored with the check</td><td>422 <code>errors.id_consent_version</code> (nothing stored), plus existing errors</td></tr>
+<tr><td>Every write (<code>PATCH /me</code>, <code>PUT /me/skills</code>, <code>POST /tasks</code>, wallet, ...) <span class="tag bad">gated</span></td><td>Active users</td><td>unchanged</td><td>unchanged</td><td>unchanged once consent is current</td><td>403 CONSENT_REQUIRED until the current Terms and Privacy notice are accepted</td></tr>
+</tbody></table></div>
+<p>Caching on both lists: <code>Cache-Control: private, no-cache</code> and a weak <code>ETag</code> that changes with any admin edit and with the user's language. CORS starts allowing <code>If-None-Match</code> and exposing <code>ETag</code>. Lists are the whole set, not cursor-paginated (Q2).</p>
+
+<h2 id="examples">Request and response examples</h2>
+<div class="grid">
+<div class="card"><h3>GET /api/v1/barangays</h3>
+<pre>200 OK
+Cache-Control: private, no-cache
+ETag: W/"5f1c9a"
+
+{"data": [
+  {"key": "bagacay", "name": "Bagacay"},
+  {"key": "bajumpandan", "name": "Bajumpandan"},
+  {"key": "candau-ay", "name": "Candau-ay"},
+  {"key": "piapi", "name": "Piapi"},
+  {"key": "poblacion-1", "name": "Poblacion 1"},
+  ...
+]}</pre>
+<pre>If-None-Match: W/"5f1c9a"
+→ 304 Not Modified (no body)</pre></div>
+<div class="card"><h3>GET /api/v1/categories (user language fil)</h3>
+<pre>200 OK
+{"data": [
+  {"key": "house_cleaning", "label": "Paglilinis ng bahay", "icon": "cleaning_services"},
+  {"key": "laundry", "label": "Paglalaba", "icon": "local_laundry_service"},
+  {"key": "gardening", "label": "Paghahalaman", "icon": "yard"},
+  {"key": "car_wash", "label": "Paghuhugas ng sasakyan", "icon": "local_car_wash"},
+  {"key": "plumbing", "label": "Pagtutubero", "icon": "plumbing"},
+  {"key": "repairs", "label": "Pagkukumpuni", "icon": "handyman"},
+  {"key": "errands_delivery", "label": "Utos at padala", "icon": "delivery_dining"},
+  {"key": "tutoring", "label": "Pagtuturo", "icon": "school"},
+  {"key": "others", "label": "Iba pa", "icon": "more_horiz"}
+]}</pre>
+<p>An <code>en</code> user gets "House cleaning", "Errands &amp; delivery", ...</p></div>
+<div class="card"><h3>POST /api/v1/auth/otp/verify, new account (excerpt)</h3>
+<pre>{"data": {"is_new": true, "csrf_token": "…",
+  "user": {"ulid": "01JE7Q4M2A8C6V0B3N5R7T9W1Y",
+    "display_name": null, "tier": 0,
+    "consent": {"required": true,
+      "terms_version": "2026-12-01",
+      "privacy_version": "2026-12-01",
+      "accepted_at": null},
+    ...}}}</pre></div>
+<div class="card"><h3>POST /api/v1/me/consents</h3>
+<pre>X-CSRF-TOKEN: …
+{"terms_version": "2026-12-01",
+ "privacy_version": "2026-12-01"}
+
+200 OK
+{"data": {"ulid": "01JE7Q4M2A8C6V0B3N5R7T9W1Y", ...,
+  "consent": {"required": false,
+    "terms_version": "2026-12-01",
+    "privacy_version": "2026-12-01",
+    "accepted_at": "2026-12-03T01:14:22Z"}}}</pre>
+<pre>422 Unprocessable Content
+{"message": "These terms have been updated. Reload and read them again.",
+ "code": "VALIDATION_FAILED",
+ "errors": {"terms_version": ["These terms have been updated. Reload and read them again."]}}</pre></div>
+<div class="card"><h3>Any write before consent</h3>
+<pre>PATCH /api/v1/me {"barangay": "piapi"}
+
+403 Forbidden
+{"message": "Accept the Terms of Service and Privacy notice to continue.",
+ "code": "CONSENT_REQUIRED", "errors": {}}</pre></div>
+<div class="card"><h3>POST /api/v1/me/verification (multipart)</h3>
+<pre>id_type=philsys
+id_image=@id.jpg
+selfie=@selfie.jpg
+id_consent_version=2026-12-01
+
+201 Created  {"data": {"status": "pending", ...}}</pre>
+<pre>422 (field missing; no photo is stored)
+{"message": "The ID consent is required.",
+ "code": "VALIDATION_FAILED",
+ "errors": {"id_consent_version": ["The ID consent is required."]}}</pre></div>
+</div>
+
+<h2 id="flow">Consent flow</h2>
+<div class="flow">
+<div class="step"><b>Sign in</b>: <code>POST /auth/otp/verify</code> returns <code>user.consent</code></div>
+<div class="arrow">↓ <code>consent.required</code> true (new account, a user who declined before, or a new Terms version)</div>
+<div class="step"><b>Before you start</b> screen shows the summary and links to the full text of the versions in <code>consent</code></div>
+<div class="branch">
+<div class="step"><b>I agree</b> → <code>POST /me/consents {terms_version, privacy_version}</code> → 200, two rows (terms, privacy) with time, address, user agent → app continues to profile setup</div>
+<div class="step"><b>Not now</b> → nothing recorded → <code>DELETE /auth/token</code> (sign out). The phone-only account stays; next sign-in asks again. Any write in between: 403 CONSENT_REQUIRED</div>
+</div>
+<div class="arrow">↓ later, tier 1</div>
+<div class="step"><b>Verify your ID</b>: separate tick box for ID and selfie consent → <code>POST /me/verification</code> with <code>id_consent_version</code> → the check and its consent row are saved in one transaction; no tick, no request (the API refuses with 422 anyway)</div>
+</div>
+
+<h2 id="schema">Schema changes</h2>
+<div class="card"><h3><code>consents</code> <span class="tag">new, insert-only</span></h3>
+<div class="tbl"><table><thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>BIGINT UNSIGNED PK</td><td></td><td></td></tr>
+<tr><td><code>user_id</code></td><td>FK → users</td><td></td><td></td></tr>
+<tr><td><code>kind</code></td><td>VARCHAR(32)</td><td></td><td><code>terms</code>, <code>privacy</code>, <code>id_images</code> (enum <code>ConsentKind</code>)</td></tr>
+<tr><td><code>version</code></td><td>VARCHAR(32)</td><td></td><td>The text version shown, e.g. <code>2026-12-01</code></td></tr>
+<tr><td><code>verification_id</code></td><td>FK → verifications</td><td>Yes</td><td>Set for <code>id_images</code></td></tr>
+<tr><td><code>ip</code></td><td>VARCHAR(45)</td><td>Yes</td><td>Evidence only; never in API or console (Q4)</td></tr>
+<tr><td><code>user_agent</code></td><td>VARCHAR(255)</td><td>Yes</td><td>Truncated; evidence only</td></tr>
+<tr><td><code>accepted_at</code></td><td>TIMESTAMP</td><td></td><td>UTC</td></tr>
+</tbody></table></div>
+<p>Index (<code>user_id</code>, <code>kind</code>, <code>accepted_at</code>). Rows are never updated or deleted; a declined screen writes nothing. Current versions: <code>config/bayanihan.php</code> <code>legal.terms_version</code>, <code>legal.privacy_version</code>, <code>legal.id_consent_version</code> (Q5).</p></div>
+<p>No change to <code>barangays</code> or <code>categories</code>. <code>docs/database.md</code> goes from 34 to 35 app tables.</p>
+
+<h2 id="console">Console (read-only additions)</h2>
+<div class="grid">
+<div class="mock"><div class="h">User page · Maria Dela Cruz (sample)</div><dl>
+<dt>Barangay</dt><dd>Piapi</dd>
+<dt>Tier</dt><dd>1 · Profile complete</dd>
+<dt>Terms and privacy</dt><dd>Terms v2026-12-01 and Privacy v2026-12-01 accepted 3 Dec 2026, 9:14 AM</dd>
+</dl></div>
+<div class="mock"><div class="h">User page · new account, declined</div><dl>
+<dt>Tier</dt><dd>0</dd>
+<dt>Terms and privacy</dt><dd><span class="tag warn">Not accepted</span></dd>
+</dl></div>
+<div class="mock"><div class="h">ID review · PhilSys (sample)</div><dl>
+<dt>Submitted</dt><dd>3 Dec 2026, 10:02 AM</dd>
+<dt>ID consent</dt><dd>v2026-12-01 given 3 Dec 2026, 10:02 AM</dd>
+</dl></div>
+</div>
+<p>Version and time only, for every staff role that can open the page. No admin action, no audit row (viewing it is not a sensitive view).</p>
+
+<h2 id="tasks">Tasks (one commit each, tests first)</h2>
+<ol class="tasks">
+<li><b>Reference lists.</b> Two routes, <code>ReferenceListController</code>, <code>BarangayResource</code>, <code>CategoryResource</code>, ETag/304, CORS headers. Tests: auth, active only, exact fields, order, language, every listed key accepted by PATCH /me, PUT /me/skills, POST /tasks and the feed filter, 304, ETag change after an admin edit.</li>
+<li><b>Consent storage.</b> Migration, <code>ConsentKind</code>, insert-only <code>Consent</code> model, <code>ConsentService</code>, config versions, factory default "consented" plus <code>withoutConsent()</code>. Tests: schema, insert-only, idempotent accept, version bump. Full suite must stay green.</li>
+<li><b>POST /me/consents and <code>consent</code> on /me.</b> Tests: new user required, accept, repeat no-op, 422 old/missing version, suspended can accept, CSRF on sessions, bump makes it required again, 429 shape.</li>
+<li><b>Gate.</b> <code>EnsureConsentCurrent</code> on the write group → 403 CONSENT_REQUIRED. Tests: writes blocked, reads, sign-out and consent open, a route sweep so no write route can skip it, suspended wins over consent.</li>
+<li><b>ID consent.</b> <code>id_consent_version</code> on POST /me/verification, row written in the submit transaction. Tests: missing/old → 422 with nothing stored, success row linked to the check, no row when the submit is refused, resubmission adds a row.</li>
+<li><b>Console.</b> Consent rows on the user page and ID review (as drawn above). Tests: props per role, no address or user agent in props, "Not accepted" state.</li>
+<li><b>Docs.</b> <code>database.md</code>, <code>spec.md</code> consent paragraph, decision <code>0012-reference-lists-and-consent.md</code>, real keys in Scribe examples, regenerated OpenAPI, <code>graphify update .</code>.</li>
+</ol>
+
+<h2 id="questions">Owner questions (recommended default first)</h2>
+<div class="card q"><b class="n">Q1</b> Who can read the lists? <b>A (rec.)</b>: signed-in users only; every screen that uses them is behind sign-in and labels follow the profile language. B: public, labels by a <code>lang</code> parameter, limited per address.</div>
+<div class="card q"><b class="n">Q2</b> Pagination. <b>A (rec.)</b>: the whole active list in one response (30 barangays, 9 categories), an exception to the cursor-pagination rule recorded in the decision. B: cursor pagination like every other list.</div>
+<div class="card q"><b class="n">Q3</b> Caching. <b>A (rec.)</b>: <code>private, no-cache</code> + ETag, so a deactivated barangay disappears at once and an unchanged list costs a 304. B: <code>max-age=3600</code>, fewer requests, up to an hour stale.</div>
+<div class="card q"><b class="n">Q4</b> What a consent row keeps. <b>A (rec.)</b>: version, time, IP address and user agent, for the Data Privacy Act trail; address and agent never shown, kept for the life of the account (retention to confirm with the lawyer). B: version and time only.</div>
+<div class="card q"><b class="n">Q5</b> Where the current versions live. <b>A (rec.)</b>: in code config, bumped by a commit in the same release as the new text in the app. B: an Owner-editable setting (risk: the version changes without new text).</div>
+<div class="card q"><b class="n">Q6</b> Enforce consent on the server. <b>A (rec.)</b>: every write answers 403 CONSENT_REQUIRED until the current Terms and Privacy notice are accepted. B: record only, trust the app to show the screen.</div>
+<div class="card q"><b class="n">Q7</b> Decline. <b>A (rec.)</b>: record nothing, sign out, keep the phone-only account; asked again on next sign-in; purging never-consented accounts after N days is a later task. B: also record the decline.</div>
+<div class="card q"><b class="n">Q8</b> ID consent field. <b>A (rec.)</b>: required <code>id_consent_version</code> on POST /me/verification, stored with the check; each submission records its own. B: a separate <code>POST /me/consents</code> kind before submitting (two calls, can drift apart).</div>
+<div class="card q"><b class="n">Q9</b> Console. <b>A (rec.)</b>: version and time on the user page and the ID review, every staff role. B: also show address and user agent to owners and admins.</div>
+<div class="card q"><b class="n">Q10</b> Category labels. <b>A (rec.)</b>: one <code>label</code> in the user's language, same as skills on /me; the app refetches after a language change. B: both <code>label_en</code> and <code>label_fil</code>.</div>
+
+<h2 id="risks">Risks</h2>
+<ul>
+<li><b>Every test's users.</b> The user factory starts creating consent rows by default; task 2 runs the full suite before its commit.</li>
+<li><b>The app's e2e run.</b> It uses this working tree. Once the gate lands, users that have not accepted get 403 on writes; the app's fixtures must call <code>POST /me/consents</code>. Coordinate the timing with the app executor.</li>
+<li><b>Version drift.</b> A new text in one repo without the other gives 422 on accept until both ship.</li>
+<li><b>Keys unique per municipality only.</b> Fine with one municipality in V1.</li>
+<li><b>Deactivated barangay on a profile.</b> /me still shows it, the list does not.</li>
+<li><b>Personal data in consents.</b> Address and user agent have no purge job yet (Q4).</li>
+</ul>
+
+<h2 id="app">Notes for the app's I4 plan</h2>
+<ul>
+<li>Show Before you start on <code>user.consent.required</code>, not <code>is_new</code>: someone who tapped "Not now" signs in again with <code>is_new: false</code>.</li>
+<li>Send the versions it displayed; on a 422 for a version, reload the text.</li>
+<li>There are 9 categories, not 8. The mockup's chips "Moving help", "Cooking" and "Pet care" don't exist; draw chips from the list.</li>
+<li>Barangay keys are slugs (<code>poblacion-1</code>, <code>candau-ay</code>).</li>
+<li>"Deleted after the review" in the consent copy: images are deleted 90 days after review (<code>timers.id_image_purge_days</code>). Wording item for the lawyer.</li>
+</ul>
+</main>
+</body>
+</html>
