@@ -11,7 +11,8 @@ return [
     |
     | Only the PWA's origins (FRONTEND_URLS) may call the API from a browser,
     | with credentials, so the app session cookie travels. Retry-After is
-    | exposed so a script can read a 429's wait time.
+    | exposed so a script can read a 429's wait time, and ETag so it can
+    | revalidate the reference lists with If-None-Match.
     |
     */
 
@@ -23,9 +24,9 @@ return [
 
     'allowed_origins_patterns' => [],
 
-    'allowed_headers' => ['Accept', 'Content-Type', 'X-Requested-With', 'X-CSRF-TOKEN', 'X-Device-Id', 'Idempotency-Key', 'X-Socket-Id'],
+    'allowed_headers' => ['Accept', 'Content-Type', 'X-Requested-With', 'X-CSRF-TOKEN', 'X-Device-Id', 'Idempotency-Key', 'X-Socket-Id', 'If-None-Match'],
 
-    'exposed_headers' => ['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
+    'exposed_headers' => ['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'ETag'],
 
     'max_age' => 600,
 

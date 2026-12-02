@@ -1,46 +1,40 @@
-name: Users
+name: 'Reference lists'
 description: |-
 
-  Other users' public profiles.
+  The active barangays and task categories, for pickers and filters. Each is
+  the whole list in one response, not paginated (decision 0012). Responses are
+  `Cache-Control: private, no-cache` with a weak `ETag`; send it back in
+  `If-None-Match` to get a 304 with no body while the list is unchanged.
 endpoints:
   -
     custom: []
     httpMethods:
       - GET
-    uri: 'api/v1/users/{ulid}'
+    uri: api/v1/barangays
     metadata:
       custom: []
-      groupName: Users
+      groupName: 'Reference lists'
       groupDescription: |-
 
-        Other users' public profiles.
+        The active barangays and task categories, for pickers and filters. Each is
+        the whole list in one response, not paginated (decision 0012). Responses are
+        `Cache-Control: private, no-cache` with a weak `ETag`; send it back in
+        `If-None-Match` to get a 304 with no body while the list is unchanged.
       subgroup: ''
       subgroupDescription: ''
-      title: 'Show a public profile'
+      title: 'List barangays'
       description: |-
-        The public profile of any user who is not closed, deleted or the platform
-        account. Never includes the phone, legal name, birth date or account status.
-        The ulid is case-insensitive.
+        The active barangays, ordered by name. Each key is accepted by
+        `PATCH /me` (barangay), `POST /tasks` (barangay) and the feed filter.
       authenticated: true
       deprecated: false
     headers:
       Authorization: 'Bearer {YOUR_TOKEN}'
+      If-None-Match: 'W/"3f0c1d6a9b2e4f5a7c8d9e0f1a2b3c4d5e6f7a8b"'
       Content-Type: application/json
       Accept: application/json
-    urlParameters:
-      ulid:
-        custom: []
-        name: ulid
-        description: "The user's ulid."
-        required: true
-        example: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      ulid: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+    urlParameters: []
+    cleanUrlParameters: []
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -50,13 +44,99 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "barangay": {"key": "poblacion", "name": "Poblacion"}, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 15, "tasks_posted": 3, "member_since": "2026-10-23T05:12:00Z"}}'
+        content: '{"data": [{"key": "bagacay", "name": "Bagacay"}, {"key": "bajumpandan", "name": "Bajumpandan"}, {"key": "candau-ay", "name": "Candau-ay"}, {"key": "piapi", "name": "Piapi"}, {"key": "poblacion-1", "name": "Poblacion 1"}]}'
         headers: []
         description: ''
       -
         custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        status: 304
+        content: ''
+        headers: []
+        description: 'Unchanged since the ETag sent in If-None-Match'
+      -
+        custom: []
+        status: 401
+        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: api/v1/categories
+    metadata:
+      custom: []
+      groupName: 'Reference lists'
+      groupDescription: |-
+
+        The active barangays and task categories, for pickers and filters. Each is
+        the whole list in one response, not paginated (decision 0012). Responses are
+        `Cache-Control: private, no-cache` with a weak `ETag`; send it back in
+        `If-None-Match` to get a 304 with no body while the list is unchanged.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'List categories'
+      description: |-
+        The active task categories in display order, labelled in the user's
+        language (the ETag changes with it). Each key is accepted by
+        `PUT /me/skills`, `POST /tasks` (category) and the feed filter.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      If-None-Match: 'W/"3f0c1d6a9b2e4f5a7c8d9e0f1a2b3c4d5e6f7a8b"'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": [{"key": "house_cleaning", "label": "Paglilinis ng bahay", "icon": "cleaning_services"}, {"key": "laundry", "label": "Paglalaba", "icon": "local_laundry_service"}, {"key": "errands_delivery", "label": "Utos at padala", "icon": "delivery_dining"}, {"key": "others", "label": "Iba pa", "icon": "more_horiz"}]}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 304
+        content: ''
+        headers: []
+        description: 'Unchanged since the ETag sent in If-None-Match'
+      -
+        custom: []
+        status: 401
+        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}'
         headers: []
         description: ''
       -

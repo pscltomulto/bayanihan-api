@@ -1,82 +1,21 @@
-name: Wallet
-description: |-
-
-  The signed-in user's points. Suspended users can read them.
+name: Notifications
+description: ''
 endpoints:
   -
     custom: []
     httpMethods:
       - GET
-    uri: api/v1/wallet
+    uri: api/v1/me/notifications
     metadata:
       custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        The signed-in user's points. Suspended users can read them.
+      groupName: Notifications
+      groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Show my wallet'
+      title: 'List my notifications'
       description: |-
-        Balances in points (1 point = ₱1) and whether a cash-in or cash-out may
-        start now. blocked_reason is one of payments_not_live, tier_too_low,
-        suspended, under_review, reverify_required, limit_reached or
-        no_payout_account, and null when allowed. left_today is points for
-        cash-in and requests for cash-out, per Manila day.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"available": 1250, "locked": 300, "pending_cash_out": 0, "payments_live": true, "cash_in": {"allowed": true, "blocked_reason": null, "min": 50, "max": 10000, "left_today": 18750}, "cash_out": {"allowed": true, "blocked_reason": null, "min": 100, "max": 10000, "fee": 15, "left_today": 1}}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 401
-        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/wallet/history
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        The signed-in user's points. Suspended users can read them.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'List my wallet history'
-      description: |-
-        One item per money event on my wallet, newest first, 20 per page. amount
-        is the change to my available points; buckets has the change to each
-        balance. kind is one of cash_in, task_posted, task_paid, task_settled,
-        task_refunded, fee, cash_out_requested, cash_out_paid, cash_out_refunded
-        or adjustment.
+        Newest first. unread_count counts every unread notification, whatever
+        the filter. Rows older than 90 days are pruned.
       authenticated: true
       deprecated: false
     headers:
@@ -86,6 +25,28 @@ endpoints:
     urlParameters: []
     cleanUrlParameters: []
     queryParameters:
+      unread:
+        custom: []
+        name: unread
+        description: 'Only unread notifications.'
+        required: false
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
+      per_page:
+        custom: []
+        name: per_page
+        description: '1 to 50, default 20.'
+        required: false
+        example: 20
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: true
+        deprecated: false
       cursor:
         custom: []
         name: cursor
@@ -97,7 +58,9 @@ endpoints:
         exampleWasSpecified: false
         nullable: true
         deprecated: false
-    cleanQueryParameters: []
+    cleanQueryParameters:
+      unread: true
+      per_page: 20
     bodyParameters: []
     cleanBodyParameters: []
     fileParameters: []
@@ -105,13 +68,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": [{"group_ulid": "01JCA7M2Q8R4T6V8X0Z2B4D6F8", "kind": "task_paid", "amount": 475, "buckets": {"available": 475, "locked": 0, "pending_cash_out": 0}, "task": {"ulid": "01JC9K3V8Y2K4M6N8P0Q2R4S6T", "title": "Linis ng bakuran sa Bantayan"}, "cash_in": null, "cash_out": null, "created_at": "2026-11-12T03:10:00Z"}], "meta": {"next_cursor": null, "per_page": 20}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 401
-        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        content: '{"data": [{"id": "9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e", "kind": "proof_submitted", "title": "Work reported done", "body": "Ben says the work is done. Points release to Ben on Nov 5, 3:00 PM unless you confirm sooner.", "task_ulid": "01JBF6Q2M8R4T6V8X0Z2B4D6F8", "reason": null, "standing": null, "read_at": null, "created_at": "2026-11-04T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20, "unread_count": 1}}'
         headers: []
         description: ''
       -
@@ -119,188 +76,11 @@ endpoints:
         status: 422
         content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
         headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: api/v1/wallet/payout-accounts
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Where cash-outs are sent: GCash or Maya mobile numbers in the user's
-        ID-verified legal name. Numbers are only ever shown masked.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'List my payout accounts'
-      description: |-
-        Suspended users can read them. usable_from is when a cash-out to the
-        account is first allowed.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
+        description: 'Bad cursor'
       -
         custom: []
-        status: 200
-        content: '{"data": [{"ulid": "01jcc4k8p0r2t4v6x8z0b2d4f6", "channel": "gcash", "account_number_masked": "•••• 4567", "is_default": true, "usable_from": "2026-11-13T03:00:00Z", "created_at": "2026-11-12T03:00:00Z"}]}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 401
-        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: 'api/v1/wallet/cash-ins/{cashIn_ulid}'
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Buying points through the payment provider's checkout. Points are added
-        only when the provider confirms the payment, never by the app's return
-        from the checkout page; poll the cash-in to see when it is paid.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Show a cash-in'
-      description: |-
-        Your own cash-ins only. Poll after the checkout until status is paid,
-        failed or expired. Works while suspended and while payments are not live.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      cashIn_ulid:
-        custom: []
-        name: cashIn_ulid
-        description: 'The cash-in ulid.'
-        required: true
-        example: 01jcb2h6n8q0s2u4w6y8a0c2e4
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      cashIn_ulid: 01jcb2h6n8q0s2u4w6y8a0c2e4
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01jcb2h6n8q0s2u4w6y8a0c2e4", "points": 500, "channel": "gcash", "provider": "fake", "amount_charged_centavos": 51250, "status": "paid", "failure_reason": null, "checkout_url": "https://staging.example/fake-gateway/checkout/fake_chk_01jcb2h6n8q0s2u4w6y8a0c2e4?amount=51250&channel=gcash&expires=1762920600&signature=4b1f…", "expires_at": "2026-11-12T04:10:00Z", "paid_at": "2026-11-12T03:12:00Z", "created_at": "2026-11-12T03:10:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - GET
-    uri: 'api/v1/wallet/cash-outs/{cashOut_ulid}'
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Cashing points out to a GCash or Maya account. The points leave available
-        at once and wait in pending_cash_out until the payout is sent; a failed
-        payout returns them.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Show a cash-out'
-      description: |-
-        Your own cash-outs only. status is requested, processing, paid, failed
-        or refunded; failure_reason is a code. Works while suspended and while
-        payments are not live.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      cashOut_ulid:
-        custom: []
-        name: cashOut_ulid
-        description: 'The cash-out ulid.'
-        required: true
-        example: 01jcd1m3p5r7t9v1x3z5b7d9f1
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      cashOut_ulid: 01jcd1m3p5r7t9v1x3z5b7d9f1
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01jcd1m3p5r7t9v1x3z5b7d9f1", "points": 1000, "fee": 15, "net_amount": 985, "channel": "gcash", "account_number_masked": "•••• 4567", "status": "paid", "failure_reason": null, "paid_at": "2026-11-12T03:20:00Z", "created_at": "2026-11-12T03:10:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
     responseFields: []
@@ -315,308 +95,18 @@ endpoints:
     custom: []
     httpMethods:
       - POST
-    uri: api/v1/wallet/cash-ins
+    uri: api/v1/me/notifications/read
     metadata:
       custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Buying points through the payment provider's checkout. Points are added
-        only when the provider confirms the payment, never by the app's return
-        from the checkout page; poll the cash-in to see when it is paid.
+      groupName: Notifications
+      groupDescription: ''
       subgroup: ''
       subgroupDescription: ''
-      title: 'Start a cash-in'
+      title: 'Mark notifications read'
       description: |-
-        Profile-complete users and above. Opens a provider checkout for the
-        points and returns its URL. The same Idempotency-Key with the same body
-        returns the stored cash-in with 200 and opens no second checkout; with
-        another body it is 409. If the provider cannot open the checkout the
-        cash-in is kept as failed and the answer is 502 (any other checkout
-        error also keeps it failed): send a new key to try again. Unpaid
-        checkouts expire after expires_at.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Idempotency-Key: 3f2a9c1e-7b4d-4e8a-9c21-5d6f8b7a1e04
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      points:
-        custom: []
-        name: points
-        description: 'Points to buy (1 point = ₱1), between fees.cash_in_min and limits.cash_in_max.'
-        required: true
-        example: 500
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      channel:
-        custom: []
-        name: channel
-        description: 'gcash or maya.'
-        required: true
-        example: gcash
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanBodyParameters:
-      points: 500
-      channel: gcash
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01jcb2h6n8q0s2u4w6y8a0c2e4", "points": 500, "channel": "gcash", "provider": "fake", "amount_charged_centavos": 51250, "status": "pending", "failure_reason": null, "checkout_url": "https://staging.example/fake-gateway/checkout/fake_chk_01jcb2h6n8q0s2u4w6y8a0c2e4?amount=51250&channel=gcash&expires=1762920600&signature=4b1f…", "expires_at": "2026-11-12T04:10:00Z", "paid_at": null, "created_at": "2026-11-12T03:10:00Z"}}'
-        headers: []
-        description: 'Replayed Idempotency-Key'
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"ulid": "01jcb2h6n8q0s2u4w6y8a0c2e4", "points": 500, "channel": "gcash", "provider": "fake", "amount_charged_centavos": 51250, "status": "pending", "failure_reason": null, "checkout_url": "https://staging.example/fake-gateway/checkout/fake_chk_01jcb2h6n8q0s2u4w6y8a0c2e4?amount=51250&channel=gcash&expires=1762920600&signature=4b1f…", "expires_at": "2026-11-12T04:10:00Z", "paid_at": null, "created_at": "2026-11-12T03:10:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "Complete your profile before buying points.", "code": "TIER_TOO_LOW", "errors": {}}'
-        headers: []
-        description: 'Tier 0'
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: Suspended
-      -
-        custom: []
-        status: 409
-        content: '{"message": "This idempotency key was already used for a different operation.", "code": "IDEMPOTENCY_CONFLICT", "errors": {}}'
-        headers: []
-        description: 'Key reused with another body'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "You can buy at most 20000 points a day.", "code": "LIMIT_REACHED", "errors": {"limit": "cash_in_daily_max", "max": 20000}}'
-        headers: []
-        description: 'Daily maximum'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "You can have at most 3 unpaid checkouts. A cancelled or declined checkout counts until shortly after it expires.", "code": "LIMIT_REACHED", "errors": {"limit": "max_pending_cash_ins", "max": 3}}'
-        headers: []
-        description: 'Too many unpaid checkouts'
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The points field must be at least 50.", "code": "VALIDATION_FAILED", "errors": {"points": ["The points field must be at least 50."]}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 502
-        content: '{"message": "The payment provider could not be reached. Please try again.", "code": "PAYMENT_PROVIDER_UNAVAILABLE", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 503
-        content: '{"message": "Cash-ins and cash-outs are not available yet.", "code": "PAYMENTS_NOT_LIVE", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: api/v1/wallet/cash-outs
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Cashing points out to a GCash or Maya account. The points leave available
-        at once and wait in pending_cash_out until the payout is sent; a failed
-        payout returns them.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Request a cash-out'
-      description: |-
-        ID-verified users only. Sends points − fee to one of your payout
-        accounts; the fee is fees.cash_out_fee at the time of the request.
-        Once per day (Philippine time) by default; a refunded cash-out does not
-        count. A payout account can be used once its usable_from has passed.
-        The same Idempotency-Key with the same body returns the stored cash-out
-        with 200 and moves no points again; with another body it is 409.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Idempotency-Key: 7c1e9a2b-4d3f-4a8e-b6c1-2e5f9d8a7b30
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters: []
-    cleanUrlParameters: []
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      points:
-        custom: []
-        name: points
-        description: 'Points to cash out, between fees.cash_out_min and limits.cash_out_max.'
-        required: true
-        example: 1000
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      payout_account:
-        custom: []
-        name: payout_account
-        description: 'The ulid of one of your payout accounts.'
-        required: true
-        example: 01jcc4k8p0r2t4v6x8z0b2d4f6
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanBodyParameters:
-      points: 1000
-      payout_account: 01jcc4k8p0r2t4v6x8z0b2d4f6
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 200
-        content: '{"data": {"ulid": "01jcd1m3p5r7t9v1x3z5b7d9f1", "points": 1000, "fee": 15, "net_amount": 985, "channel": "gcash", "account_number_masked": "•••• 4567", "status": "requested", "failure_reason": null, "paid_at": null, "created_at": "2026-11-12T03:10:00Z"}}'
-        headers: []
-        description: 'Replayed Idempotency-Key'
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"ulid": "01jcd1m3p5r7t9v1x3z5b7d9f1", "points": 1000, "fee": 15, "net_amount": 985, "channel": "gcash", "account_number_masked": "•••• 4567", "status": "requested", "failure_reason": null, "paid_at": null, "created_at": "2026-11-12T03:10:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "Verify your ID before cashing out.", "code": "TIER_TOO_LOW", "errors": {}}'
-        headers: []
-        description: 'Not ID-verified'
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: Suspended
-      -
-        custom: []
-        status: 403
-        content: '{"message": "Please verify your ID again before cashing out.", "code": "REVERIFY_REQUIRED", "errors": {}}'
-        headers: []
-        description: 'Re-verification needed'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Not enough points for this operation.", "code": "INSUFFICIENT_POINTS", "errors": {}}'
-        headers: []
-        description: 'Not enough points'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Cash-out is frozen for this wallet.", "code": "CASH_OUT_FROZEN", "errors": {}}'
-        headers: []
-        description: 'Cash-outs paused'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "You can cash out once a day.", "code": "LIMIT_REACHED", "errors": {"limit": "cash_outs_per_day", "max": 1}}'
-        headers: []
-        description: 'Daily count'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "This payout account can be used for cash-outs a little later.", "code": "PAYOUT_ACCOUNT_COOLING_DOWN", "errors": {"available_at": "2026-11-13T03:00:00Z"}}'
-        headers: []
-        description: 'New payout account'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "This idempotency key was already used for a different operation.", "code": "IDEMPOTENCY_CONFLICT", "errors": {}}'
-        headers: []
-        description: 'Key reused with another body'
-      -
-        custom: []
-        status: 422
-        content: '{"message": "Choose one of your payout accounts.", "code": "VALIDATION_FAILED", "errors": {"payout_account": ["Choose one of your payout accounts."]}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 503
-        content: '{"message": "Cash-ins and cash-outs are not available yet.", "code": "PAYMENTS_NOT_LIVE", "errors": {}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: api/v1/wallet/payout-accounts
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Where cash-outs are sent: GCash or Maya mobile numbers in the user's
-        ID-verified legal name. Numbers are only ever shown masked.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Add a payout account'
-      description: |-
-        ID-verified users only, at most 3 accounts. The name on the account is
-        always your verified legal name; a name sent here is ignored. The first
-        account becomes the default. A cash-out to a new account is allowed
-        from usable_from (24 hours after adding), and you get a notice that it
-        was added.
+        Marks the given notifications, or every unread one when ids is left
+        out. Ids of other users' notifications are ignored. Safe to repeat.
+        60 per user per minute.
       authenticated: true
       deprecated: false
     headers:
@@ -628,231 +118,33 @@ endpoints:
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
-      channel:
+      ids:
         custom: []
-        name: channel
-        description: 'gcash or maya.'
-        required: true
-        example: gcash
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      account_number:
-        custom: []
-        name: account_number
-        description: '11 digits starting with 09.'
-        required: true
-        example: 09XXXXXXXXX
-        type: string
+        name: ids
+        description: 'Up to 100 notification ids.'
+        required: false
+        example:
+          - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
+        type: 'string[]'
         enumValues: []
         exampleWasSpecified: true
         nullable: false
         deprecated: false
     cleanBodyParameters:
-      channel: gcash
-      account_number: 09XXXXXXXXX
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"ulid": "01jcc4k8p0r2t4v6x8z0b2d4f6", "channel": "gcash", "account_number_masked": "•••• 4567", "is_default": true, "usable_from": "2026-11-13T03:00:00Z", "created_at": "2026-11-12T03:00:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "Verify your ID before adding a payout account.", "code": "TIER_TOO_LOW", "errors": {}}'
-        headers: []
-        description: 'Not ID verified'
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: Suspended
-      -
-        custom: []
-        status: 403
-        content: '{"message": "Please verify your ID again before adding a payout account.", "code": "REVERIFY_REQUIRED", "errors": {}}'
-        headers: []
-        description: 'Re-verification pending'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "You can have at most 3 payout accounts.", "code": "LIMIT_REACHED", "errors": {"limit": "max_payout_accounts", "max": 3}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "You already added this account.", "code": "VALIDATION_FAILED", "errors": {"account_number": ["You already added this account."]}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - PATCH
-    uri: 'api/v1/wallet/payout-accounts/{payoutAccount_ulid}'
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Where cash-outs are sent: GCash or Maya mobile numbers in the user's
-        ID-verified legal name. Numbers are only ever shown masked.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Make a payout account the default'
-      description: |-
-        Only is_default: true is accepted; to change a number, delete the
-        account and add the new one.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      payoutAccount_ulid:
-        custom: []
-        name: payoutAccount_ulid
-        description: 'The account ulid.'
-        required: true
-        example: 01jcc4k8p0r2t4v6x8z0b2d4f6
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      payoutAccount_ulid: 01jcc4k8p0r2t4v6x8z0b2d4f6
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      is_default:
-        custom: []
-        name: is_default
-        description: 'Must be true.'
-        required: true
-        example: true
-        type: boolean
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanBodyParameters:
-      is_default: true
+      ids:
+        - 9b1f3c0e-2a4d-4c55-9a1e-6d1f0c2b3a4e
     fileParameters: []
     responses:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01jcc4k8p0r2t4v6x8z0b2d4f6", "channel": "maya", "account_number_masked": "•••• 4567", "is_default": true, "usable_from": "2026-11-13T03:00:00Z", "created_at": "2026-11-12T03:00:00Z"}}'
+        content: '{"data": {"unread_count": 0}}'
         headers: []
         description: ''
       -
         custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - DELETE
-    uri: 'api/v1/wallet/payout-accounts/{payoutAccount_ulid}'
-    metadata:
-      custom: []
-      groupName: Wallet
-      groupDescription: |-
-
-        Where cash-outs are sent: GCash or Maya mobile numbers in the user's
-        ID-verified legal name. Numbers are only ever shown masked.
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Delete a payout account'
-      description: |-
-        Cash-outs already requested still go to the account they were sent to.
-        Deleting the default makes the newest remaining account the default.
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      payoutAccount_ulid:
-        custom: []
-        name: payoutAccount_ulid
-        description: 'The account ulid.'
-        required: true
-        example: 01jcc4k8p0r2t4v6x8z0b2d4f6
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      payoutAccount_ulid: 01jcc4k8p0r2t4v6x8z0b2d4f6
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters: []
-    cleanBodyParameters: []
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 204
-        content: ''
-        headers: []
-        description: Deleted
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This account is suspended.", "code": "ACCOUNT_SUSPENDED", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
+        status: 422
+        content: '{"message": "The ids.0 field must be a valid UUID.", "code": "VALIDATION_FAILED", "errors": {"ids.0": ["The ids.0 field must be a valid UUID."]}}'
         headers: []
         description: ''
       -

@@ -1,23 +1,26 @@
-name: Ratings
-description: ''
+name: Users
+description: |-
+
+  Other users' public profiles.
 endpoints:
   -
     custom: []
     httpMethods:
       - GET
-    uri: 'api/v1/users/{ulid}/ratings'
+    uri: 'api/v1/users/{ulid}'
     metadata:
       custom: []
-      groupName: Ratings
-      groupDescription: ''
+      groupName: Users
+      groupDescription: |-
+
+        Other users' public profiles.
       subgroup: ''
       subgroupDescription: ''
-      title: "List a user's reviews"
+      title: 'Show a public profile'
       description: |-
-        The visible ratings a user received, newest first: stars, comment,
-        whether they were rated as poster or worker, and the rater's public
-        profile. A rating shows here once both sides rated or 7 days after the
-        task was completed. No task title or category is shown.
+        The public profile of any user who is not closed, deleted or the platform
+        account. Never includes the phone, legal name, birth date or account status.
+        The ulid is case-insensitive.
       authenticated: true
       deprecated: false
     headers:
@@ -38,31 +41,8 @@ endpoints:
         deprecated: false
     cleanUrlParameters:
       ulid: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
-    queryParameters:
-      per_page:
-        custom: []
-        name: per_page
-        description: '1 to 50, default 20.'
-        required: false
-        example: 20
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-      cursor:
-        custom: []
-        name: cursor
-        description: 'The next_cursor of the previous page.'
-        required: false
-        example: null
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: true
-        deprecated: false
-    cleanQueryParameters:
-      per_page: 20
+    queryParameters: []
+    cleanQueryParameters: []
     bodyParameters: []
     cleanBodyParameters: []
     fileParameters: []
@@ -70,146 +50,13 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": [{"ulid": "01jbh2k4m6n8p0q2r4s6t8v0w2", "stars": 5, "comment": "Salamat, ang limpyo!", "role_of_rated": "worker", "from": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Ana", "photo_url": null, "verified": false, "rating_avg": "4.0", "rating_count": 1}, "created_at": "2026-11-05T07:00:00Z"}], "meta": {"next_cursor": null, "per_page": 20}}'
+        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "barangay": {"key": "poblacion", "name": "Poblacion"}, "verified": true, "rating_avg": "4.8", "rating_count": 12, "tasks_done": 15, "tasks_posted": 3, "member_since": "2026-10-23T05:12:00Z"}}'
         headers: []
         description: ''
       -
         custom: []
         status: 404
         content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 422
-        content: '{"message": "The cursor is not valid for this list.", "code": "VALIDATION_FAILED", "errors": {"cursor": ["The cursor is not valid for this list."]}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 429
-        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
-        headers: []
-        description: ''
-    responseFields: []
-    auth:
-      - headers
-      - Authorization
-      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
-    controller: null
-    method: null
-    route: null
-  -
-    custom: []
-    httpMethods:
-      - POST
-    uri: 'api/v1/tasks/{task_ulid}/rating'
-    metadata:
-      custom: []
-      groupName: Ratings
-      groupDescription: ''
-      subgroup: ''
-      subgroupDescription: ''
-      title: 'Rate the other side'
-      description: |-
-        The poster rates the worker, or the worker rates the poster, once a
-        task is completed: 1 to 5 stars and an optional comment (contact
-        details are masked, blocked words refused). Rate within 14 days of the
-        completion. Your rating stays hidden (visible false) until the other
-        side rates too or 7 days have passed since the completion; only then
-        does it count in their average. The other side is reminded to rate,
-        without your stars. Sending the same rating again answers 200 with it;
-        a different one is refused (no edits).
-      authenticated: true
-      deprecated: false
-    headers:
-      Authorization: 'Bearer {YOUR_TOKEN}'
-      Content-Type: application/json
-      Accept: application/json
-    urlParameters:
-      task_ulid:
-        custom: []
-        name: task_ulid
-        description: 'The task ulid.'
-        required: true
-        example: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-    cleanUrlParameters:
-      task_ulid: 01JBF6Q2M8R4T6V8X0Z2B4D6F8
-    queryParameters: []
-    cleanQueryParameters: []
-    bodyParameters:
-      stars:
-        custom: []
-        name: stars
-        description: '1 to 5.'
-        required: true
-        example: 5
-        type: integer
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: false
-        deprecated: false
-      comment:
-        custom: []
-        name: comment
-        description: 'Up to 300 characters.'
-        required: false
-        example: 'Salamat, ang limpyo!'
-        type: string
-        enumValues: []
-        exampleWasSpecified: true
-        nullable: true
-        deprecated: false
-    cleanBodyParameters:
-      stars: 5
-      comment: 'Salamat, ang limpyo!'
-    fileParameters: []
-    responses:
-      -
-        custom: []
-        status: 201
-        content: '{"data": {"ulid": "01jbh2k4m6n8p0q2r4s6t8v0w2", "stars": 5, "comment": "Salamat, ang limpyo!", "role_of_rated": "worker", "visible": false, "created_at": "2026-11-05T07:00:00Z"}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 403
-        content: '{"message": "This action is unauthorized.", "code": "FORBIDDEN", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 404
-        content: '{"message": "Resource not found.", "code": "NOT_FOUND", "errors": {}}'
-        headers: []
-        description: ''
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Only a completed task can be rated.", "code": "INVALID_TRANSITION", "errors": {"status": "proof_submitted"}}'
-        headers: []
-        description: 'Not completed'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "You already rated this task.", "code": "ALREADY_RATED", "errors": {"rated_at": "2026-11-05T07:00:00Z"}}'
-        headers: []
-        description: 'Rated differently before'
-      -
-        custom: []
-        status: 409
-        content: '{"message": "Rating for this task has closed.", "code": "RATING_CLOSED", "errors": {"rate_until": "2026-11-19T07:00:00Z"}}'
-        headers: []
-        description: 'Window closed'
-      -
-        custom: []
-        status: 422
-        content: '{"message": "This post contains words that are not allowed.", "code": "CONTENT_BLOCKED", "errors": {"fields": ["comment"]}}'
         headers: []
         description: ''
       -

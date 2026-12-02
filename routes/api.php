@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
 use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\PayoutAccountController;
+use App\Http\Controllers\Api\V1\ReferenceListController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\TaskApplicationController;
 use App\Http\Controllers\Api\V1\TaskCancelRequestController;
@@ -60,6 +61,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('auth/tokens/revoke-all', [AuthController::class, 'revokeAllTokens'])->middleware('throttle:auth-tokens')->name('auth.tokens.revoke-all');
 
         Route::get('me', [MeController::class, 'show'])->middleware('throttle:api-reads')->name('me.show');
+        Route::get('barangays', [ReferenceListController::class, 'barangays'])->middleware('throttle:api-reads')->name('barangays.index');
+        Route::get('categories', [ReferenceListController::class, 'categories'])->middleware('throttle:api-reads')->name('categories.index');
         Route::post('me/devices', [DeviceController::class, 'store'])->middleware('throttle:devices')->name('me.devices.store');
         Route::get('me/verification', [VerificationController::class, 'show'])->middleware('throttle:api-reads')->name('me.verification.show');
         Route::get('me/tasks', [MeTaskController::class, 'tasks'])->middleware('throttle:api-reads')->name('me.tasks.index');

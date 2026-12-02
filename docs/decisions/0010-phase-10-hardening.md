@@ -134,6 +134,8 @@ Verdict key: **OK** = only the fields listed leave the server, to the viewers li
 | `WalletHistoryResource` | own groups; adjustments carry no staff member or reason | the owner | OK |
 | `ReportResource` | the reporter's echo: type, target ulid, reason, status; never details or the reported user | the reporter | OK |
 | `SkillResource` | category key and label | anyone | OK |
+| `BarangayResource` | active barangay key and name; never id, center, radius or municipality (I1b, decision 0012) | any signed-in user | OK |
+| `CategoryResource` | active category key, label in the user's language and icon (I1b, decision 0012) | any signed-in user | OK |
 
 `Concerns/TaskBlocks` (shared by the task resources) emits only the approx point and the public user block.
 
