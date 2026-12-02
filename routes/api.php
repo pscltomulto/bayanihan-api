@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\V1\UserRatingController;
 use App\Http\Controllers\Api\V1\VerificationController;
 use App\Http\Controllers\Api\V1\WalletController;
 use App\Http\Controllers\Api\V1\WorkPhotoController;
+use App\Http\Middleware\EnsureConsentCurrent;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RejectClosedAccount;
 use App\Http\Middleware\TouchLastActive;
@@ -93,8 +94,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('tasks/{task}/messages/read', [TaskMessageController::class, 'read'])
             ->whereUlid('task')->middleware('throttle:chat-reads')->name('tasks.messages.read');
 
-        // Suspended users are read-only (decision 0003 #2).
-        Route::middleware(EnsureUserIsActive::class)->group(function () {
+        // Suspended users are read-only (decision 0003 #2); the rest write only
+        // after accepting the current Terms and Privacy notice (decision 0012).
+        Route::middleware([EnsureUserIsActive::class, EnsureConsentCurrent::class])->group(function () {
             Route::patch('me', [MeController::class, 'update'])->middleware('throttle:profile-writes')->name('me.update');
             Route::post('me/photo', [MeController::class, 'updatePhoto'])
                 ->middleware('throttle:photo-uploads')
