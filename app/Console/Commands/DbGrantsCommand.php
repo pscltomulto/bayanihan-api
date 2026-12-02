@@ -2,8 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Concerns\InsertOnly;
 use Illuminate\Console\Command;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * privilege and MySQL 8 role the account holds (so a leftover database-wide,
  * global or role grant cannot defeat the per-table ones), then grants per
  * table by tier:
- * insert-only tables get SELECT, INSERT, money tables cannot be deleted from,
+ * the tables of InsertOnly models get SELECT, INSERT, money tables cannot be deleted from,
  * and migrations is read-only. Pipe the output into mysql as an account with
  * CREATE USER (root or a grants admin), and re-run it after every migration.
  */
@@ -28,11 +30,6 @@ class DbGrantsCommand extends Command
     protected $description = 'Print the GRANT statements for the app or maintenance database user';
 
     private const ROLES = ['app', 'maintenance'];
-
-    /**
-     * Tables the app may only read and append to.
-     */
-    private const INSERT_ONLY_TABLES = ['ledger_entries', 'admin_logs'];
 
     /**
      * Money and audit tables the app may write but never delete from.
@@ -173,10 +170,31 @@ class DbGrantsCommand extends Command
     {
         return match (true) {
             in_array($table, self::READ_ONLY_TABLES, true) => 'SELECT',
-            in_array($table, self::INSERT_ONLY_TABLES, true) => 'SELECT, INSERT',
+            in_array($table, self::insertOnlyTables(), true) => 'SELECT, INSERT',
             in_array($table, self::NO_DELETE_TABLES, true) => 'SELECT, INSERT, UPDATE',
             default => 'SELECT, INSERT, UPDATE, DELETE',
         };
+    }
+
+    /**
+     * Tables the app may only read and append to: those of every model using
+     * InsertOnly, so a new insert-only model cannot be left with UPDATE or DELETE.
+     *
+     * @return list<string>
+     */
+    private static function insertOnlyTables(): array
+    {
+        $tables = [];
+
+        foreach (glob(app_path('Models/*.php')) ?: [] as $file) {
+            $class = 'App\\Models\\'.basename($file, '.php');
+
+            if (is_subclass_of($class, Model::class) && in_array(InsertOnly::class, class_uses_recursive($class), true)) {
+                $tables[] = (new $class)->getTable();
+            }
+        }
+
+        return $tables;
     }
 
     private function quoteIdentifier(string $name): string

@@ -15,7 +15,7 @@ These apply to every table below.
 - **Enums:** `VARCHAR(32)` backed by PHP enum classes, not MySQL `ENUM`, so adding a value needs no migration.
 - **Location:** `POINT SRID 4326 NOT NULL` with a `SPATIAL INDEX`. Distances use `ST_Distance_Sphere()`. Public queries only touch `tasks.approx_location`; the exact pin is in `task_locations`.
 - **Money writes:** one `DB::transaction()` per business event, with `SELECT … FOR UPDATE` on the wallets involved. Ledger rows are insert-only. Payments lock order (decision 0009): users row → `payment_webhooks` row → `cash_ins` / `cash_outs` row → `payout_accounts` rows (ascending id) → `fraud_flags` → wallets (only inside `WalletService`, ascending `user_id`).
-- **Consent:** `consents` is insert-only like the ledger: every acceptance is a new row, never updated or deleted, written only by `ConsentService` (decision 0012).
+- **Consent:** `consents` is insert-only like the ledger: every acceptance is a new row, never updated or deleted, written only by `ConsentService`; `db:grants` gives the app account SELECT, INSERT only (decision 0012).
 - **Deletes:** soft deletes (`deleted_at`) on `users`, `tasks` and `payout_accounts`; nothing in the ledger is ever deleted. ID images are purged 90 days after review.
 - **Files:** columns hold object-storage paths (S3-compatible). ID and selfie images are served only through short-lived signed URLs.
 - **Null column** in the tables below: Yes = nullable.

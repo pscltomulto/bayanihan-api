@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Concerns\InsertOnly;
 use App\Support\Settings;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Support\Facades\Artisan;
@@ -27,8 +28,8 @@ use Illuminate\Support\Facades\DB;
 | for the account, then `SET DEFAULT ROLE NONE` and one `REVOKE `role`@`host``
 | per MySQL 8 role granted to it (so a pre-existing database-wide, global or role
 | grant cannot defeat the per-table ones; added after the phase-1 security
-| reviews), then one GRANT per table of the current database, without CREATE USER. ledger_entries and
-| admin_logs get SELECT, INSERT; wallets, cash_ins, cash_outs and
+| reviews), then one GRANT per table of the current database, without CREATE USER. The table of
+| every model using InsertOnly (ledger_entries, admin_logs, consents) gets SELECT, INSERT; wallets, cash_ins, cash_outs and
 | payment_webhooks get no DELETE; migrations is SELECT only.
 |
 | The throwaway account is created for the exact host the server sees for the
@@ -104,6 +105,7 @@ function grantsCleanup(): void
 
     if ($userId !== false) {
         $root->exec("DELETE FROM ledger_entries WHERE wallet_user_id = {$userId}");
+        $root->exec("DELETE FROM consents WHERE user_id = {$userId}");
         $root->exec("DELETE FROM wallets WHERE user_id = {$userId}");
         $root->exec("DELETE FROM users WHERE id = {$userId}");
     }
@@ -231,6 +233,12 @@ it('denies the app user :statement on :table with access denied', function (stri
         $sql = $statement === 'UPDATE'
             ? "UPDATE ledger_entries SET reason = 'tampered' WHERE idempotency_key = 'grants-test:denied'"
             : "DELETE FROM ledger_entries WHERE idempotency_key = 'grants-test:denied'";
+    } elseif ($table === 'consents') {
+        $root->exec("INSERT INTO consents (user_id, kind, version, accepted_at)
+            VALUES ({$this->fixtures['user_id']}, 'terms', '2026-12-01', '$now')");
+        $sql = $statement === 'UPDATE'
+            ? "UPDATE consents SET version = 'tampered' WHERE user_id = {$this->fixtures['user_id']}"
+            : "DELETE FROM consents WHERE user_id = {$this->fixtures['user_id']}";
     } else {
         $root->exec("INSERT INTO admin_logs (admin_user_id, role, action, subject_type, subject_id, reason, ip, created_at)
             VALUES ({$this->fixtures['admin_id']}, 'owner', 'user_note', 'user', {$this->fixtures['user_id']}, 'seed', '127.0.0.1', '$now')");
@@ -245,6 +253,8 @@ it('denies the app user :statement on :table with access denied', function (stri
     'DELETE ledger_entries' => ['ledger_entries', 'DELETE'],
     'UPDATE admin_logs' => ['admin_logs', 'UPDATE'],
     'DELETE admin_logs' => ['admin_logs', 'DELETE'],
+    'UPDATE consents' => ['consents', 'UPDATE'],
+    'DELETE consents' => ['consents', 'DELETE'],
 ])->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
 
 it('lets the app user update other tables such as categories', function () {
@@ -584,3 +594,34 @@ it('prunes for real through a maintenance user created from the printed script',
         maintCleanup();
     }
 })->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
+
+it('lets the app user insert and select consents', function () {
+    $app = grantsApp();
+    $now = now()->format('Y-m-d H:i:s');
+
+    $app->exec("INSERT INTO consents (user_id, kind, version, accepted_at) VALUES ({$this->fixtures['user_id']}, 'privacy', '2026-12-01', '$now')");
+
+    expect((int) $app->query("SELECT COUNT(*) FROM consents WHERE user_id = {$this->fixtures['user_id']}")->fetchColumn())->toBe(1);
+})->skip(! env('DB_GRANTS_TEST'), 'needs DB_GRANTS_TEST=1');
+
+it('grants SELECT, INSERT only to exactly the tables of the models that use InsertOnly', function () {
+    expect(Artisan::call('db:grants', ['--user' => 'app_user', '--host' => '10.0.0.%']))->toBe(0);
+    preg_match_all('/^GRANT SELECT, INSERT ON `[^`]+`\\.`([^`]+)` TO/m', Artisan::output(), $matches);
+
+    $insertOnly = [];
+
+    foreach (glob(app_path('Models/*.php')) ?: [] as $file) {
+        $class = 'App\\Models\\'.basename($file, '.php');
+
+        if (class_exists($class) && in_array(InsertOnly::class, class_uses_recursive($class), true)) {
+            $insertOnly[] = (new $class)->getTable();
+        }
+    }
+
+    sort($insertOnly);
+    $granted = $matches[1];
+    sort($granted);
+
+    expect($insertOnly)->toContain('consents', 'ledger_entries', 'admin_logs')
+        ->and($granted)->toBe($insertOnly);
+});
