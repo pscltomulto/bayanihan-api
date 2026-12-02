@@ -757,7 +757,9 @@ endpoints:
         Uploads a government ID photo and a selfie (jpg, png or webp, at most 8 MB
         each) for an admin to review. Needs tier 1, or tier 2 when `reverify_required`
         is true on `GET /me` (back after 90 days idle). The images are stored privately
-        and never returned. Suspended users get 403.
+        and never returned. The ID and selfie consent (`id_consent_version`, the
+        current version only) is recorded with the check; a refused check keeps
+        no consent. Suspended users get 403.
       authenticated: true
       deprecated: false
     headers:
@@ -802,8 +804,20 @@ endpoints:
         exampleWasSpecified: false
         nullable: false
         deprecated: false
+      id_consent_version:
+        custom: []
+        name: id_consent_version
+        description: 'The ID and selfie consent version the user ticked; it is stored with the check.'
+        required: true
+        example: '2026-12-01'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
     cleanBodyParameters:
       id_type: philsys
+      id_consent_version: '2026-12-01'
     fileParameters:
       id_image: null
       selfie: null
@@ -822,6 +836,12 @@ endpoints:
         description: ''
       -
         custom: []
+        status: 403
+        content: '{"message": "Accept the Terms of Service and Privacy notice to continue.", "code": "CONSENT_REQUIRED", "errors": {}}'
+        headers: []
+        description: 'Terms not accepted'
+      -
+        custom: []
         status: 409
         content: '{"message": "Your ID is already waiting for review.", "code": "VERIFICATION_PENDING", "errors": {}}'
         headers: []
@@ -838,6 +858,12 @@ endpoints:
         content: '{"message": "The id type field is required.", "code": "VALIDATION_FAILED", "errors": {"id_type": ["The id type field is required."]}}'
         headers: []
         description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "The ID consent is required.", "code": "VALIDATION_FAILED", "errors": {"id_consent_version": ["The ID consent is required."]}}'
+        headers: []
+        description: 'No ID consent'
     responseFields: []
     auth:
       - headers

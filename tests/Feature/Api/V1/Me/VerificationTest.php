@@ -22,6 +22,7 @@ function submitVerification(User $user, array $overrides = [])
         'id_type' => 'philsys',
         'id_image' => UploadedFile::fake()->image('id.jpg', 1200, 800),
         'selfie' => UploadedFile::fake()->image('selfie.jpg', 800, 800),
+        'id_consent_version' => (string) config('bayanihan.legal.id_consent_version'),
     ];
 
     return test()->withToken(AuthFixtures::token($user))->post('/api/v1/me/verification', $body, ['Accept' => 'application/json']);

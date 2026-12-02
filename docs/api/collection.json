@@ -2212,6 +2212,12 @@
                                     "description": "One of philsys, drivers_license, passport, umid, postal, voters, other."
                                 },
                                 {
+                                    "key": "id_consent_version",
+                                    "value": "2026-12-01",
+                                    "type": "text",
+                                    "description": "The ID and selfie consent version the user ticked; it is stored with the check."
+                                },
+                                {
                                     "key": "id_image",
                                     "src": [],
                                     "type": "file"
@@ -2223,7 +2229,7 @@
                                 }
                             ]
                         },
-                        "description": "Uploads a government ID photo and a selfie (jpg, png or webp, at most 8 MB\neach) for an admin to review. Needs tier 1, or tier 2 when `reverify_required`\nis true on `GET \/me` (back after 90 days idle). The images are stored privately\nand never returned. Suspended users get 403."
+                        "description": "Uploads a government ID photo and a selfie (jpg, png or webp, at most 8 MB\neach) for an admin to review. Needs tier 1, or tier 2 when `reverify_required`\nis true on `GET \/me` (back after 90 days idle). The images are stored privately\nand never returned. The ID and selfie consent (`id_consent_version`, the\ncurrent version only) is recorded with the check; a refused check keeps\nno consent. Suspended users get 403."
                     },
                     "response": [
                         {
@@ -2237,6 +2243,12 @@
                             "code": 403,
                             "body": "{\"message\": \"Your account tier does not allow this yet.\", \"code\": \"TIER_TOO_LOW\", \"errors\": {}}",
                             "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"message\": \"Accept the Terms of Service and Privacy notice to continue.\", \"code\": \"CONSENT_REQUIRED\", \"errors\": {}}",
+                            "name": "Terms not accepted"
                         },
                         {
                             "header": [],
@@ -2255,6 +2267,12 @@
                             "code": 422,
                             "body": "{\"message\": \"The id type field is required.\", \"code\": \"VALIDATION_FAILED\", \"errors\": {\"id_type\": [\"The id type field is required.\"]}}",
                             "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"message\": \"The ID consent is required.\", \"code\": \"VALIDATION_FAILED\", \"errors\": {\"id_consent_version\": [\"The ID consent is required.\"]}}",
+                            "name": "No ID consent"
                         }
                     ]
                 }

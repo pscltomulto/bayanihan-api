@@ -26,6 +26,7 @@ function postVerification(User $user, array $files)
         'id_type' => 'philsys',
         'id_image' => ImageFixtures::fakeJpeg(800, 500, 'id.jpg'),
         'selfie' => ImageFixtures::fakeJpeg(600, 600, 'selfie.jpg'),
+        'id_consent_version' => (string) config('bayanihan.legal.id_consent_version'),
     ], ['Accept' => 'application/json']);
 }
 

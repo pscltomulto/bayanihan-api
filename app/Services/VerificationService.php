@@ -46,7 +46,11 @@ class VerificationService
     /** Owner decision O7: moderators read the logs, so no log names the points a dormant account holds. */
     public const DORMANT_NOTE = 'dormant account, first ID check';
 
-    public function __construct(private readonly AdminGate $gate, private readonly AdminLogger $logger) {}
+    public function __construct(
+        private readonly AdminGate $gate,
+        private readonly AdminLogger $logger,
+        private readonly ConsentService $consents,
+    ) {}
 
     public const DISK = 'private';
 
@@ -55,11 +59,12 @@ class VerificationService
     public const IMAGE_MAX_SIDE = 2048;
 
     /**
-     * Store both images on the private disk and open a pending verification.
+     * Store both images on the private disk and open a pending verification,
+     * recording the ID and selfie consent given with it in the same transaction.
      *
      * @throws AlreadyVerified|TierTooLow|VerificationPending
      */
-    public function submit(User $user, IdType $idType, UploadedFile $idImage, UploadedFile $selfie): Verification
+    public function submit(User $user, IdType $idType, UploadedFile $idImage, UploadedFile $selfie, string $consentVersion, ?string $ip, ?string $userAgent): Verification
     {
         // Checked before storing anything, and again under the lock.
         $this->assertCanSubmit($user);
@@ -70,7 +75,7 @@ class VerificationService
             $paths[] = $idPath = $this->store($user, $idImage, 'id_image');
             $paths[] = $selfiePath = $this->store($user, $selfie, 'selfie');
 
-            return DB::transaction(function () use ($user, $idType, $idPath, $selfiePath): Verification {
+            return DB::transaction(function () use ($user, $idType, $idPath, $selfiePath, $consentVersion, $ip, $userAgent): Verification {
                 $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
                 $this->assertCanSubmit($user);
 
@@ -82,6 +87,7 @@ class VerificationService
                     'selfie_path' => $selfiePath,
                     'status' => VerificationStatus::Pending,
                 ])->save();
+                $this->consents->recordIdConsent($user, $verification, $consentVersion, $ip, $userAgent);
 
                 return $verification->refresh();
             });

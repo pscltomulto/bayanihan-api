@@ -196,6 +196,7 @@ it('resets tier 2 to 1, keeps the approved verification, and lets the user submi
 
     W::multipart($this->user, '/api/v1/me/verification', [
         'id_type' => 'philsys', 'id_image' => ImageFixtures::fakeJpeg(400, 300, 'id.jpg'), 'selfie' => ImageFixtures::fakeJpeg(300, 300, 'selfie.jpg'),
+        'id_consent_version' => (string) config('bayanihan.legal.id_consent_version'),
     ])->assertCreated();
 });
 
@@ -220,6 +221,7 @@ it('counts an approval as current until a reset revokes it, whatever the audit l
     ]);
     $submit = fn () => W::multipart($this->user, '/api/v1/me/verification', [
         'id_type' => 'philsys', 'id_image' => ImageFixtures::fakeJpeg(400, 300, 'id.jpg'), 'selfie' => ImageFixtures::fakeJpeg(300, 300, 'selfie.jpg'),
+        'id_consent_version' => (string) config('bayanihan.legal.id_consent_version'),
     ]);
 
     $submit()->assertStatus(409)->assertJsonPath('code', 'ALREADY_VERIFIED');

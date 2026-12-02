@@ -60,6 +60,7 @@ function reverifySubmit(User $user): TestResponse
         'id_type' => 'philsys',
         'id_image' => UploadedFile::fake()->image('id.jpg', 1200, 800),
         'selfie' => UploadedFile::fake()->image('selfie.jpg', 800, 800),
+        'id_consent_version' => (string) config('bayanihan.legal.id_consent_version'),
     ], ['Accept' => 'application/json']);
 }
 

@@ -18,6 +18,7 @@ function submitId(User $user)
         'id_type' => 'philsys',
         'id_image' => UploadedFile::fake()->image('id.jpg'),
         'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+        'id_consent_version' => (string) config('bayanihan.legal.id_consent_version'),
     ], ['Accept' => 'application/json']);
 }
 

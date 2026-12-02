@@ -531,7 +531,7 @@ function auditWriteCalls(): array
         'api.v1.me.notifications.read' => fn (array $w) => ['ben', W::readNotifications($w['ben'])],
         'api.v1.me.photo.store' => fn (array $w) => ['ben', W::multipart($w['ben'], '/api/v1/me/photo', ['photo' => W::photos(1)[0]])],
         'api.v1.me.skills.update' => fn (array $w) => ['ben', test()->withToken(AuthFixtures::token($w['ben']))->putJson('/api/v1/me/skills', ['categories' => [T::category()->key]])],
-        'api.v1.me.verification.store' => fn (array $w) => ['carlo', W::multipart($w['carlo'], '/api/v1/me/verification', ['id_type' => 'philsys', 'id_image' => W::photos(1)[0], 'selfie' => W::photos(1)[0]])],
+        'api.v1.me.verification.store' => fn (array $w) => ['carlo', W::multipart($w['carlo'], '/api/v1/me/verification', ['id_type' => 'philsys', 'id_image' => W::photos(1)[0], 'selfie' => W::photos(1)[0], 'id_consent_version' => (string) config('bayanihan.legal.id_consent_version')])],
         'api.v1.reports.store' => fn (array $w) => ['carlo', R::report($w['carlo'], 'user', $w['ana']->ulid, 'scam', 'Humingi ng bayad sa labas ng app.')],
         'api.v1.tasks.store' => fn (array $w) => ['ana', T::post($w['ana'], T::payload())],
         'api.v1.tasks.photos.store' => fn (array $w) => ['ana', W::multipart($w['ana'], '/api/v1/tasks/'.$open($w)->ulid.'/photos', ['photo' => W::photos(1)[0]])],
