@@ -54,7 +54,29 @@ endpoints:
         content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
         headers: []
         description: ''
-    responseFields: []
+    responseFields:
+      data.post_blocked_reason:
+        custom: []
+        name: data.post_blocked_reason
+        description: 'Why posting a task would be refused, in the order the checks run: suspended, closed, consent_required, tier_too_low, dormant_review, reverify_required; null when can_post is true.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.consent:
+        custom: []
+        name: data.consent
+        description: 'Whether consent is required (true until the current terms_version and privacy_version are accepted with POST /me/consents) and accepted_at, when they were (null while required).'
+        required: false
+        example: null
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
     auth:
       - headers
       - Authorization

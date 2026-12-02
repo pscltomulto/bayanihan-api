@@ -26,6 +26,6 @@ Context: the PWA's sign-up screens (app run I4, gaps P4 and P5) need the baranga
 
 ## Notes
 
-- `MeResource.can_post` does not look at consent; a user who still has to accept gets `CONSENT_REQUIRED` on `POST /tasks`. The app should handle `consent.required` before any write screen.
+- `MeResource.can_post` is false with `post_blocked_reason` `consent_required` while consent is required, after `suspended` and `closed` and before `tier_too_low` (the order the gates run). `TaskService::create` refuses the same case with `CONSENT_REQUIRED` should the version change between the gate and the post (fix round 1).
 - The app's consent copy says the images are "deleted after the review"; they are deleted `timers.id_image_purge_days` (90) days after it. Wording item for the lawyer.
 - Both privacy checklist rows for the new resources are in decision 0010 (its sweep test requires every API resource to be named there).

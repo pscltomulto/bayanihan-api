@@ -23,6 +23,7 @@ use App\Exceptions\Domain\AccountSuspended;
 use App\Exceptions\Domain\CancelNeedsAgreement;
 use App\Exceptions\Domain\CancelRequestCooldown;
 use App\Exceptions\Domain\CancelRequestPending;
+use App\Exceptions\Domain\ConsentRequired;
 use App\Exceptions\Domain\ContentBlocked;
 use App\Exceptions\Domain\IdempotencyConflict;
 use App\Exceptions\Domain\InvalidTransition;
@@ -1063,6 +1064,7 @@ class TaskService
             null => null,
             'suspended' => throw new AccountSuspended,
             'closed' => throw new AccountClosed,
+            'consent_required' => throw new ConsentRequired,
             'tier_too_low' => throw new TierTooLow('Complete your profile before posting a task.'),
             default => throw new AccountReviewPending($reason),
         };

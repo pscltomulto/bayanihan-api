@@ -381,6 +381,7 @@ it('documents the consent block and CONSENT_REQUIRED, with keys that exist', fun
     $spec = docsFile('openapi.yaml');
 
     expect($spec)->toContain('CONSENT_REQUIRED')
+        ->toContain('consent_required')
         ->toContain('accepted_at')
         ->toContain('poblacion-1')
         ->toContain('errands_delivery')

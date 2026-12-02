@@ -4565,7 +4565,7 @@ paths:
                       post_blocked_reason:
                         type: string
                         example: null
-                        nullable: true
+                        description: 'Why posting a task would be refused, in the order the checks run: suspended, closed, consent_required, tier_too_low, dormant_review, reverify_required; null when can_post is true.'
                       verification:
                         type: object
                         properties:
@@ -4605,6 +4605,7 @@ paths:
                           accepted_at:
                             type: string
                             example: '2026-10-23T05:13:00Z'
+                        description: 'Whether consent is required (true until the current terms_version and privacy_version are accepted with POST /me/consents) and accepted_at, when they were (null while required).'
                       created_at:
                         type: string
                         example: '2026-10-23T05:12:00Z'

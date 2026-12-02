@@ -31,6 +31,9 @@ class MeController extends Controller
      *
      * @authenticated
      *
+     * @responseField data.post_blocked_reason string Why posting a task would be refused, in the order the checks run: suspended, closed, consent_required, tier_too_low, dormant_review, reverify_required; null when can_post is true.
+     * @responseField data.consent object Whether consent is required (true until the current terms_version and privacy_version are accepted with POST /me/consents) and accepted_at, when they were (null while required).
+     *
      * @response 200 {"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion-1", "name": "Poblacion 1"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": {"status": "pending"}, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "consent": {"required": false, "terms_version": "2026-12-01", "privacy_version": "2026-12-01", "accepted_at": "2026-10-23T05:13:00Z"}, "created_at": "2026-10-23T05:12:00Z"}}
      * @response 401 {"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}

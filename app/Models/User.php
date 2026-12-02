@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Language;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
+use App\Services\ConsentService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -112,17 +113,19 @@ class User extends Authenticatable
     }
 
     /**
-     * Why TaskService::create would refuse a new post from this account, or
-     * null. The order is the gate's precedence (decision 0010, O8); a tier-1
-     * stamp has no ID to re-check, so it does not block.
+     * Why a new post from this account would be refused, or null. The order is
+     * the gates' precedence: EnsureUserIsActive, EnsureConsentCurrent (decision
+     * 0012), then TaskService::create (decision 0010, O8); a tier-1 stamp has
+     * no ID to re-check, so it does not block.
      *
-     * @return 'suspended'|'closed'|'tier_too_low'|'dormant_review'|'reverify_required'|null
+     * @return 'suspended'|'closed'|'consent_required'|'tier_too_low'|'dormant_review'|'reverify_required'|null
      */
     public function postBlockedReason(): ?string
     {
         return match (true) {
             $this->status === UserStatus::Suspended => 'suspended',
             $this->status !== UserStatus::Active => 'closed',
+            app(ConsentService::class)->needsTerms($this) => 'consent_required',
             $this->tier === Tier::PhoneVerified => 'tier_too_low',
             $this->dormant_review_required_at !== null => 'dormant_review',
             $this->reverify_required_at !== null && $this->tier === Tier::IdVerified => 'reverify_required',

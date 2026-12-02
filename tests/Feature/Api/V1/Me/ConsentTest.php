@@ -174,3 +174,28 @@ it('answers 429 with Retry-After once profile-writes is used up', function () {
 it('puts the route behind throttle:profile-writes', function () {
     expect(app('router')->getRoutes()->getByName('api.v1.me.consents.store')->gatherMiddleware())->toContain('throttle:profile-writes');
 });
+
+it('blocks posting with consent_required before the tier reason, and suspension still wins', function (string $state, string $reason) {
+    $user = match ($state) {
+        'tier 1' => User::factory()->tier1()->withoutConsent()->create(),
+        'tier 0' => User::factory()->withoutConsent()->create(),
+        'suspended' => User::factory()->tier1()->withoutConsent()->create(['status' => UserStatus::Suspended]),
+    };
+
+    $me = $this->withToken(AuthFixtures::token($user))->getJson('/api/v1/me')->assertOk();
+
+    expect($me->json('data.can_post'))->toBeFalse()
+        ->and($me->json('data.post_blocked_reason'))->toBe($reason);
+})->with([
+    'tier 1' => ['tier 1', 'consent_required'],
+    'tier 0' => ['tier 0', 'consent_required'],
+    'suspended' => ['suspended', 'suspended'],
+]);
+
+it('lets a tier 1 user post once the terms are accepted', function () {
+    $user = User::factory()->tier1()->withoutConsent()->create();
+
+    postConsents($user, acceptBody())->assertOk()
+        ->assertJsonPath('data.can_post', true)
+        ->assertJsonPath('data.post_blocked_reason', null);
+});

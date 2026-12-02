@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\Domain\ConsentRequired;
 use App\Models\Category;
 use App\Models\Task;
 use App\Services\TaskService;
@@ -32,4 +33,12 @@ it('refuses a category deactivated after validation with a 422 on category', fun
     }
 
     expect(Task::query()->count())->toBe(0);
+});
+
+it('refuses a poster whose consent lapsed after the gate with CONSENT_REQUIRED and stores nothing', function () {
+    $poster = T::poster(1000);
+    config()->set('bayanihan.legal.terms_version', '2027-05-01');
+
+    expect(fn () => app(TaskService::class)->create($poster, T::payload(), 'consent-lapsed-0001'))->toThrow(ConsentRequired::class)
+        ->and(Task::query()->count())->toBe(0);
 });
