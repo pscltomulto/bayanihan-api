@@ -6,6 +6,7 @@ use App\Enums\VerificationStatus;
 use App\Models\Consent;
 use App\Models\User;
 use App\Models\Verification;
+use App\Services\ConsentService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AuthFixtures;
@@ -109,4 +110,21 @@ it('records a new consent row for a resubmission after a rejection', function ()
 
     expect($rows)->toHaveCount(2)
         ->and($rows->pluck('verification_id')->sort()->values()->all())->toBe($checks);
+});
+
+it('keeps no check, no consent and no files when recording the consent fails inside the submit', function () {
+    $user = User::factory()->tier1()->create();
+    app()->instance(ConsentService::class, new class extends ConsentService
+    {
+        public function recordIdConsent(User $user, Verification $verification, string $version, ?string $ip, ?string $userAgent): Consent
+        {
+            throw new RuntimeException('consent insert failed');
+        }
+    });
+
+    submitWithConsent($user)->assertStatus(500);
+
+    expect(Verification::query()->count())->toBe(0)
+        ->and(idConsentRows($user))->toHaveCount(0)
+        ->and(Storage::disk('private')->allFiles())->toBe([]);
 });
