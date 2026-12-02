@@ -6,20 +6,25 @@ use App\Enums\Language;
 use App\Enums\Tier;
 use App\Enums\UserStatus;
 use App\Models\Barangay;
+use App\Models\Consent;
 use App\Models\User;
 use App\Models\UserStats;
 use App\Services\WalletService;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
  * Creates a tier 0 Dumaguete user together with its zero wallet and user_stats row,
- * the same way sign-up will.
+ * the same way sign-up will, who has accepted the current Terms and Privacy
+ * notice (withoutConsent() for one who has not).
  *
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
+    private bool $consented = true;
+
     public const FIRST_NAMES = [
         'Juan', 'Maria', 'Jose', 'Ana', 'Mark', 'Kristine', 'John Paul', 'Mary Grace', 'Rodel', 'Jessa',
         'Arnel', 'Liezl', 'Rommel', 'Jocelyn', 'Ramil', 'Marites', 'Jun', 'Rhea', 'Noel', 'Cherry',
@@ -64,6 +69,56 @@ class UserFactory extends Factory
             $stats->user_id = $user->id;
             $stats->save();
         });
+    }
+
+    /**
+     * A user who has not accepted the current Terms and Privacy notice.
+     */
+    public function withoutConsent(): static
+    {
+        $factory = $this->newInstance();
+        $factory->consented = false;
+
+        return $factory;
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    protected function newInstance(array $arguments = []): static
+    {
+        $factory = parent::newInstance($arguments);
+        $factory->consented = $this->consented;
+
+        return $factory;
+    }
+
+    /**
+     * The consent rows are added here rather than in configure(), whose
+     * callbacks withoutWalletAndStats() drops and withoutConsent() cannot reach.
+     *
+     * @param  Collection<int, Model>  $instances
+     */
+    protected function callAfterCreating(Collection $instances, ?Model $parent = null): void
+    {
+        parent::callAfterCreating($instances, $parent);
+
+        if (! $this->consented) {
+            return;
+        }
+
+        $rows = [];
+
+        foreach ($instances as $user) {
+            foreach (['terms' => 'bayanihan.legal.terms_version', 'privacy' => 'bayanihan.legal.privacy_version'] as $kind => $version) {
+                $rows[] = [
+                    'user_id' => $user->getKey(), 'kind' => $kind, 'version' => (string) config($version),
+                    'verification_id' => null, 'ip' => '127.0.0.1', 'user_agent' => 'factory', 'accepted_at' => now(),
+                ];
+            }
+        }
+
+        Consent::query()->insert($rows);
     }
 
     /**

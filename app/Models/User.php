@@ -205,6 +205,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<Consent, $this>
+     */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(Consent::class);
+    }
+
+    /**
      * @return HasMany<Verification, $this>
      */
     public function verifications(): HasMany

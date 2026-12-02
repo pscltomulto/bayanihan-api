@@ -144,6 +144,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Legal text versions
+    |--------------------------------------------------------------------------
+    |
+    | The current Terms of Service, Privacy notice and ID/selfie consent
+    | versions (decision 0012, Q5). The app shows the text and sends the
+    | version back; only these are accepted. Bump one in the same release as
+    | the new text in the app, never on its own.
+    |
+    */
+
+    'legal' => [
+        'terms_version' => '2026-12-01',
+        'privacy_version' => '2026-12-01',
+        'id_consent_version' => '2026-12-01',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Ops
     |--------------------------------------------------------------------------
     |
