@@ -88,6 +88,43 @@ class ConsentService
         return $this->insert($user, ConsentKind::IdImages, self::current(ConsentKind::IdImages, $version), $verification->id, $ip, $userAgent);
     }
 
+    /**
+     * The user's latest Terms and Privacy acceptance, for the console, or null
+     * while either was never accepted. Never the address or user agent.
+     *
+     * @return array{terms_version: string, privacy_version: string, accepted_at: CarbonImmutable, current: bool}|null
+     */
+    public function latestTermsRecord(User $user): ?array
+    {
+        $latest = [];
+
+        foreach ([ConsentKind::Terms, ConsentKind::Privacy] as $kind) {
+            $row = $user->consents()->where('kind', $kind->value)->orderByDesc('accepted_at')->orderByDesc('id')->first();
+
+            if ($row === null) {
+                return null;
+            }
+
+            $latest[$kind->value] = $row;
+        }
+
+        return [
+            'terms_version' => $latest['terms']->version,
+            'privacy_version' => $latest['privacy']->version,
+            'accepted_at' => max($latest['terms']->accepted_at, $latest['privacy']->accepted_at),
+            'current' => ! $this->needsTerms($user),
+        ];
+    }
+
+    public function idConsentFor(Verification $verification): ?Consent
+    {
+        return Consent::query()
+            ->where('verification_id', $verification->id)
+            ->where('kind', ConsentKind::IdImages->value)
+            ->orderByDesc('id')
+            ->first();
+    }
+
     public static function version(ConsentKind $kind): string
     {
         return (string) config(match ($kind) {

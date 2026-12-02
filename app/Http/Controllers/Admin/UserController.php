@@ -27,6 +27,7 @@ use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
 use App\Services\Admin\FraudService;
 use App\Services\Admin\UserAdminService;
+use App\Services\ConsentService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -86,7 +87,7 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $user, AdminGate $gate, AdminLogger $logger, FraudService $fraud): Response
+    public function show(Request $request, string $user, AdminGate $gate, AdminLogger $logger, FraudService $fraud, ConsentService $consents): Response
     {
         $staff = $this->staff($request);
         $model = $this->user($user)->load(['stats', 'barangay', 'wallet']);
@@ -99,6 +100,8 @@ class UserController extends Controller
             ? $fraud->openFlagFor($model, $fromFlag)
             : null;
 
+        $consent = $consents->latestTermsRecord($model);
+
         $props = [
             'user' => (new UserProfileResource($model, $flagged))->resolve($request),
             'posted_tasks' => $this->tasks(Task::withTrashed()->where('poster_id', $model->id)),
@@ -110,6 +113,7 @@ class UserController extends Controller
             'notes' => $ownAccount ? [] : $this->logs($model, $seesMoney, notes: true),
             'history' => $ownAccount ? [] : $this->logs($model, $seesMoney, notes: false),
             'own_account' => $ownAccount,
+            'consent' => $consent === null ? null : [...$consent, 'accepted_at' => $consent['accepted_at']->toIso8601ZuluString()],
             'fraud_flag' => $fraudFlag?->ulid,
             'can' => [
                 'warn' => $writable && $gate->allows($staff, AdminAbility::UsersWarn),

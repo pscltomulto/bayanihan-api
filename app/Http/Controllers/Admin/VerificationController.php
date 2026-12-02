@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\Verification;
 use App\Services\Admin\AdminGate;
 use App\Services\Admin\AdminLogger;
+use App\Services\ConsentService;
 use App\Services\VerificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,7 +50,7 @@ class VerificationController extends Controller
         ]);
     }
 
-    public function show(Request $request, User $user, AdminGate $gate, AdminLogger $logger): Response
+    public function show(Request $request, User $user, AdminGate $gate, AdminLogger $logger, ConsentService $consents): Response
     {
         /** @var AdminUser $staff */
         $staff = $request->user('admin');
@@ -69,6 +70,8 @@ class VerificationController extends Controller
             });
         }
 
+        $idConsent = $consents->idConsentFor($latest);
+
         return Inertia::render('Admin/Verifications/Show', [
             'user' => [
                 'ulid' => $user->ulid,
@@ -87,6 +90,7 @@ class VerificationController extends Controller
                 'reviewed_at' => $attempt->reviewed_at?->toIso8601ZuluString(),
             ])->values()->all(),
             'own_account' => $ownAccount,
+            'id_consent' => $idConsent === null ? null : ['version' => $idConsent->version, 'given_at' => $idConsent->accepted_at->toIso8601ZuluString()],
             'stored_identity' => $showStored ? [
                 'legal_name' => $user->legal_name,
                 'birth_date' => $user->birth_date?->format('Y-m-d'),

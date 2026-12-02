@@ -20,6 +20,7 @@ const props = defineProps({
     notes: { type: Array, required: true },
     history: { type: Array, required: true },
     own_account: { type: Boolean, required: true },
+    consent: { type: Object, default: null },
     fraud_flag: { type: String, default: null },
     can: { type: Object, required: true },
 });
@@ -110,6 +111,12 @@ function changes(entry) {
                         <dd class="tabular-nums">{{ user.flagged_messages }}</dd>
                         <dt class="text-muted">Last active</dt>
                         <dd><ManilaTime :value="user.last_active_at" /></dd>
+                        <dt class="text-muted">Terms and privacy</dt>
+                        <dd v-if="consent">
+                            Terms v{{ consent.terms_version }} and Privacy v{{ consent.privacy_version }} accepted <ManilaTime :value="consent.accepted_at" />
+                            <span v-if="!consent.current" class="block text-xs text-muted">Older versions; asked again at the next sign-in.</span>
+                        </dd>
+                        <dd v-else>Not accepted</dd>
                     </dl>
                     <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                         <div v-for="(label, key) in counterLabels" :key="key" class="rounded-md bg-canvas px-3 py-2">

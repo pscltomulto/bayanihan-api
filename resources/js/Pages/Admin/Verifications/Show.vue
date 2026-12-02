@@ -13,6 +13,7 @@ const props = defineProps({
     verification: { type: Object, required: true },
     attempts: { type: Array, required: true },
     own_account: { type: Boolean, required: true },
+    id_consent: { type: Object, default: null },
     reject_reasons: { type: Array, required: true },
     stored_identity: { type: Object, default: null },
     dormant: { type: Object, default: null },
@@ -65,6 +66,9 @@ const statusTone = { pending: 'amber', approved: 'green', rejected: 'red' };
                 <dd><ManilaTime :value="user.joined_at" date-only /></dd>
                 <dt class="text-muted">Submitted</dt>
                 <dd><ManilaTime :value="verification.submitted_at" /></dd>
+                <dt class="text-muted">ID consent</dt>
+                <dd v-if="id_consent">v{{ id_consent.version }} given <ManilaTime :value="id_consent.given_at" /></dd>
+                <dd v-else>Not recorded</dd>
                 <dt class="text-muted">Earlier tries</dt>
                 <dd>
                     <span v-if="attempts.length === 0">None</span>
