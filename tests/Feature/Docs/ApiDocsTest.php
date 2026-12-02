@@ -366,3 +366,24 @@ it('serves the OpenAPI file and the collection to a moderator', function () {
     AF::get($staff, '/docs.openapi')->assertOk();
     AF::get(null, '/docs.postman')->assertOk();
 });
+
+// --- run I1b: reference lists and consent ----------------------------------------------------
+
+it('documents the reference lists, the consent endpoint and the ID consent field', function () {
+    $paths = docsOpenApi()['paths'];
+
+    expect($paths)->toHaveKeys(['/api/v1/barangays', '/api/v1/categories', '/api/v1/me/consents'])
+        ->and(json_encode($paths['/api/v1/me/consents']['post']['requestBody']))->toContain('terms_version')->toContain('privacy_version')
+        ->and(json_encode($paths['/api/v1/me/verification']['post']['requestBody']))->toContain('id_consent_version');
+});
+
+it('documents the consent block and CONSENT_REQUIRED, with keys that exist', function () {
+    $spec = docsFile('openapi.yaml');
+
+    expect($spec)->toContain('CONSENT_REQUIRED')
+        ->toContain('accepted_at')
+        ->toContain('poblacion-1')
+        ->toContain('errands_delivery')
+        ->not->toMatch('/(key|example): poblacion$/m')
+        ->not->toMatch('/(key: |- )errands$/m');
+});

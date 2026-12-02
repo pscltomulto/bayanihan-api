@@ -4466,8 +4466,8 @@ paths:
                     bio: 'Laundry and house cleaning, Poblacion area.'
                     language: fil
                     barangay:
-                      key: poblacion
-                      name: Poblacion
+                      key: poblacion-1
+                      name: 'Poblacion 1'
                     tier: 1
                     status: active
                     suspended_reason: null
@@ -4521,10 +4521,10 @@ paths:
                         properties:
                           key:
                             type: string
-                            example: poblacion
+                            example: poblacion-1
                           name:
                             type: string
-                            example: Poblacion
+                            example: 'Poblacion 1'
                       tier:
                         type: integer
                         example: 1
@@ -4675,8 +4675,8 @@ paths:
                     bio: 'Laundry and house cleaning, Poblacion area.'
                     language: fil
                     barangay:
-                      key: poblacion
-                      name: Poblacion
+                      key: poblacion-1
+                      name: 'Poblacion 1'
                     tier: 1
                     status: active
                     suspended_reason: null
@@ -4729,10 +4729,10 @@ paths:
                         properties:
                           key:
                             type: string
-                            example: poblacion
+                            example: poblacion-1
                           name:
                             type: string
-                            example: Poblacion
+                            example: 'Poblacion 1'
                       tier:
                         type: integer
                         example: 1
@@ -4912,7 +4912,7 @@ paths:
                 barangay:
                   type: string
                   description: 'The key of an active barangay.'
-                  example: poblacion
+                  example: poblacion-1
                   nullable: true
   /api/v1/me/consents:
     post:
@@ -6096,8 +6096,8 @@ paths:
                     bio: 'Laundry and house cleaning, Poblacion area.'
                     language: fil
                     barangay:
-                      key: poblacion
-                      name: Poblacion
+                      key: poblacion-1
+                      name: 'Poblacion 1'
                     tier: 1
                     status: active
                     suspended_reason: null
@@ -6150,10 +6150,10 @@ paths:
                         properties:
                           key:
                             type: string
-                            example: poblacion
+                            example: poblacion-1
                           name:
                             type: string
-                            example: Poblacion
+                            example: 'Poblacion 1'
                       tier:
                         type: integer
                         example: 1
@@ -6317,8 +6317,8 @@ paths:
                       key: laundry
                       label: Paglalaba
                     -
-                      key: errands
-                      label: Utos
+                      key: errands_delivery
+                      label: 'Utos at padala'
                 properties:
                   data:
                     type: array
@@ -6327,8 +6327,8 @@ paths:
                         key: laundry
                         label: Paglalaba
                       -
-                        key: errands
-                        label: Utos
+                        key: errands_delivery
+                        label: 'Utos at padala'
                     items:
                       type: object
                       properties:
@@ -6424,7 +6424,7 @@ paths:
                   description: 'Category keys, at most 5, no duplicates.'
                   example:
                     - laundry
-                    - errands
+                    - errands_delivery
                   items:
                     type: string
               required:
@@ -9815,8 +9815,8 @@ paths:
                     photo_url: 'http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg'
                     bio: 'Laundry and house cleaning, Poblacion area.'
                     barangay:
-                      key: poblacion
-                      name: Poblacion
+                      key: poblacion-1
+                      name: 'Poblacion 1'
                     verified: true
                     rating_avg: '4.8'
                     rating_count: 12
@@ -9844,10 +9844,10 @@ paths:
                         properties:
                           key:
                             type: string
-                            example: poblacion
+                            example: poblacion-1
                           name:
                             type: string
-                            example: Poblacion
+                            example: 'Poblacion 1'
                       verified:
                         type: boolean
                         example: true

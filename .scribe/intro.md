@@ -13,6 +13,9 @@
 
     The web app (on an origin in <code>FRONTEND_URLS</code>) gets no token: it signs in on a session cookie. It calls <code>GET /api/v1/auth/csrf</code> first, keeps the <code>csrf_token</code> in memory and sends it as <code>X-CSRF-TOKEN</code> on every POST, PUT, PATCH and DELETE, with <code>credentials: 'include'</code>. The code check answers <code>{is_new, csrf_token, user}</code> and starts the session; use the new <code>csrf_token</code> from then on. A missing or wrong token is a 419 <code>PAGE_EXPIRED</code>. Before sign-in the session lasts 120 minutes; signed in, it ends after 30 days without a request. A 401 on a session means it has ended: call <code>GET /api/v1/auth/csrf</code> again before signing in. The web app is the only browser client; it can't register push devices yet (403 <code>WEB_PUSH_NOT_AVAILABLE</code>). Real-time sockets must come from a web app origin.
 
+    <h3>Terms and Privacy consent</h3>
+    <code>user.consent</code> (in the sign-in answer and on <code>GET /api/v1/me</code>) gives the current Terms of Service and Privacy notice versions and whether the user still has to accept them. Show the "Before you start" screen whenever <code>consent.required</code> is true, not only for a new account, and record the acceptance with <code>POST /api/v1/me/consents</code> and the versions shown. Until then every write answers 403 <code>CONSENT_REQUIRED</code>; reads, sign-out and the consent call stay open. Declining records nothing: sign out. <code>POST /api/v1/me/verification</code> also needs the ID and selfie consent version in <code>id_consent_version</code>. A 422 on a version means the text changed: reload it.
+
     <h3>Headers</h3>
     Send <code>Accept: application/json</code> on every request, and <code>Content-Type: application/json</code> with a JSON body (multipart for photo uploads).
 
@@ -23,7 +26,7 @@
     Posting a task, cash-ins and cash-outs need an <code>Idempotency-Key</code> header (8 to 64 letters, digits, dashes or underscores). Retrying with the same key and the same body returns the first result instead of acting twice; the same key with a different body is a 409 <code>IDEMPOTENCY_CONFLICT</code>.
 
     <h3>Paging</h3>
-    Lists use cursor pagination: follow <code>links.next</code> (or send <code>cursor</code> from <code>meta.next_cursor</code>) until it is null.
+    Lists use cursor pagination: follow <code>links.next</code> (or send <code>cursor</code> from <code>meta.next_cursor</code>) until it is null. The two reference lists (<code>GET /api/v1/barangays</code>, <code>GET /api/v1/categories</code>) are the exception: the whole active list in one answer, with an <code>ETag</code> to send back in <code>If-None-Match</code> for a 304.
 
     <h3>Route keys</h3>
     Users, tasks, applications, disputes, cash-ins and cash-outs are addressed by their 26-character ulid, never a numeric id.

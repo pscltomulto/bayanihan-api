@@ -121,8 +121,10 @@ Eleven features make up V1; anything not listed here waits for V2.
 
 - Sign up and log in with phone number + 6-digit SMS OTP. Rate limit: 3 OTPs per number per hour.
 - The PWA signs in on a cookie session, never a stored token: it first fetches a CSRF token (`GET /api/v1/auth/csrf`, kept in memory) and sends it as `X-CSRF-TOKEN` on every write; the code check then starts the session and returns a new CSRF token. The session ends after 30 days without a request, on sign-out, and on "sign out everywhere" from any device. Other callers (API docs, tests, a future native wrapper) keep getting a token.
+- Consent: before the first write, "Before you start" shows the Terms of Service and Privacy notice; "I agree" records both versions with the time, address and user agent (`POST /api/v1/me/consents`), "Not now" records nothing and signs out (the phone-only account stays and is asked again at the next sign-in). The app shows it whenever `user.consent.required` is true, also after a new version. Until the current versions are accepted every write answers 403 `CONSENT_REQUIRED`; reads, sign-out and the consent call stay open. The current versions live in code config and change only with a new text in the same release (decision 0012).
 - Profile: full name, photo, barangay, bio, skills (categories the user does).
-- ID verification: upload a government ID photo and a live selfie; admin approves or rejects with a reason.
+- ID verification: upload a government ID photo and a live selfie; admin approves or rejects with a reason. The separate ID and selfie consent is sent with each check (`id_consent_version`) and stored with it; staff see the version and time on the ID review, and the Terms and Privacy acceptance on the user page.
+- Reference lists: `GET /api/v1/barangays` and `GET /api/v1/categories` give the signed-in app the active barangays `{key, name}` and categories `{key, label, icon}` (label in the user's language), each the whole list with an ETag; every key is accepted by the profile, skills, post and feed filters.
 - Profile page shows rating, tasks completed as worker, tasks posted, and a "Verified" badge.
 
 ### 5.2 Post a task
@@ -303,7 +305,7 @@ Everything is stored in MySQL 8: 32 tables in eight groups. `ledger_entries` is 
 
 | Group | Tables |
 | --- | --- |
-| Users | `users`, `user_skills`, `user_category_stats`, `devices`, `otp_codes`, `payout_accounts`, `verifications` |
+| Users | `users`, `user_skills`, `user_category_stats`, `devices`, `otp_codes`, `payout_accounts`, `verifications`, `consents` |
 | Money | `wallets`, `ledger_entries`, `cash_ins`, `cash_outs`, `payment_webhooks` |
 | Reference | `categories`, `barangays`, `settings`, `moderation_words` |
 | Tasks | `tasks`, `task_locations`, `task_photos`, `task_released_workers` |
@@ -385,7 +387,7 @@ The wallet design must be cleared with a Philippine fintech lawyer and the payme
 - [ ] Fallback design if needed: points are non-cashable credits, and workers are paid directly by the provider at task completion
 - [ ] Anti-money-laundering duties: KYC level required, transaction limits, record keeping
 - [ ] Business registration (DTI or SEC), BIR registration and receipts for platform fees
-- [ ] Data Privacy Act: privacy notice, consent for ID and selfie, retention period, NPC registration if required
+- [ ] Data Privacy Act: privacy notice, consent for ID and selfie, retention period, NPC registration if required. Recording the acceptances is built (decision 0012); the texts, the retention period for the stored address and user agent, and the registration are still open
 - [ ] Terms of Service: workers are independent, not employees; Bayanihan is not liable for the work itself
 - [ ] Payment provider onboarding (business verification) — start now, it can take weeks
 

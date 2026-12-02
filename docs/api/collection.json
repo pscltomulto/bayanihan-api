@@ -1736,7 +1736,7 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": {\"status\": \"pending\"}, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion-1\", \"name\": \"Poblacion 1\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": {\"status\": \"pending\"}, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
                         },
                         {
@@ -2045,7 +2045,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\"display_name\":\"Maria Santos\",\"bio\":\"Laundry and house cleaning, Poblacion area.\",\"language\":\"fil\",\"barangay\":\"poblacion\"}"
+                            "raw": "{\"display_name\":\"Maria Santos\",\"bio\":\"Laundry and house cleaning, Poblacion area.\",\"language\":\"fil\",\"barangay\":\"poblacion-1\"}"
                         },
                         "description": "Changes only the fields sent. When display_name, photo, barangay and bio\nare all set, a tier 0 user becomes tier 1. A field that is already set\ncan't be blanked. Suspended users get 403."
                     },
@@ -2053,7 +2053,7 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion-1\", \"name\": \"Poblacion 1\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
                         },
                         {
@@ -2112,7 +2112,7 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion-1\", \"name\": \"Poblacion 1\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
                         },
                         {
@@ -2151,7 +2151,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\"categories\":[\"laundry\",\"errands\"]}"
+                            "raw": "{\"categories\":[\"laundry\",\"errands_delivery\"]}"
                         },
                         "description": "Replaces the skills with up to 5 active category keys; an empty list\nclears them. Labels follow the user's language. Suspended users get 403."
                     },
@@ -2159,7 +2159,7 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}, {\"key\": \"errands\", \"label\": \"Utos\"}]}",
+                            "body": "{\"data\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}, {\"key\": \"errands_delivery\", \"label\": \"Utos at padala\"}]}",
                             "name": ""
                         },
                         {
@@ -3346,7 +3346,7 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"verified\": true, \"rating_avg\": \"4.8\", \"rating_count\": 12, \"tasks_done\": 15, \"tasks_posted\": 3, \"member_since\": \"2026-10-23T05:12:00Z\"}}",
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"barangay\": {\"key\": \"poblacion-1\", \"name\": \"Poblacion 1\"}, \"verified\": true, \"rating_avg\": \"4.8\", \"rating_count\": 12, \"tasks_done\": 15, \"tasks_posted\": 3, \"member_since\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
                         },
                         {

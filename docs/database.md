@@ -2,7 +2,7 @@
 
 Exported from the Bayanihan spec doc on Oct 23, 2026. The doc is the source of truth; re-export this file when it changes.
 
-MySQL 8 schema for the Bayanihan Laravel API and admin: 34 app tables (plus `user_stats`, decision 0001 #4) and Laravel's own, with every money movement recorded in `ledger_entries` inside a database transaction.
+MySQL 8 schema for the Bayanihan Laravel API and admin: 35 app tables (plus `user_stats`, decision 0001 #4) and Laravel's own, with every money movement recorded in `ledger_entries` inside a database transaction.
 
 ## Conventions
 
@@ -15,6 +15,7 @@ These apply to every table below.
 - **Enums:** `VARCHAR(32)` backed by PHP enum classes, not MySQL `ENUM`, so adding a value needs no migration.
 - **Location:** `POINT SRID 4326 NOT NULL` with a `SPATIAL INDEX`. Distances use `ST_Distance_Sphere()`. Public queries only touch `tasks.approx_location`; the exact pin is in `task_locations`.
 - **Money writes:** one `DB::transaction()` per business event, with `SELECT … FOR UPDATE` on the wallets involved. Ledger rows are insert-only. Payments lock order (decision 0009): users row → `payment_webhooks` row → `cash_ins` / `cash_outs` row → `payout_accounts` rows (ascending id) → `fraud_flags` → wallets (only inside `WalletService`, ascending `user_id`).
+- **Consent:** `consents` is insert-only like the ledger: every acceptance is a new row, never updated or deleted, written only by `ConsentService` (decision 0012).
 - **Deletes:** soft deletes (`deleted_at`) on `users`, `tasks` and `payout_accounts`; nothing in the ledger is ever deleted. ID images are purged 90 days after review.
 - **Files:** columns hold object-storage paths (S3-compatible). ID and selfie images are served only through short-lived signed URLs.
 - **Null column** in the tables below: Yes = nullable.
@@ -132,6 +133,23 @@ Only needed if the API sends its own SMS codes instead of using Firebase Auth fo
 Indexes: (`status`, `created_at`) for the admin queue; `user_id`.
 
 `PurgeIdImages` (daily 03:00 Manila) deletes both files of approved and rejected rows whose `reviewed_at` is `timers.id_image_purge_days` or more ago, then sets both paths to null and `images_purged_at` in one update guarded by `images_purged_at IS NULL`. Pending rows are never purged; a failed file delete leaves the row for the next day. The console answers 410 "Image deleted." for a purged image.
+
+### `consents`
+
+Insert-only record of what a user accepted (decision 0012). A declined screen writes nothing.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED PK | | |
+| `user_id` | FK → users | | |
+| `kind` | VARCHAR(32) | | `terms`, `privacy`, `id_images` (`ConsentKind`) |
+| `version` | VARCHAR(32) | | The text version shown, e.g. `2026-12-01`; the current ones are `config('bayanihan.legal')` |
+| `verification_id` | FK → verifications | Yes | Set for `id_images`: the check the consent was given with |
+| `ip` | VARCHAR(45) | Yes | Evidence only; never in the API or on the console |
+| `user_agent` | VARCHAR(255) | Yes | Cut to 255 characters; evidence only |
+| `accepted_at` | TIMESTAMP | | UTC |
+
+Indexes: (`user_id`, `kind`, `accepted_at`). No `created_at` / `updated_at`. `POST /me/consents` adds the missing current `terms` and `privacy` rows under a lock on the user row (a repeat adds none); `POST /me/verification` adds one `id_images` row in the same transaction as the check. Rows are kept for the life of the account; the retention period for `ip` and `user_agent` is a legal question (no purge job yet).
 
 ## Money
 
