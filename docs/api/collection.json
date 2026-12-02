@@ -908,7 +908,7 @@
                             "mode": "raw",
                             "raw": "{\"phone\":\"09XXXXXXXXX\",\"code\":\"482913\",\"device_name\":\"Redmi Note 12\"}"
                         },
-                        "description": "Checks the latest code for the phone and returns an app token with the\nsigned-in user's profile. A new phone creates the account at tier 0.\nA wrong code counts as an attempt; the code locks after 5. Limits: 10\nattempts per phone and 30 per IP each hour. The token expires 90 days\nafter it was last used.\n\nFrom the web app (an allowed origin, with its session cookie and\nX-CSRF-TOKEN) no token is issued: the session is signed in and the answer\ncarries a new csrf_token instead.",
+                        "description": "Checks the latest code for the phone and returns an app token with the\nsigned-in user's profile. A new phone creates the account at tier 0.\nA wrong code counts as an attempt; the code locks after 5. Limits: 10\nattempts per phone and 30 per IP each hour. The token expires 90 days\nafter it was last used.\n\nFrom the web app (an allowed origin, with its session cookie and\nX-CSRF-TOKEN) no token is issued: the session is signed in and the answer\ncarries a new csrf_token instead.\n\nShow \"Before you start\" whenever `user.consent.required` is true (not only\nwhen `is_new` is): until `POST \/me\/consents` records the current Terms\nand Privacy versions every write answers 403 `CONSENT_REQUIRED`.",
                         "auth": {
                             "type": "noauth"
                         }
@@ -917,13 +917,13 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"token\": \"bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f\", \"is_new\": true, \"user\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": null, \"photo_url\": null, \"bio\": null, \"language\": \"fil\", \"barangay\": null, \"tier\": 0, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": false, \"missing\": [\"display_name\", \"photo\", \"barangay\", \"bio\"], \"skills\": [], \"reverify_required\": false, \"can_post\": false, \"post_blocked_reason\": \"tier_too_low\", \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"created_at\": \"2026-10-23T05:12:00Z\"}}}",
+                            "body": "{\"data\": {\"token\": \"bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f\", \"is_new\": true, \"user\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": null, \"photo_url\": null, \"bio\": null, \"language\": \"fil\", \"barangay\": null, \"tier\": 0, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": false, \"missing\": [\"display_name\", \"photo\", \"barangay\", \"bio\"], \"skills\": [], \"reverify_required\": false, \"can_post\": false, \"post_blocked_reason\": \"tier_too_low\", \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": true, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": null}, \"created_at\": \"2026-10-23T05:12:00Z\"}}}",
                             "name": ""
                         },
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"is_new\": false, \"csrf_token\": \"Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI\", \"user\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": null, \"photo_url\": null, \"bio\": null, \"language\": \"fil\", \"barangay\": null, \"tier\": 0, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": false, \"missing\": [\"display_name\", \"photo\", \"barangay\", \"bio\"], \"skills\": [], \"reverify_required\": false, \"can_post\": false, \"post_blocked_reason\": \"tier_too_low\", \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"created_at\": \"2026-10-23T05:12:00Z\"}}}",
+                            "body": "{\"data\": {\"is_new\": false, \"csrf_token\": \"Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI\", \"user\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": null, \"photo_url\": null, \"bio\": null, \"language\": \"fil\", \"barangay\": null, \"tier\": 0, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": false, \"missing\": [\"display_name\", \"photo\", \"barangay\", \"bio\"], \"skills\": [], \"reverify_required\": false, \"can_post\": false, \"post_blocked_reason\": \"tier_too_low\", \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": true, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": null}, \"created_at\": \"2026-10-23T05:12:00Z\"}}}",
                             "name": "Web app (session cookie)"
                         },
                         {
@@ -1730,19 +1730,78 @@
                             }
                         ],
                         "body": null,
-                        "description": "The signed-in user's profile, including the phone, tier, the fields still\nmissing for tier 1, skills and the latest ID check status. Suspended users\ncan read it and see the reason."
+                        "description": "The signed-in user's profile, including the phone, tier, the fields still\nmissing for tier 1, skills and the latest ID check status. Suspended users\ncan read it and see the reason. `consent` gives the current Terms and\nPrivacy versions and whether the user still has to accept them."
                     },
                     "response": [
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": {\"status\": \"pending\"}, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": {\"status\": \"pending\"}, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
                         },
                         {
                             "header": [],
                             "code": 401,
                             "body": "{\"message\": \"Unauthenticated.\", \"code\": \"UNAUTHENTICATED\", \"errors\": {}}",
+                            "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 429,
+                            "body": "{\"message\": \"Too many requests.\", \"code\": \"TOO_MANY_REQUESTS\", \"errors\": {\"retry_after\": 60}}",
+                            "name": ""
+                        }
+                    ]
+                },
+                {
+                    "name": "Accept the Terms and Privacy notice",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/me\/consents",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/me\/consents"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"terms_version\":\"2026-12-01\",\"privacy_version\":\"2026-12-01\"}"
+                        },
+                        "description": "Records that the user accepted the Terms of Service and Privacy notice\nversions shown by the app, with the time, address and user agent. Send\nthe versions from `consent` on `GET \/me`; any other version answers 422\n(reload the text). Repeating it changes nothing. Until it is done every\nwrite answers 403 `CONSENT_REQUIRED`. Declining records nothing: sign\nout instead. Suspended users can accept."
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": null, \"photo_url\": null, \"bio\": null, \"language\": \"fil\", \"barangay\": null, \"tier\": 0, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": false, \"missing\": [\"display_name\", \"photo\", \"barangay\", \"bio\"], \"skills\": [], \"reverify_required\": false, \"can_post\": false, \"post_blocked_reason\": \"tier_too_low\", \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-12-03T01:14:00Z\"}, \"created_at\": \"2026-12-03T01:12:00Z\"}}",
+                            "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"message\": \"Unauthenticated.\", \"code\": \"UNAUTHENTICATED\", \"errors\": {}}",
+                            "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"message\": \"This account is closed.\", \"code\": \"ACCOUNT_CLOSED\", \"errors\": {}}",
+                            "name": ""
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"message\": \"These terms have been updated. Reload and read them again.\", \"code\": \"VALIDATION_FAILED\", \"errors\": {\"terms_version\": [\"These terms have been updated. Reload and read them again.\"]}}",
                             "name": ""
                         },
                         {
@@ -1994,7 +2053,7 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
                         },
                         {
@@ -2053,7 +2112,7 @@
                         {
                             "header": [],
                             "code": 200,
-                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
+                            "body": "{\"data\": {\"ulid\": \"01JB3X5V8Y2K4M6N8P0Q2R4S6T\", \"phone\": \"+639XXXXXXXXX\", \"display_name\": \"Maria Santos\", \"photo_url\": \"http:\/\/localhost:8000\/storage\/users\/01JB3X5V8Y2K4M6N8P0Q2R4S6T\/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg\", \"bio\": \"Laundry and house cleaning, Poblacion area.\", \"language\": \"fil\", \"barangay\": {\"key\": \"poblacion\", \"name\": \"Poblacion\"}, \"tier\": 1, \"status\": \"active\", \"suspended_reason\": null, \"profile_complete\": true, \"missing\": [], \"skills\": [{\"key\": \"laundry\", \"label\": \"Paglalaba\"}], \"reverify_required\": false, \"can_post\": true, \"post_blocked_reason\": null, \"verification\": null, \"stats\": {\"rating_avg\": \"0.0\", \"rating_count\": 0, \"tasks_done\": 0, \"tasks_posted\": 0, \"standing\": 100}, \"consent\": {\"required\": false, \"terms_version\": \"2026-12-01\", \"privacy_version\": \"2026-12-01\", \"accepted_at\": \"2026-10-23T05:13:00Z\"}, \"created_at\": \"2026-10-23T05:12:00Z\"}}",
                             "name": ""
                         },
                         {

@@ -23,7 +23,7 @@ final class AuthFixtures
     public const ME_KEYS = [
         'ulid', 'phone', 'display_name', 'photo_url', 'bio', 'language', 'barangay', 'tier', 'status',
         'suspended_reason', 'profile_complete', 'missing', 'skills', 'reverify_required', 'verification', 'stats', 'created_at',
-        'can_post', 'post_blocked_reason',
+        'can_post', 'post_blocked_reason', 'consent',
     ];
 
     /** Keys of GET /me stats; standing is an int and only the user themselves ever sees it. */

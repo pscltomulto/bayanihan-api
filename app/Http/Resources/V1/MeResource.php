@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources\V1;
 
+use App\Enums\ConsentKind;
 use App\Models\Category;
 use App\Models\User;
+use App\Services\ConsentService;
 use App\Services\StandingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -25,6 +27,7 @@ class MeResource extends JsonResource
         $user = $this->resource->loadMissing(['barangay', 'skills', 'latestVerification', 'stats']);
         $missing = $user->missingProfileFields();
         $postBlockedReason = $user->postBlockedReason();
+        $acceptedAt = app(ConsentService::class)->latestTermsAcceptance($user);
 
         return [
             'ulid' => $user->ulid,
@@ -54,6 +57,12 @@ class MeResource extends JsonResource
                 'tasks_done' => $user->stats->tasks_done ?? 0,
                 'tasks_posted' => $user->stats->tasks_posted ?? 0,
                 'standing' => $user->stats->standing ?? StandingService::MAX,
+            ],
+            'consent' => [
+                'required' => $acceptedAt === null,
+                'terms_version' => ConsentService::version(ConsentKind::Terms),
+                'privacy_version' => ConsentService::version(ConsentKind::Privacy),
+                'accepted_at' => $acceptedAt?->toIso8601ZuluString(),
             ],
             'created_at' => $user->created_at?->toIso8601ZuluString(),
         ];

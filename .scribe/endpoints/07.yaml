@@ -20,7 +20,8 @@ endpoints:
       description: |-
         The signed-in user's profile, including the phone, tier, the fields still
         missing for tier 1, skills and the latest ID check status. Suspended users
-        can read it and see the reason.
+        can read it and see the reason. `consent` gives the current Terms and
+        Privacy versions and whether the user still has to accept them.
       authenticated: true
       deprecated: false
     headers:
@@ -38,13 +39,108 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": {"status": "pending"}, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}'
+        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": {"status": "pending"}, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "consent": {"required": false, "terms_version": "2026-12-01", "privacy_version": "2026-12-01", "accepted_at": "2026-10-23T05:13:00Z"}, "created_at": "2026-10-23T05:12:00Z"}}'
         headers: []
         description: ''
       -
         custom: []
         status: 401
         content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 429
+        content: '{"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}'
+        headers: []
+        description: ''
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/me/consents
+    metadata:
+      custom: []
+      groupName: Me
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Accept the Terms and Privacy notice'
+      description: |-
+        Records that the user accepted the Terms of Service and Privacy notice
+        versions shown by the app, with the time, address and user agent. Send
+        the versions from `consent` on `GET /me`; any other version answers 422
+        (reload the text). Repeating it changes nothing. Until it is done every
+        write answers 403 `CONSENT_REQUIRED`. Declining records nothing: sign
+        out instead. Suspended users can accept.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      terms_version:
+        custom: []
+        name: terms_version
+        description: 'The Terms of Service version shown.'
+        required: true
+        example: '2026-12-01'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      privacy_version:
+        custom: []
+        name: privacy_version
+        description: 'The Privacy notice version shown.'
+        required: true
+        example: '2026-12-01'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      terms_version: '2026-12-01'
+      privacy_version: '2026-12-01'
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "consent": {"required": false, "terms_version": "2026-12-01", "privacy_version": "2026-12-01", "accepted_at": "2026-12-03T01:14:00Z"}, "created_at": "2026-12-03T01:12:00Z"}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 401
+        content: '{"message": "Unauthenticated.", "code": "UNAUTHENTICATED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 403
+        content: '{"message": "This account is closed.", "code": "ACCOUNT_CLOSED", "errors": {}}'
+        headers: []
+        description: ''
+      -
+        custom: []
+        status: 422
+        content: '{"message": "These terms have been updated. Reload and read them again.", "code": "VALIDATION_FAILED", "errors": {"terms_version": ["These terms have been updated. Reload and read them again."]}}'
         headers: []
         description: ''
       -
@@ -468,7 +564,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}'
+        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "consent": {"required": false, "terms_version": "2026-12-01", "privacy_version": "2026-12-01", "accepted_at": "2026-10-23T05:13:00Z"}, "created_at": "2026-10-23T05:12:00Z"}}'
         headers: []
         description: ''
       -
@@ -543,7 +639,7 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}'
+        content: '{"data": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": "Maria Santos", "photo_url": "http://localhost:8000/storage/users/01JB3X5V8Y2K4M6N8P0Q2R4S6T/k3J9xQ2mP7vR4tY8wZ1aB5cD6eF0gH2iJ4kL6mN8.jpg", "bio": "Laundry and house cleaning, Poblacion area.", "language": "fil", "barangay": {"key": "poblacion", "name": "Poblacion"}, "tier": 1, "status": "active", "suspended_reason": null, "profile_complete": true, "missing": [], "skills": [{"key": "laundry", "label": "Paglalaba"}], "reverify_required": false, "can_post": true, "post_blocked_reason": null, "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "consent": {"required": false, "terms_version": "2026-12-01", "privacy_version": "2026-12-01", "accepted_at": "2026-10-23T05:13:00Z"}, "created_at": "2026-10-23T05:12:00Z"}}'
         headers: []
         description: ''
       -

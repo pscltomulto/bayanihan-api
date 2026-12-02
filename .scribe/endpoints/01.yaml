@@ -161,6 +161,10 @@ endpoints:
         From the web app (an allowed origin, with its session cookie and
         X-CSRF-TOKEN) no token is issued: the session is signed in and the answer
         carries a new csrf_token instead.
+
+        Show "Before you start" whenever `user.consent.required` is true (not only
+        when `is_new` is): until `POST /me/consents` records the current Terms
+        and Privacy versions every write answers 403 `CONSENT_REQUIRED`.
       authenticated: false
       deprecated: false
     headers:
@@ -213,13 +217,13 @@ endpoints:
       -
         custom: []
         status: 200
-        content: '{"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}'
+        content: '{"data": {"token": "bayn_Xc9T2s0mK4PZ7xq1vBdQh3RwYfN8LuEj5aGt6oWb2c1e0a9f", "is_new": true, "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "consent": {"required": true, "terms_version": "2026-12-01", "privacy_version": "2026-12-01", "accepted_at": null}, "created_at": "2026-10-23T05:12:00Z"}}}'
         headers: []
         description: ''
       -
         custom: []
         status: 200
-        content: '{"data": {"is_new": false, "csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI", "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "created_at": "2026-10-23T05:12:00Z"}}}'
+        content: '{"data": {"is_new": false, "csrf_token": "Jx4Q0nV9mT2bR7wL5cY8eK1sH6uA3dF0gP9zN4oI", "user": {"ulid": "01JB3X5V8Y2K4M6N8P0Q2R4S6T", "phone": "+639XXXXXXXXX", "display_name": null, "photo_url": null, "bio": null, "language": "fil", "barangay": null, "tier": 0, "status": "active", "suspended_reason": null, "profile_complete": false, "missing": ["display_name", "photo", "barangay", "bio"], "skills": [], "reverify_required": false, "can_post": false, "post_blocked_reason": "tier_too_low", "verification": null, "stats": {"rating_avg": "0.0", "rating_count": 0, "tasks_done": 0, "tasks_posted": 0, "standing": 100}, "consent": {"required": true, "terms_version": "2026-12-01", "privacy_version": "2026-12-01", "accepted_at": null}, "created_at": "2026-10-23T05:12:00Z"}}}'
         headers: []
         description: 'Web app (session cookie)'
       -

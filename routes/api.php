@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\DisputeController;
 use App\Http\Controllers\Api\V1\DisputeEvidenceController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeApplicationController;
+use App\Http\Controllers\Api\V1\MeConsentController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MeNotificationController;
 use App\Http\Controllers\Api\V1\MeTaskController;
@@ -63,6 +64,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me', [MeController::class, 'show'])->middleware('throttle:api-reads')->name('me.show');
         Route::get('barangays', [ReferenceListController::class, 'barangays'])->middleware('throttle:api-reads')->name('barangays.index');
         Route::get('categories', [ReferenceListController::class, 'categories'])->middleware('throttle:api-reads')->name('categories.index');
+        Route::post('me/consents', [MeConsentController::class, 'store'])->middleware('throttle:profile-writes')->name('me.consents.store');
         Route::post('me/devices', [DeviceController::class, 'store'])->middleware('throttle:devices')->name('me.devices.store');
         Route::get('me/verification', [VerificationController::class, 'show'])->middleware('throttle:api-reads')->name('me.verification.show');
         Route::get('me/tasks', [MeTaskController::class, 'tasks'])->middleware('throttle:api-reads')->name('me.tasks.index');

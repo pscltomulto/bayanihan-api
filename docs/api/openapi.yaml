@@ -2240,7 +2240,7 @@ paths:
     post:
       summary: 'Sign in with the code'
       operationId: signInWithTheCode
-      description: "Checks the latest code for the phone and returns an app token with the\nsigned-in user's profile. A new phone creates the account at tier 0.\nA wrong code counts as an attempt; the code locks after 5. Limits: 10\nattempts per phone and 30 per IP each hour. The token expires 90 days\nafter it was last used.\n\nFrom the web app (an allowed origin, with its session cookie and\nX-CSRF-TOKEN) no token is issued: the session is signed in and the answer\ncarries a new csrf_token instead."
+      description: "Checks the latest code for the phone and returns an app token with the\nsigned-in user's profile. A new phone creates the account at tier 0.\nA wrong code counts as an attempt; the code locks after 5. Limits: 10\nattempts per phone and 30 per IP each hour. The token expires 90 days\nafter it was last used.\n\nFrom the web app (an allowed origin, with its session cookie and\nX-CSRF-TOKEN) no token is issued: the session is signed in and the answer\ncarries a new csrf_token instead.\n\nShow \"Before you start\" whenever `user.consent.required` is true (not only\nwhen `is_new` is): until `POST /me/consents` records the current Terms\nand Privacy versions every write answers 403 `CONSENT_REQUIRED`."
       parameters: []
       responses:
         200:
@@ -2284,6 +2284,11 @@ paths:
                             tasks_done: 0
                             tasks_posted: 0
                             standing: 100
+                          consent:
+                            required: true
+                            terms_version: '2026-12-01'
+                            privacy_version: '2026-12-01'
+                            accepted_at: null
                           created_at: '2026-10-23T05:12:00Z'
                     properties:
                       data:
@@ -2379,6 +2384,22 @@ paths:
                                   standing:
                                     type: integer
                                     example: 100
+                              consent:
+                                type: object
+                                properties:
+                                  required:
+                                    type: boolean
+                                    example: true
+                                  terms_version:
+                                    type: string
+                                    example: '2026-12-01'
+                                  privacy_version:
+                                    type: string
+                                    example: '2026-12-01'
+                                  accepted_at:
+                                    type: string
+                                    example: null
+                                    nullable: true
                               created_at:
                                 type: string
                                 example: '2026-10-23T05:12:00Z'
@@ -2417,6 +2438,11 @@ paths:
                             tasks_done: 0
                             tasks_posted: 0
                             standing: 100
+                          consent:
+                            required: true
+                            terms_version: '2026-12-01'
+                            privacy_version: '2026-12-01'
+                            accepted_at: null
                           created_at: '2026-10-23T05:12:00Z'
                     properties:
                       data:
@@ -2512,6 +2538,22 @@ paths:
                                   standing:
                                     type: integer
                                     example: 100
+                              consent:
+                                type: object
+                                properties:
+                                  required:
+                                    type: boolean
+                                    example: true
+                                  terms_version:
+                                    type: string
+                                    example: '2026-12-01'
+                                  privacy_version:
+                                    type: string
+                                    example: '2026-12-01'
+                                  accepted_at:
+                                    type: string
+                                    example: null
+                                    nullable: true
                               created_at:
                                 type: string
                                 example: '2026-10-23T05:12:00Z'
@@ -4406,7 +4448,7 @@ paths:
     get:
       summary: 'Show my profile'
       operationId: showMyProfile
-      description: "The signed-in user's profile, including the phone, tier, the fields still\nmissing for tier 1, skills and the latest ID check status. Suspended users\ncan read it and see the reason."
+      description: "The signed-in user's profile, including the phone, tier, the fields still\nmissing for tier 1, skills and the latest ID check status. Suspended users\ncan read it and see the reason. `consent` gives the current Terms and\nPrivacy versions and whether the user still has to accept them."
       parameters: []
       responses:
         200:
@@ -4446,6 +4488,11 @@ paths:
                       tasks_done: 0
                       tasks_posted: 0
                       standing: 100
+                    consent:
+                      required: false
+                      terms_version: '2026-12-01'
+                      privacy_version: '2026-12-01'
+                      accepted_at: '2026-10-23T05:13:00Z'
                     created_at: '2026-10-23T05:12:00Z'
                 properties:
                   data:
@@ -4543,6 +4590,21 @@ paths:
                           standing:
                             type: integer
                             example: 100
+                      consent:
+                        type: object
+                        properties:
+                          required:
+                            type: boolean
+                            example: false
+                          terms_version:
+                            type: string
+                            example: '2026-12-01'
+                          privacy_version:
+                            type: string
+                            example: '2026-12-01'
+                          accepted_at:
+                            type: string
+                            example: '2026-10-23T05:13:00Z'
                       created_at:
                         type: string
                         example: '2026-10-23T05:12:00Z'
@@ -4634,6 +4696,11 @@ paths:
                       tasks_done: 0
                       tasks_posted: 0
                       standing: 100
+                    consent:
+                      required: false
+                      terms_version: '2026-12-01'
+                      privacy_version: '2026-12-01'
+                      accepted_at: '2026-10-23T05:13:00Z'
                     created_at: '2026-10-23T05:12:00Z'
                 properties:
                   data:
@@ -4729,6 +4796,21 @@ paths:
                           standing:
                             type: integer
                             example: 100
+                      consent:
+                        type: object
+                        properties:
+                          required:
+                            type: boolean
+                            example: false
+                          terms_version:
+                            type: string
+                            example: '2026-12-01'
+                          privacy_version:
+                            type: string
+                            example: '2026-12-01'
+                          accepted_at:
+                            type: string
+                            example: '2026-10-23T05:13:00Z'
                       created_at:
                         type: string
                         example: '2026-10-23T05:12:00Z'
@@ -4832,6 +4914,269 @@ paths:
                   description: 'The key of an active barangay.'
                   example: poblacion
                   nullable: true
+  /api/v1/me/consents:
+    post:
+      summary: 'Accept the Terms and Privacy notice'
+      operationId: acceptTheTermsAndPrivacyNotice
+      description: "Records that the user accepted the Terms of Service and Privacy notice\nversions shown by the app, with the time, address and user agent. Send\nthe versions from `consent` on `GET /me`; any other version answers 422\n(reload the text). Repeating it changes nothing. Until it is done every\nwrite answers 403 `CONSENT_REQUIRED`. Declining records nothing: sign\nout instead. Suspended users can accept."
+      parameters: []
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    ulid: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+                    phone: +639XXXXXXXXX
+                    display_name: null
+                    photo_url: null
+                    bio: null
+                    language: fil
+                    barangay: null
+                    tier: 0
+                    status: active
+                    suspended_reason: null
+                    profile_complete: false
+                    missing:
+                      - display_name
+                      - photo
+                      - barangay
+                      - bio
+                    skills: []
+                    reverify_required: false
+                    can_post: false
+                    post_blocked_reason: tier_too_low
+                    verification: null
+                    stats:
+                      rating_avg: '0.0'
+                      rating_count: 0
+                      tasks_done: 0
+                      tasks_posted: 0
+                      standing: 100
+                    consent:
+                      required: false
+                      terms_version: '2026-12-01'
+                      privacy_version: '2026-12-01'
+                      accepted_at: '2026-12-03T01:14:00Z'
+                    created_at: '2026-12-03T01:12:00Z'
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      ulid:
+                        type: string
+                        example: 01JB3X5V8Y2K4M6N8P0Q2R4S6T
+                      phone:
+                        type: string
+                        example: +639XXXXXXXXX
+                      display_name:
+                        type: string
+                        example: null
+                        nullable: true
+                      photo_url:
+                        type: string
+                        example: null
+                        nullable: true
+                      bio:
+                        type: string
+                        example: null
+                        nullable: true
+                      language:
+                        type: string
+                        example: fil
+                      barangay:
+                        type: string
+                        example: null
+                        nullable: true
+                      tier:
+                        type: integer
+                        example: 0
+                      status:
+                        type: string
+                        example: active
+                      suspended_reason:
+                        type: string
+                        example: null
+                        nullable: true
+                      profile_complete:
+                        type: boolean
+                        example: false
+                      missing:
+                        type: array
+                        example:
+                          - display_name
+                          - photo
+                          - barangay
+                          - bio
+                        items:
+                          type: string
+                      skills:
+                        type: array
+                        example: []
+                      reverify_required:
+                        type: boolean
+                        example: false
+                      can_post:
+                        type: boolean
+                        example: false
+                      post_blocked_reason:
+                        type: string
+                        example: tier_too_low
+                      verification:
+                        type: string
+                        example: null
+                        nullable: true
+                      stats:
+                        type: object
+                        properties:
+                          rating_avg:
+                            type: string
+                            example: '0.0'
+                          rating_count:
+                            type: integer
+                            example: 0
+                          tasks_done:
+                            type: integer
+                            example: 0
+                          tasks_posted:
+                            type: integer
+                            example: 0
+                          standing:
+                            type: integer
+                            example: 100
+                      consent:
+                        type: object
+                        properties:
+                          required:
+                            type: boolean
+                            example: false
+                          terms_version:
+                            type: string
+                            example: '2026-12-01'
+                          privacy_version:
+                            type: string
+                            example: '2026-12-01'
+                          accepted_at:
+                            type: string
+                            example: '2026-12-03T01:14:00Z'
+                      created_at:
+                        type: string
+                        example: '2026-12-03T01:12:00Z'
+        401:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: Unauthenticated.
+                  code: UNAUTHENTICATED
+                  errors: {  }
+                properties:
+                  message:
+                    type: string
+                    example: Unauthenticated.
+                  code:
+                    type: string
+                    example: UNAUTHENTICATED
+                  errors:
+                    type: object
+                    properties: {  }
+        403:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'This account is closed.'
+                  code: ACCOUNT_CLOSED
+                  errors: {  }
+                properties:
+                  message:
+                    type: string
+                    example: 'This account is closed.'
+                  code:
+                    type: string
+                    example: ACCOUNT_CLOSED
+                  errors:
+                    type: object
+                    properties: {  }
+        422:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'These terms have been updated. Reload and read them again.'
+                  code: VALIDATION_FAILED
+                  errors:
+                    terms_version:
+                      - 'These terms have been updated. Reload and read them again.'
+                properties:
+                  message:
+                    type: string
+                    example: 'These terms have been updated. Reload and read them again.'
+                  code:
+                    type: string
+                    example: VALIDATION_FAILED
+                  errors:
+                    type: object
+                    properties:
+                      terms_version:
+                        type: array
+                        example:
+                          - 'These terms have been updated. Reload and read them again.'
+                        items:
+                          type: string
+        429:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  message: 'Too many requests.'
+                  code: TOO_MANY_REQUESTS
+                  errors:
+                    retry_after: 60
+                properties:
+                  message:
+                    type: string
+                    example: 'Too many requests.'
+                  code:
+                    type: string
+                    example: TOO_MANY_REQUESTS
+                  errors:
+                    type: object
+                    properties:
+                      retry_after:
+                        type: integer
+                        example: 60
+      tags:
+        - Me
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                terms_version:
+                  type: string
+                  description: 'The Terms of Service version shown.'
+                  example: '2026-12-01'
+                privacy_version:
+                  type: string
+                  description: 'The Privacy notice version shown.'
+                  example: '2026-12-01'
+              required:
+                - terms_version
+                - privacy_version
   /api/v1/me/devices:
     post:
       summary: 'Register a push device'
@@ -5719,6 +6064,11 @@ paths:
                       tasks_done: 0
                       tasks_posted: 0
                       standing: 100
+                    consent:
+                      required: false
+                      terms_version: '2026-12-01'
+                      privacy_version: '2026-12-01'
+                      accepted_at: '2026-10-23T05:13:00Z'
                     created_at: '2026-10-23T05:12:00Z'
                 properties:
                   data:
@@ -5814,6 +6164,21 @@ paths:
                           standing:
                             type: integer
                             example: 100
+                      consent:
+                        type: object
+                        properties:
+                          required:
+                            type: boolean
+                            example: false
+                          terms_version:
+                            type: string
+                            example: '2026-12-01'
+                          privacy_version:
+                            type: string
+                            example: '2026-12-01'
+                          accepted_at:
+                            type: string
+                            example: '2026-10-23T05:13:00Z'
                       created_at:
                         type: string
                         example: '2026-10-23T05:12:00Z'

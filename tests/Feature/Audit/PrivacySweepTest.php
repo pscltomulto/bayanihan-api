@@ -524,6 +524,9 @@ function auditWriteCalls(): array
         },
         'api.v1.auth.tokens.revoke-all' => fn (array $w) => ['ana', A::call($w['ana'], 'POST', '/api/v1/auth/tokens/revoke-all')],
         'api.v1.me.update' => fn (array $w) => ['ben', PF::api($w['ben'], 'PATCH', '/api/v1/me', ['bio' => 'Laba at linis, Daro.'])],
+        'api.v1.me.consents.store' => fn (array $w) => ['ben', PF::api($w['ben'], 'POST', '/api/v1/me/consents', [
+            'terms_version' => (string) config('bayanihan.legal.terms_version'), 'privacy_version' => (string) config('bayanihan.legal.privacy_version'),
+        ])],
         'api.v1.me.devices.store' => fn (array $w) => ['ben', A::call($w['ben'], 'POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-sweep-token-0001', 'platform' => 'android'])],
         'api.v1.me.notifications.read' => fn (array $w) => ['ben', W::readNotifications($w['ben'])],
         'api.v1.me.photo.store' => fn (array $w) => ['ben', W::multipart($w['ben'], '/api/v1/me/photo', ['photo' => W::photos(1)[0]])],
