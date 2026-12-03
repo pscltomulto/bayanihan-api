@@ -65,6 +65,7 @@ function reverifySubmit(User $user): TestResponse
 }
 
 it('does not stamp a tier 2 user idle for 89 days', function () {
+    $this->freezeSecond();
     [$user] = PF::tierTwoWithAccount(500);
     idleFor($user, 89, 86399);
 
