@@ -256,6 +256,12 @@ endpoints:
       -
         custom: []
         status: 403
+        content: '{"message": "Accept the Terms of Service and Privacy notice to continue.", "code": "CONSENT_REQUIRED", "errors": {}}'
+        headers: []
+        description: 'Terms not accepted'
+      -
+        custom: []
+        status: 403
         content: '{"message": "Push notifications are not available in the web app yet.", "code": "WEB_PUSH_NOT_AVAILABLE", "errors": {}}'
         headers: []
         description: 'From the web app'

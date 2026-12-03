@@ -33,6 +33,7 @@ class DeviceController extends Controller
      * @bodyParam app_version string The app version, at most 16 characters. Example: 1.0.3
      *
      * @response 201 {"data": {"platform": "android", "app_version": "1.0.3", "last_seen_at": "2026-10-23T05:12:00Z"}}
+     * @response 403 scenario="Terms not accepted" {"message": "Accept the Terms of Service and Privacy notice to continue.", "code": "CONSENT_REQUIRED", "errors": {}}
      * @response 403 scenario="From the web app" {"message": "Push notifications are not available in the web app yet.", "code": "WEB_PUSH_NOT_AVAILABLE", "errors": {}}
      * @response 422 {"message": "The platform field is required.", "code": "VALIDATION_FAILED", "errors": {"platform": ["The platform field is required."]}}
      * @response 429 {"message": "Too many requests.", "code": "TOO_MANY_REQUESTS", "errors": {"retry_after": 60}}

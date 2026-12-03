@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureConsentCurrent;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\Barangay;
 use App\Models\CashIn;
+use App\Models\Device;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Verification;
@@ -147,7 +148,7 @@ it('leaves the consent endpoint and sign-out outside the gate', function (string
 })->with(['me.consents.store', 'auth.token.destroy', 'auth.tokens.revoke-all', 'me.show']);
 
 it('gates every non-GET api/v1 route that needs a signed-in, active user', function () {
-    $open = ['api.v1.auth.token.destroy', 'api.v1.auth.tokens.revoke-all', 'api.v1.me.consents.store', 'api.v1.me.devices.store', 'api.v1.me.notifications.read', 'api.v1.tasks.messages.read'];
+    $open = ['api.v1.auth.token.destroy', 'api.v1.auth.tokens.revoke-all', 'api.v1.me.consents.store', 'api.v1.me.notifications.read', 'api.v1.tasks.messages.read'];
     $ungated = [];
 
     foreach (app('router')->getRoutes()->getRoutes() as $route) {
@@ -163,4 +164,15 @@ it('gates every non-GET api/v1 route that needs a signed-in, active user', funct
     }
 
     expect($ungated)->toBe([]);
+});
+
+it('stores no device before the Privacy notice is accepted, and lets a suspended consented user register one', function () {
+    $user = User::factory()->withoutConsent()->create();
+    $body = ['fcm_token' => 'fcm-consent-gate-0001', 'platform' => 'android'];
+
+    assertErrorShape(gateCall($user, 'POST', '/api/v1/me/devices', $body), 403, 'CONSENT_REQUIRED');
+    expect(Device::query()->where('user_id', $user->id)->count())->toBe(0);
+
+    $suspended = User::factory()->create(['status' => UserStatus::Suspended]);
+    gateCall($suspended, 'POST', '/api/v1/me/devices', ['fcm_token' => 'fcm-consent-gate-0002', 'platform' => 'android'])->assertSuccessful();
 });

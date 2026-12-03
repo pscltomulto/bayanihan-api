@@ -1848,6 +1848,12 @@
                         {
                             "header": [],
                             "code": 403,
+                            "body": "{\"message\": \"Accept the Terms of Service and Privacy notice to continue.\", \"code\": \"CONSENT_REQUIRED\", \"errors\": {}}",
+                            "name": "Terms not accepted"
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
                             "body": "{\"message\": \"Push notifications are not available in the web app yet.\", \"code\": \"WEB_PUSH_NOT_AVAILABLE\", \"errors\": {}}",
                             "name": "From the web app"
                         },

@@ -5210,25 +5210,45 @@ paths:
                         type: string
                         example: '2026-10-23T05:12:00Z'
         403:
-          description: 'From the web app'
+          description: ''
           content:
             application/json:
               schema:
-                type: object
-                example:
-                  message: 'Push notifications are not available in the web app yet.'
-                  code: WEB_PUSH_NOT_AVAILABLE
-                  errors: {  }
-                properties:
-                  message:
-                    type: string
-                    example: 'Push notifications are not available in the web app yet.'
-                  code:
-                    type: string
-                    example: WEB_PUSH_NOT_AVAILABLE
-                  errors:
+                oneOf:
+                  -
+                    description: 'Terms not accepted'
                     type: object
-                    properties: {  }
+                    example:
+                      message: 'Accept the Terms of Service and Privacy notice to continue.'
+                      code: CONSENT_REQUIRED
+                      errors: {  }
+                    properties:
+                      message:
+                        type: string
+                        example: 'Accept the Terms of Service and Privacy notice to continue.'
+                      code:
+                        type: string
+                        example: CONSENT_REQUIRED
+                      errors:
+                        type: object
+                        properties: {  }
+                  -
+                    description: 'From the web app'
+                    type: object
+                    example:
+                      message: 'Push notifications are not available in the web app yet.'
+                      code: WEB_PUSH_NOT_AVAILABLE
+                      errors: {  }
+                    properties:
+                      message:
+                        type: string
+                        example: 'Push notifications are not available in the web app yet.'
+                      code:
+                        type: string
+                        example: WEB_PUSH_NOT_AVAILABLE
+                      errors:
+                        type: object
+                        properties: {  }
         422:
           description: ''
           content:

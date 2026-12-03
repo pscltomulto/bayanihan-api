@@ -66,7 +66,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('barangays', [ReferenceListController::class, 'barangays'])->middleware('throttle:api-reads')->name('barangays.index');
         Route::get('categories', [ReferenceListController::class, 'categories'])->middleware('throttle:api-reads')->name('categories.index');
         Route::post('me/consents', [MeConsentController::class, 'store'])->middleware('throttle:profile-writes')->name('me.consents.store');
-        Route::post('me/devices', [DeviceController::class, 'store'])->middleware('throttle:devices')->name('me.devices.store');
+        // Suspended users still register devices to get notices (decision 0003), but
+        // nobody stores a device identifier before accepting the Privacy notice (0012).
+        Route::post('me/devices', [DeviceController::class, 'store'])->middleware([EnsureConsentCurrent::class, 'throttle:devices'])->name('me.devices.store');
         Route::get('me/verification', [VerificationController::class, 'show'])->middleware('throttle:api-reads')->name('me.verification.show');
         Route::get('me/tasks', [MeTaskController::class, 'tasks'])->middleware('throttle:api-reads')->name('me.tasks.index');
         Route::get('me/jobs', [MeTaskController::class, 'jobs'])->middleware('throttle:api-reads')->name('me.jobs.index');
