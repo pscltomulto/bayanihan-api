@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\File;
 |   ConsentService writes the table (source scan of app/ and routes/).
 | - acceptTerms(user, terms, privacy, ip, ua) inserts the current kinds the
 |   user has not accepted yet, with ip and the user agent cut to 255
-|   characters, and returns whether it added rows. A version other than the
-|   current config value throws InvalidArgumentException.
+|   characters. A version other than the current config value throws
+|   InvalidArgumentException (the request layer answers 422 first).
 | - needsTerms is true until both current versions are accepted, and again
 |   after either version is bumped in config.
 | - The user factory creates consented users; withoutConsent() does not.
@@ -58,7 +58,7 @@ it('records terms and privacy with the address and the user agent cut to 255 cha
     $user = User::factory()->withoutConsent()->create();
     $agent = str_repeat('Mozilla/5.0 ', 40);
 
-    expect(consents()->acceptTerms($user, currentTerms(), currentPrivacy(), '203.0.113.7', $agent))->toBeTrue();
+    consents()->acceptTerms($user, currentTerms(), currentPrivacy(), '203.0.113.7', $agent);
 
     $rows = Consent::query()->where('user_id', $user->id)->orderBy('kind')->get();
 
@@ -81,8 +81,9 @@ it('adds nothing when the current versions are already accepted', function () {
     $user = User::factory()->withoutConsent()->create();
     consents()->acceptTerms($user, currentTerms(), currentPrivacy(), null, null);
 
-    expect(consents()->acceptTerms($user, currentTerms(), currentPrivacy(), null, null))->toBeFalse()
-        ->and($user->consents()->count())->toBe(2);
+    consents()->acceptTerms($user, currentTerms(), currentPrivacy(), null, null);
+
+    expect($user->consents()->count())->toBe(2);
 });
 
 it('asks again after a Terms bump and records only the new Terms row', function () {
@@ -92,9 +93,11 @@ it('asks again after a Terms bump and records only the new Terms row', function 
     config()->set('bayanihan.legal.terms_version', '2027-01-15');
 
     expect(consents()->needsTerms($user))->toBeTrue()
-        ->and(consents()->latestTermsAcceptance($user))->toBeNull()
-        ->and(consents()->acceptTerms($user, '2027-01-15', currentPrivacy(), null, null))->toBeTrue()
-        ->and($user->consents()->where('kind', 'terms')->pluck('version')->sort()->values()->all())->toBe(['2026-12-01', '2027-01-15'])
+        ->and(consents()->latestTermsAcceptance($user))->toBeNull();
+
+    consents()->acceptTerms($user, '2027-01-15', currentPrivacy(), null, null);
+
+    expect($user->consents()->where('kind', 'terms')->pluck('version')->sort()->values()->all())->toBe(['2026-12-01', '2027-01-15'])
         ->and($user->consents()->where('kind', 'privacy')->count())->toBe(1)
         ->and(consents()->needsTerms($user))->toBeFalse();
 });

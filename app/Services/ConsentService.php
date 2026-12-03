@@ -19,21 +19,20 @@ class ConsentService
 {
     /**
      * Record the current Terms and Privacy versions the user has not accepted
-     * yet. Returns false when both were already accepted (nothing inserted).
+     * yet; versions already accepted add nothing.
      *
-     * @throws InvalidArgumentException when a version is not the current one
+     * @throws InvalidArgumentException when a version is not the current one;
+     *                                  StoreConsentRequest refuses it with a 422 first
      */
-    public function acceptTerms(User $user, string $termsVersion, string $privacyVersion, ?string $ip, ?string $userAgent): bool
+    public function acceptTerms(User $user, string $termsVersion, string $privacyVersion, ?string $ip, ?string $userAgent): void
     {
         $wanted = [
             ConsentKind::Terms->value => self::current(ConsentKind::Terms, $termsVersion),
             ConsentKind::Privacy->value => self::current(ConsentKind::Privacy, $privacyVersion),
         ];
 
-        return DB::transaction(function () use ($user, $wanted, $ip, $userAgent): bool {
+        DB::transaction(function () use ($user, $wanted, $ip, $userAgent): void {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-
-            $added = false;
 
             foreach ($wanted as $kind => $version) {
                 if ($this->hasAccepted($user, ConsentKind::from($kind), $version)) {
@@ -41,10 +40,7 @@ class ConsentService
                 }
 
                 $this->insert($user, ConsentKind::from($kind), $version, null, $ip, $userAgent);
-                $added = true;
             }
-
-            return $added;
         });
     }
 
